@@ -20,7 +20,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2020-03-30 15:15:01 +0100 (Mon, March 30, 2020) $"
+__dateModified__ = "$dateModified: 2020-10-07 17:12:45 +0100 (Wed, October 07, 2020) $"
 __version__ = "$Revision: 3.0.1 $"
 #=========================================================================================
 # Created
@@ -486,7 +486,7 @@ class PcaModule(CcpnModule):
         self.xMin1D = DoubleSpinbox(self.spectralRegionFrame, prefix='Min', value=-14, min=-1000, decimals=3, grid=(0, 0))
         self.xMax1D = DoubleSpinbox(self.spectralRegionFrame, prefix='Max', value=14, max=1000, decimals=3, grid=(0, 1))
         self.xMin1D.editingFinished.connect(self._changeSpectralRegion)
-        self.settingsWidget.getLayout().setAlignment(QtCore.Qt.AlignTop)
+        # self.settingsWidget.getLayout().setAlignment(QtCore.Qt.AlignTop)
         # ROI Not in Use but working code
         # HLine(self.settingsWidget, grid=(si, 0), gridSpan=(0, 2), colour=getColours()[DIVIDER], height=5)
         #
