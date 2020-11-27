@@ -556,10 +556,10 @@ class PcaModule(CcpnModule):
         self.scatterPlot.mouseClickEvent = self._scatterMouseClickEvent
         self.scatterPlot.mouseDoubleClickEvent = self._scatterMouseDoubleClickEvent
         # ROI not in use
-        # self.roi = pg.ROI(*DefaultRoi, pen=ROIline)
+        # self.roiItem = pg.ROI(*DefaultRoi, pen=ROIline)
         # self._setROIhandles()
-        # self.roi.sigRegionChangeFinished.connect(self.getROIdata)
-        # self._plotItem.addItem(self.roi)
+        # self.roiItem.sigRegionChangeFinished.connect(self.getROIdata)
+        # self._plotItem.addItem(self.roiItem)
         self.xLine = pg.InfiniteLine(angle=90, pos=0, pen=OriginAxes)
         self.yLine = pg.InfiniteLine(angle=0, pos=0, pen=OriginAxes)
 
@@ -614,16 +614,16 @@ class PcaModule(CcpnModule):
     #   """ Toggle the ROI from the scatter plot"""
     #   v = self.roiCheckbox.get()
     #   if v:
-    #     self.roi.show()
+    #     self.roiItem.show()
     #   else:
-    #     self.roi.hide()
+    #     self.roiItem.hide()
     #
     # def _setROIhandles(self):
-    #   """ sets the handle in each corners, no matter the roi sizes """
-    #   self.roi.addScaleHandle([1, 1], [0.5, 0.5], name = 'topRight')
-    #   self.roi.addScaleHandle([0, 1], [1, 0],     name = 'topLeft')
-    #   self.roi.addScaleHandle([0, 0], [0.5, 0.5], name = 'bottomLeft')
-    #   self.roi.addScaleHandle([1, 0], [0, 1],     name = 'bottomRight'),
+    #   """ sets the handle in each corners, no matter the roiItem sizes """
+    #   self.roiItem.addScaleHandle([1, 1], [0.5, 0.5], name = 'topRight')
+    #   self.roiItem.addScaleHandle([0, 1], [1, 0],     name = 'topLeft')
+    #   self.roiItem.addScaleHandle([0, 0], [0.5, 0.5], name = 'bottomLeft')
+    #   self.roiItem.addScaleHandle([1, 0], [0, 1],     name = 'bottomRight'),
     #
     # def getROIdata(self):
     #   """
@@ -631,7 +631,7 @@ class PcaModule(CcpnModule):
     #   (getState returns a dict ['pos']  left bottom corner, ['size'] the size of RO1 and ['angle'] for this RectROI is 0)
     #   :return: a list of rectangle coordinates in the format minX, maxX, minY, maxY
     #   """
-    #   state = self.roi.getState()
+    #   state = self.roiItem.getState()
     #   pos = state['pos']
     #   size = state['size']
     #   xMin = pos[0]
@@ -669,7 +669,7 @@ class PcaModule(CcpnModule):
     #
     # def setROI(self, xMin,xMax,yMin,yMax):
     #   """
-    #   a conversion mechanism to the internal roi setState
+    #   a conversion mechanism to the internal roiItem setState
     #   :param xMin:
     #   :param xMax:
     #   :param yMin:
@@ -682,14 +682,14 @@ class PcaModule(CcpnModule):
     #   ySize = abs(yMin) + yMax
     #   state['pos'] = [xMin,yMin]
     #   state['size'] = [xSize, ySize]
-    #   self.roi.setState(state)
+    #   self.roiItem.setState(state)
     #
     # def _selectFromROI(self):
     #
     #   scores = self.getPcaResults()
     #   if scores is not None:
-    #     roi = self.getROIdata()
-    #     i,o = self.decomposition.splitDataWithinRange(scores, *self._getSelectedAxesLabels(), *roi)
+    #     roiItem = self.getROIdata()
+    #     i,o = self.decomposition.splitDataWithinRange(scores, *self._getSelectedAxesLabels(), *roiItem)
     #     if i is not None:
     #       self._selectedObjs = i.index
     #       self._selectScatterPoints()
@@ -702,8 +702,8 @@ class PcaModule(CcpnModule):
     #   yl = PC + str(ysel)
     #   scores = self.getPcaResults()
     #   if scores is not None:
-    #     roi = self.getROIdata()
-    #     i,o = self.decomposition.splitDataWithinRange(scores, xl, yl, *roi)
+    #     roiItem = self.getROIdata()
+    #     i,o = self.decomposition.splitDataWithinRange(scores, xl, yl, *roiItem)
     #     if inside:
     #       self.decomposition.createSpectrumGroupFromScores(list(i.index))
     #     else:
