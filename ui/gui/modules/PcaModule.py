@@ -556,7 +556,7 @@ class PcaModule(CcpnModule):
         self.scatterPlot.mouseClickEvent = self._scatterMouseClickEvent
         self.scatterPlot.mouseDoubleClickEvent = self._scatterMouseDoubleClickEvent
         # ROI not in use
-        # self.roiItem = pg.ROI(*DefaultRoi, pen=ROIline)
+        # self.roiItem = pg.ROI(*DefaultRoiLimits, pen=ROIline)
         # self._setROIhandles()
         # self.roiItem.sigRegionChangeFinished.connect(self.getROIdata)
         # self._plotItem.addItem(self.roiItem)
