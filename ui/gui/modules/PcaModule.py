@@ -10,8 +10,9 @@ Could be beneficial to split in more classes or custom subclasses.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (http://www.ccpn.ac.uk) 2014 - 2020"
-__credits__ = ("Ed Brooksbank, Luca Mureddu, Timothy J Ragan & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (http://www.ccpn.ac.uk) 2014 - 2021"
+__credits__ = ("Ed Brooksbank, Joanna Fox, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
+               "Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See http://www.ccpn.ac.uk/v3-software/downloads/license")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -20,8 +21,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2020-10-07 17:12:45 +0100 (Wed, October 07, 2020) $"
-__version__ = "$Revision: 3.0.1 $"
+__dateModified__ = "$dateModified: 2021-06-30 09:45:21 +0100 (Wed, June 30, 2021) $"
+__version__ = "$Revision: 3.0.4 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -63,6 +64,7 @@ from ccpn.ui.gui.guiSettings import autoCorrectHexColour, getColours, CCPNGLWIDG
     GUISTRIP_PIVOT, DIVIDER, CCPNGLWIDGET_SELECTAREA, CCPNGLWIDGET_HIGHLIGHT
 from ccpn.ui.gui.lib.MenuActions import _openItemObject
 from ccpn.util.Colour import hexToRgb, rgbaRatioToHex
+from ccpn.util.Path import aPath
 from collections import OrderedDict
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.framework.Current import PCAcomponents
@@ -79,7 +81,7 @@ from ccpn.core.lib.Cache import cached
 from ccpn.core.lib.SpectrumLib import get1DdataInRange
 
 
-METABOLOMICS_SAVE_LOCATION = os.path.join('internal', 'metabolomics')
+METABOLOMICS_SAVE_LOCATION = aPath('internal') / 'metabolomics'
 
 PREFIX = 'PCA_output'
 PCA_inROI_ = 'PCA_ROI_'
@@ -350,7 +352,8 @@ class Decomposition:
         return g
 
     def saveLoadingsToSpectra(self, prefix=PREFIX, descale=True, components=None):
-        saveLocation = os.path.join(self.project.path, METABOLOMICS_SAVE_LOCATION, 'pca', prefix)
+
+        saveLocation = aPath(self.project.path) / METABOLOMICS_SAVE_LOCATION / 'pca' / prefix
 
         sgNames = [sg.name for sg in self.project.spectrumGroups]
         if prefix in sgNames:
@@ -376,7 +379,7 @@ class Decomposition:
 
         loadingsSpectra = []
         for d in next(os.walk(saveLocation))[1]:
-            loadedSpectrum = self.project.loadData(os.path.join(saveLocation, d))[0]
+            loadedSpectrum = self.project.loadData(aPath(saveLocation) / d)[0]
             loadingsSpectra.append(loadedSpectrum)
             newSpectrumName = loadedSpectrum.pid.split('-')[0][3:] + '-' + prefix
             loadedSpectrum.rename(newSpectrumName)

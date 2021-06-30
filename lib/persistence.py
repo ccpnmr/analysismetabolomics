@@ -1,8 +1,9 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (http://www.ccpn.ac.uk) 2014 - 2019"
-__credits__ = ("Ed Brooksbank, Luca Mureddu, Timothy J Ragan & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (http://www.ccpn.ac.uk) 2014 - 2021"
+__credits__ = ("Ed Brooksbank, Joanna Fox, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
+               "Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See http://www.ccpn.ac.uk/v3-software/downloads/license")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -10,9 +11,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: CCPN $"
-__dateModified__ = "$dateModified: 2017-07-07 16:32:23 +0100 (Fri, July 07, 2017) $"
-__version__ = "$Revision: 3.0.0 $"
+__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
+__dateModified__ = "$dateModified: 2021-06-30 09:45:21 +0100 (Wed, June 30, 2021) $"
+__version__ = "$Revision: 3.0.4 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -24,8 +25,9 @@ __date__ = "$Date: 2017-04-07 10:28:45 +0000 (Fri, April 07, 2017) $"
 
 import os
 from collections import OrderedDict
-
 import numpy as np
+import pandas as pd
+from ccpn.util.Path import aPath
 
 
 FIELD = 400
@@ -107,8 +109,10 @@ def bruker1dDict(refDF=None, SF=1, FTSIZE=None, SW_p=None, OFFSET=None):
 def writeBruker(directory, dic, data):
     procDir = 'pdata/1'
     realFileName = '1r'
+
+    _directory = aPath(directory)
     try:
-        os.makedirs(os.path.join(directory, procDir))
+        _directory.fetchDir(procDir)
     except FileExistsError:
         pass
 
@@ -117,11 +121,11 @@ def writeBruker(directory, dic, data):
     data = data * 2 ** factor
     dic['NC_proc'] = -factor
 
-    with open(os.path.join(directory, procDir, 'procs'), 'w') as f:
+    with open(_directory / procDir / 'procs', 'w') as f:
         for k in sorted(dic.keys()):
             f.write('##${}= {}\n'.format(k, dic[k]))
 
-    with open(os.path.join(directory, procDir, realFileName), 'wb') as f:
+    with open(_directory / procDir / realFileName, 'wb') as f:
         f.write(data.astype('<i4').tobytes())
 
 
@@ -132,5 +136,7 @@ def spectraDicToBrukerExperiment(spectraDF, directoryName, **kwargs):
 
         spectraDF = pd.concat(l, axis=1).T
     procs = bruker1dDict(spectraDF, SF=500)
+
+    _directory = aPath(directoryName)
     for pcName in spectraDF.index:
-        writeBruker(os.path.join(directoryName, pcName), procs, spectraDF.ix[pcName].values)
+        writeBruker(_directory / pcName, procs, spectraDF.ix[pcName].values)
