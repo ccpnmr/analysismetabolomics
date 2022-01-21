@@ -12,7 +12,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2022-01-21 17:37:14 +0000 (Fri, January 21, 2022) $"
+__dateModified__ = "$dateModified: 2022-01-21 19:10:47 +0000 (Fri, January 21, 2022) $"
 __version__ = "$Revision: 3.0.4 $"
 #=========================================================================================
 # Created
@@ -30,8 +30,6 @@ from ccpn.framework import Framework
 from ccpn.AnalysisMetabolomics.AnalysisMetabolomics import Metabolomics as Application
 from ccpn.framework.Version import applicationVersion
 
-ANALYSIS_METABOLOMICS = 'AnalysisMetabolomics'
-
 if __name__ == '__main__':
     # from ccpn.util.GitTools import getAllRepositoriesGitCommit
     # applicationVersion = 'development: {AnalysisMetabolomics:.8s}'.format(**getAllRepositoriesGitCommit())
@@ -46,8 +44,8 @@ if __name__ == '__main__':
     # viewportFormat.setSwapInterval(0)  #disable VSync - this works here!
     # QtGui.QSurfaceFormat().setDefaultFormat(viewportFormat)
 
-    application = Application(Framework.AnalysisMetabolomics, applicationVersion, commandLineArguments)
-    Framework._getApplication = lambda: application
+    application = Application(commandLineArguments)
+    # Framework._getApplication = lambda: application
 
     application.start()
     QtWidgets.QApplication.quit()

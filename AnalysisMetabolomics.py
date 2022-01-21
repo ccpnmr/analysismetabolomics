@@ -12,7 +12,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2022-01-20 13:16:14 +0000 (Thu, January 20, 2022) $"
+__dateModified__ = "$dateModified: 2022-01-21 19:10:47 +0000 (Fri, January 21, 2022) $"
 __version__ = "$Revision: 3.0.4 $"
 #=========================================================================================
 # Created
@@ -23,15 +23,20 @@ __date__ = "$Date: 2017-04-07 10:28:45 +0000 (Fri, April 07, 2017) $"
 # Start of code
 #=========================================================================================
 
+from ccpn.framework.Version import applicationVersion
+from ccpn.framework.Application import AnalysisMetabolomics
 from ccpn.AnalysisAssign.AnalysisAssign import Assign
 from ccpn.util.decorators import logCommand
 
 
 class Metabolomics(Assign):
-    """Root class for Metabolomics application"""
+    """Root class for Metabolomics application
+    """
+    applicationName = AnalysisMetabolomics
+    applicationVersion = applicationVersion
 
-    def __init__(self, applicationName, applicationVersion, commandLineArguments):
-        Assign.__init__(self, applicationName, applicationVersion, commandLineArguments)
+    # def __init__(self, commandLineArguments):
+    #     Assign.__init__(self, commandLineArguments)
 
     def _setupMenus(self):
         super()._setupMenus()
