@@ -78,6 +78,7 @@
 #
 #
 #   def registerNotifiers(self):
+# GWV: this should be calls to self.project.setNotifier
 #     self.project.registerNotifier('Spectrum', 'create', self.refreshSourceDataOptions)
 #     self.project.registerNotifier('Spectrum', 'change', self.refreshSourceDataOptions)
 #     self.project.registerNotifier('Spectrum', 'rename', self.refreshSourceDataOptions)
