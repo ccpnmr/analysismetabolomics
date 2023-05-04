@@ -10,19 +10,19 @@ Could be beneficial to split in more classes or custom subclasses.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (http://www.ccpn.ac.uk) 2014 - 2021"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
 __credits__ = ("Ed Brooksbank, Joanna Fox, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
-__licence__ = ("CCPN licence. See http://www.ccpn.ac.uk/v3-software/downloads/license")
+__licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
-                 "J.Biomol.Nmr (2016), 66, 111-124, http://doi.org/10.1007/s10858-016-0060-y")
+                 "J.Biomol.Nmr (2016), 66, 111-124, https://doi.org/10.1007/s10858-016-0060-y")
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2021-06-30 09:45:21 +0100 (Wed, June 30, 2021) $"
-__version__ = "$Revision: 3.0.4 $"
+__modifiedBy__ = "$modifiedBy: Luca Mureddu $"
+__dateModified__ = "$dateModified: 2023-05-04 14:16:09 +0100 (Thu, May 04, 2023) $"
+__version__ = "$Revision: 3.1.1 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -245,7 +245,9 @@ class Decomposition:
                 data = np.array([x, y])
                 spectraDict[spectrum] = data
             else:
-                getLogger().warning('Not implemented yet. PCA works only with 1D spectra')
+                getLogger().warning('PCA is under development for nD spectra')
+                data = spectrum.getAllRegionData()
+                spectraDict[spectrum] = data
         l = [pd.Series(spectraDict[name][1], name=name) for name in sorted(spectraDict.keys())]
         data = pd.concat(l, axis=1).T
         return data
@@ -1068,7 +1070,8 @@ class PcaModule(CcpnModule):
         pcComponentLabel = PC + str(pcComponent)
         if pcComponentLabel in vectorsDataFrame.index:
             if vectorsDataFrame is not None:
-                y = vectorsDataFrame.ix[pcComponentLabel]
+
+                y = vectorsDataFrame.loc[pcComponentLabel]
                 self.vectorsPlot.plot(y.values, pen='r', clear=True, )
             else:
                 self.vectorsPlot.clear()
