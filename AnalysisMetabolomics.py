@@ -41,6 +41,7 @@ class Metabolomics(Assign):
     def _setupMenus(self):
         super()._setupMenus()
         menuSpec = ('Metabolomics', [("Decomposition (PCA)", self.showDecompositionModule), [('shortcut', 'de')],
+                                     ("Create Database Reference", self.showCreateDatabaseReferenceModule, [('shortcut', 'cr')]),
                                      ("Profile By Reference", self.showProfileByReferenceModule, [('shortcut', 'pr')]),
                                      ("Pipeline", self.showMetabolomicsPipeline,),
                                      ])
@@ -57,6 +58,15 @@ class Metabolomics(Assign):
         guiPipeline = GuiPipeline(mainWindow=mainWindow, pipes=pipes)
 
         mainWindow.moduleArea.addModule(guiPipeline, position='bottom')
+
+    @logCommand('application.')
+    def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
+        """Display the Profile By Reference module
+        """
+        from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
+
+        CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
+        self.ui.mainWindow.moduleArea.addModule(CreateDatabaseReferenceModule, position='bottom')
 
     @logCommand('application.')
     def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
