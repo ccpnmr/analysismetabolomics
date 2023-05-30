@@ -144,8 +144,7 @@ class ProfileByReferenceModule(CcpnModule):
         # spectrum display.
         # This callback is automatically made upon plugin opening.
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text='Spectrum Group', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
+        self.addLabelWidget('Spectrum Group', grid, 'CoreWidgets')
 
         grid = _addColumn(grid)
         widget = PulldownList(self.scrollAreaLayout, grid=grid, gridSpan=(1, 2),
@@ -198,9 +197,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.guiDict['CoreWidgets']['Metabolite'] = widget
 
         grid = (grid[0], grid[-1]+4)
-        widget = Button(self.scrollAreaLayout, text='Add Unknown Signal', grid=grid, gridSpan=(1, 2), callback=self._addUnknownSignal)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.guiDict['CoreWidgets']['AddUnknownSignalButton'] = widget
+        self.addButtonWidget('Add Unknown Signal', grid, self._addUnknownSignal, 'AddUnknownSignalButton',
+                             'CoreWidgets')
         self.current['UnknownSignalCount'] = 0
 
         # Table widget for selecting the simulation of the metabolite.
@@ -259,48 +257,24 @@ class ProfileByReferenceModule(CcpnModule):
             widget.setValue(bestShift)
         grid = (index+8, index+8)
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text=f'Multiplet {index+1} Chemical Shift', grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index+1}Label'] = labelWidget
+        self.addLabelWidget(f'Multiplet {index+1} Chemical Shift', grid, 'TemporaryWidgets')
+        grid = _addColumn(grid)
+        widget = self.addDoubleSpinboxWidget(value=self.simspec.multiplets[multipletId]['center'], decimals=4,
+                                             step=0.0001, grid=grid, gridSpan=(1, 1), min=0, max=10,
+                                             callback=valueChange, label=f'Multiplet{index+1}ChemicalShift',
+                                             location='TemporaryWidgets')
 
         grid = _addColumn(grid)
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=self.simspec.multiplets[multipletId]['center'], decimals=4,
-                               step=0.0001, grid=grid, gridSpan=(1, 1))
-        widget.setRange(0, 10)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='l')
-        widget.setButtonSymbols(2)
-        widget.valueChanged.connect(valueChange)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index+1}ChemicalShift'] = widget
-        self.settings['TemporaryWidgets'][f'Multiplet{index+1}ChemicalShift'] = self._getValue(widget)
-
+        self.addLabelWidget(f'ppm_{index+1}', grid, 'TemporaryWidgets')
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='ppm', grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid), hAlign='l')
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index+1}PpmLabel'] = labelWidget
-
+        self.addButtonWidget('Reset', grid, resetMultiplet, f'Multiplet{index+1}Reset', 'TemporaryWidgets')
         grid = _addColumn(grid)
-        buttonWidget = Button(parent=self.scrollAreaLayout, text='Reset', grid=grid)
-        _setWidgetProperties(buttonWidget, heightType='Minimum')
-        buttonWidget.clicked.connect(resetMultiplet)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index+1}Reset'] = buttonWidget
-
+        self.addButtonWidget('Navigate-to', grid, navigateToMultiplet, f'Multiplet{index + 1}AutoFit',
+                             'TemporaryWidgets')
         grid = _addColumn(grid)
-        buttonWidget = Button(parent=self.scrollAreaLayout, text='Navigate-to', grid=grid)
-        _setWidgetProperties(buttonWidget, heightType='Minimum')
-        buttonWidget.clicked.connect(navigateToMultiplet)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index+1}NavigateTo'] = buttonWidget
-
-        grid = _addColumn(grid)
-        buttonWidget = Button(parent=self.scrollAreaLayout, text='Auto-Fit', grid=grid)
-        _setWidgetProperties(buttonWidget, heightType='Minimum')
-        buttonWidget.clicked.connect(autoFitMultiplet)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index + 1}AutoFit'] = buttonWidget
-
-        brush = hexToRgbRatio(self.simspec.spectrum.sliceColour) + (0.3,)
-        lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=self.simspec.multiplets[multipletId]['center'], colour=brush, movable=True, lineStyle='dashed',
-                                                   lineWidth=2.0, obj=self.simspec.spectrum, orientation='v',)
-        lineWidget.valuesChanged.connect(lineValueChange)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{index + 1}Line'] = lineWidget
+        self.addButtonWidget('Auto-Fit', grid, autoFitMultiplet, f'Multiplet{index + 1}NavigateTo', 'TemporaryWidgets')
+        lineWidget = self.addInfiniteLineWidget(strip, self.simspec.multiplets[multipletId]['center'], lineValueChange,
+                                                f'Multiplet{index + 1}Line')
 
     def widthChange(self):
         # Sets the width of the peaks of the current simulation and updates the results table.
@@ -508,84 +482,44 @@ class ProfileByReferenceModule(CcpnModule):
         grid = (4, 1)
         # Adds widgets for the simulated spectrum peak width.
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text=f'Width', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets']['WidthLabel'] = widget
-
+        self.addLabelWidget('Width', grid, 'TemporaryWidgets')
         grid = _addColumn(grid)
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=width, decimals=1, step=0.1, grid=grid, gridSpan=(1, 1))
-        widget.setRange(0.1, 5)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='r')
-        widget.setButtonSymbols(2)
-        widget.valueChanged.connect(self.widthChange)
-        self.guiDict['TemporaryWidgets']['Width'] = widget
-        self.current['Width'] = self._getValue(widget)
-
+        self.addDoubleSpinboxWidget(value=width, decimals=1, step=0.1, grid=grid, gridSpan=(1, 1), min=0.1, max=5,
+                                    callback=self.widthChange, label='Width', location='TemporaryWidgets')
         grid = _addColumn(grid)
-        widget = Label(self.scrollAreaLayout, text='Hz', grid=grid)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='l')
-        self.guiDict['TemporaryWidgets']['WidthHzLabel'] = widget
+        self.addLabelWidget('Hz', grid, 'TemporaryWidgets')
 
         # Adds widgets for the simulated spectrum scale.
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text=f'Scale (10^n)', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets']['ScaleLabel'] = widget
-
+        self.addLabelWidget('Scale (10^n)', grid, 'TemporaryWidgets')
         grid = _addColumn(grid)
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=scale, decimals=3, step=0.001, grid=grid, gridSpan=(1, 1))
-        widget.setRange(-7, 7)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='r')
-        widget.setButtonSymbols(2)
-        widget.valueChanged.connect(self.scaleChange)
-        self.guiDict['TemporaryWidgets']['Scale'] = widget
-        self.current['Scale'] = self._getValue(widget)
+        self.addDoubleSpinboxWidget(value=scale, decimals=3, step=0.001, grid=grid, gridSpan=(1, 1), min=-7, max=7,
+                                    callback=self.scaleChange, label='Scale', location='TemporaryWidgets')
         self.scaleChange()
 
         # Adds widgets for the simulated spectrum frequency.
         # This widget is disabled unless the simulation is spin-system-based.
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text=f'Frequency', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets']['FrequencyLabel'] = widget
-
+        self.addLabelWidget('Frequency', grid, 'TemporaryWidgets')
         grid = _addColumn(grid)
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=frequency, decimals=1, step=10,
-                               grid=grid, gridSpan=(1, 1))
-        widget.setRange(10, 1150)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='r')
-        widget.setButtonSymbols(2)
-        widget.valueChanged.connect(self.frequencyChange)
-        self.guiDict['TemporaryWidgets']['Frequency'] = widget
-        self.current['Frequency'] = self._getValue(widget)
+        scaleWidget = self.addDoubleSpinboxWidget(value=frequency, decimals=1, step=10, grid=grid, gridSpan=(1, 1),
+                                                  min=10, max=1200, callback=self.frequencyChange, label='Frequency',
+                                                  location='TemporaryWidgets')
         if spectrumType != 'spin_system':
-            widget.setEnabled(False)
-
+            scaleWidget.setEnabled(False)
         grid = _addColumn(grid)
-        widget = Label(self.scrollAreaLayout, text='MHz', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid), hAlign='l')
-        self.guiDict['TemporaryWidgets']['FrequencyMHzLabel'] = widget
+        self.addLabelWidget('MHz', grid, 'TemporaryWidgets')
 
         # Adds widgets for the simulated spectrum global shift.
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text=f'Global Shift', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets']['GlobalShiftLabel'] = widget
+        self.addLabelWidget('Global Shift', grid, 'TemporaryWidgets')
+        grid = _addColumn(grid)
+        self.addDoubleSpinboxWidget(value=globalShift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1), min=-10,
+                                    max=10, callback=self.globalShiftChange, label='GlobalShift',
+                                    location='TemporaryWidgets')
 
         grid = _addColumn(grid)
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=globalShift, decimals=4, step=0.0001,
-                               grid=grid, gridSpan=(1, 1))
-        widget.setRange(-10, 10)
-        _setWidgetProperties(widget, _setWidth([150], grid), hAlign='r')
-        widget.setButtonSymbols(2)
-        widget.valueChanged.connect(self.globalShiftChange)
-        self.guiDict['TemporaryWidgets']['GlobalShift'] = widget
-        self.settings['TemporaryWidgets']['GlobalShift'] = self._getValue(widget)
-
-        grid = _addColumn(grid)
-        widget = Label(self.scrollAreaLayout, text='ppm', grid=grid)
-        _setWidgetProperties(widget, _setWidth(columnWidths, grid), hAlign='l')
-        self.guiDict['TemporaryWidgets']['GlobalShiftPpmLabel'] = widget
+        self.addLabelWidget('ppm', grid, 'TemporaryWidgets')
 
         # Decision to either generate multiplet widgets or unknown signal widgets.
         if self.simspec.multiplets and origin != 'unknown_substance':
@@ -599,15 +533,11 @@ class ProfileByReferenceModule(CcpnModule):
             grid = _addColumn(grid)
             self.current['Grid'] = grid
             self.current['SignalCount'] = 0
-            buttonWidget = Button(parent=self.scrollAreaLayout, text='Add Signal From Scratch', grid=grid, callback=self._addSignalFromScratch)
-            _setWidgetProperties(buttonWidget, 200, heightType='Minimum')
-            self.guiDict['TemporaryWidgets'][f'AddSignalFromScratch'] = buttonWidget
-
+            self.addButtonWidget('Add Signal From Peaks', grid, self._addSignalFromPeaks, 'AddSignalFromPeaks',
+                                 'TemporaryWidgets')
             grid = _addColumn(grid)
-            buttonWidget = Button(parent=self.scrollAreaLayout, text='Add Signal From Peaks', grid=grid,
-                                  callback=self._addSignalFromPeaks)
-            _setWidgetProperties(buttonWidget, 200, heightType='Minimum')
-            self.guiDict['TemporaryWidgets'][f'AddSignalFromPeaks'] = buttonWidget
+            self.addButtonWidget('Add Signal From Scratch', grid, self._addSignalFromScratch, 'AddSignalFromScratch',
+                                 'TemporaryWidgets')
         self.project.widgetDict = self.guiDict['TemporaryWidgets']
 
     def _addSignalFromScratch(self, strip, shift=0, intensity=1, spinboxes=True):
@@ -630,16 +560,12 @@ class ProfileByReferenceModule(CcpnModule):
         grid = self.current['Grid']
         grid = _addRow(grid)
 
-        if 'UnknownSignalChemicalShiftLabel' not in self.guiDict['TemporaryWidgets']:
+        if 'Chemical Shift (ppm)_label' not in self.guiDict['TemporaryWidgets']:
             grid = _addRow(grid)
             grid = _addColumn(grid)
-            widget = Label(self.scrollAreaLayout, text=f'Chemical Shift (ppm)', grid=grid)
-            _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-            self.guiDict['TemporaryWidgets']['UnknownSignalChemicalShiftLabel'] = widget
+            self.addLabelWidget('Chemical Shift (ppm)', grid, 'TemporaryWidgets')
             grid = _addColumn(grid)
-            widget = Label(self.scrollAreaLayout, text=f'Relative Intensity', grid=grid)
-            _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-            self.guiDict['TemporaryWidgets']['UnknownSignalRelativeIntensityLabel'] = widget
+            self.addLabelWidget('Relative Intensity', grid, 'TemporaryWidgets')
             grid = _addRow(grid)
 
         self.current['Grid'] = grid
@@ -648,32 +574,18 @@ class ProfileByReferenceModule(CcpnModule):
         self.simspec.multiplets[f'{count}'] = {'center': shift, 'indices': [count-1]}
         self.simspec.peakList.append((shift, intensity, self.simspec.width/self.simspec.frequency, str(count)))
 
-        labelWidget = Label(self.scrollAreaLayout, text=f'Signal_{count}', grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        self.guiDict['TemporaryWidgets'][f'Signal_{count}_label'] = labelWidget
-
+        self.addLabelWidget(f'Signal {count}', grid, 'TemporaryWidgets')
         grid = _addColumn(grid)
-        shiftWidget = DoubleSpinbox(self.scrollAreaLayout, value=shift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1))
-        shiftWidget.setRange(0, 100)
-        _setWidgetProperties(shiftWidget, _setWidth(columnWidths, grid), hAlign='r')
-        shiftWidget.valueChanged.connect(shiftChange)
-        self.current[f'Signal_{count}_Shift'] = self._getValue(shiftWidget)
-        self.guiDict['TemporaryWidgets'][f'Signal_{count}_ChemicalShift'] = shiftWidget
-
+        shiftWidget = self.addDoubleSpinboxWidget(value=shift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1),
+                                                  min=0, max=100, callback=shiftChange,
+                                                  label=f'Signal_{count}_ChemicalShift', location='TemporaryWidgets')
         grid = _addColumn(grid)
-        heightWidget = DoubleSpinbox(self.scrollAreaLayout, value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1))
-        heightWidget.setRange(-7, 7)
-        _setWidgetProperties(heightWidget, _setWidth(columnWidths, grid), hAlign='r')
-        heightWidget.valueChanged.connect(heightChange)
-        self.current[f'Signal_{count}_Height'] = self._getValue(heightWidget)
-        self.guiDict['TemporaryWidgets'][f'Signal_{count}_Height'] = heightWidget
-
-        brush = hexToRgbRatio(self.simspec.spectrum.sliceColour) + (0.3,)
-        lineWidget = self.display.strip._CcpnGLWidget.addInfiniteLine(
-            values=self.simspec.multiplets[str(count)]['center'], colour=brush, movable=True, lineStyle='dashed',
-            lineWidth=2.0, obj=self.simspec.spectrum, orientation='v', )
-        lineWidget.valuesChanged.connect(lineValueChange)
-        self.guiDict['TemporaryWidgets'][f'Multiplet{count}Line'] = lineWidget
+        heightWidget = self.addDoubleSpinboxWidget(value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1),
+                                                   min=-7, max=7, callback=heightChange,
+                                                   label=f'Signal_{count}_Height', location='TemporaryWidgets')
+        for i, strip in enumerate(self.display.strips):
+            lineWidget = self.addInfiniteLineWidget(strip, self.simspec.multiplets[str(count)]['center'],
+                                                    lineValueChange, f'Strip{i}Multiplet{count}Line')
 
     def _addSignalFromPeaks(self):
         # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
@@ -690,6 +602,35 @@ class ProfileByReferenceModule(CcpnModule):
             raise Exception(f"Please pick at least one peak in spectrum {self.current['ActiveSpectrum'].pid}")
         self.simspec.setSpectrumLineshape()
         self.refreshSumAndSubSpectrum()
+
+    def addLabelWidget(self, text, grid, location):
+        labelWidget = Label(self.scrollAreaLayout, text=text.split('_')[0], grid=grid)
+        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+        self.guiDict[location][f'{text}_label'] = labelWidget
+
+    def addDoubleSpinboxWidget(self, value, decimals, step, grid, gridSpan, min, max, callback, label, location):
+        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=value, decimals=decimals, step=step, grid=grid,
+                                            gridSpan=gridSpan, min=min, max=max)
+        _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
+        doubleSpinboxWidget.valueChanged.connect(callback)
+        self.settings[location][label] = self._getValue(doubleSpinboxWidget)
+        self.guiDict[location][label] = doubleSpinboxWidget
+        return doubleSpinboxWidget
+
+    def addButtonWidget(self, text, grid, callback, label, location):
+        buttonWidget = Button(parent=self.scrollAreaLayout, text=text, grid=grid)
+        _setWidgetProperties(buttonWidget, heightType='Minimum')
+        buttonWidget.clicked.connect(callback)
+        self.guiDict[location][label] = buttonWidget
+        return buttonWidget
+
+    def addInfiniteLineWidget(self, strip, values, callback, label):
+        brush = hexToRgbRatio(self.simspec.spectrum.sliceColour) + (0.3,)
+        lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=values, colour=brush, movable=True, lineStyle='dashed',
+                                                         lineWidth=2.0, obj=self.simspec.spectrum, orientation='v')
+        lineWidget.valuesChanged.connect(callback)
+        self.guiDict['TemporaryWidgets'][label] = lineWidget
+        return lineWidget
 
     def addSimSpectrumToList(self, spectrum):
         # Stores the simulated spectrum in a list for future reference.
