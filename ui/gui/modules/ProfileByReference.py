@@ -733,29 +733,12 @@ class ProfileByReferenceModule(CcpnModule):
             for index, multipletId in enumerate(self.simspec.multiplets):
                 self.createMultipletWidgets(index, multipletId, strip, spinboxes=False)
 
+
 if __name__ == '__main__':
     from PyQt5 import QtGui, QtWidgets
     from ccpn.ui.gui.widgets.Application import TestApplication
     from ccpn.ui.gui.widgets.CcpnModuleArea import CcpnModuleArea
 
-
-    n = 300
-    pos = numpy.random.normal(size=(2, n), scale=1e-5)
-    spots = [{'pos': pos[:, i], 'data': 1} for i in range(n)] + [{'pos': [0, 0], 'data': 1}]
-
-    app = TestApplication()
-    win = QtWidgets.QMainWindow()
-
     moduleArea = CcpnModuleArea(mainWindow=None)
     module = ProfileByReferenceModule(mainWindow=None, name='My Module')
     moduleArea.addModule(module)
-
-    module.scatterPlot.addPoints(spots)
-
-    win.setCentralWidget(moduleArea)
-    win.resize(1000, 500)
-    win.setWindowTitle('Testing %s' % module.moduleName)
-    win.show()
-
-    app.start()
-    win.close()
