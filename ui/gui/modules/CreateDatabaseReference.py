@@ -57,6 +57,7 @@ from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Lo
 from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
+from ccpn.core.lib.Notifiers import Notifier
 from Classes.Simulator import Simulator, SimulatedSpectrum
 from Classes.DatabaseCaller import DatabaseCaller
 import numpy as np

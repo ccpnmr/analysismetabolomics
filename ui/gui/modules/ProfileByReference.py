@@ -29,6 +29,8 @@ from collections import OrderedDict as OD
 
 import pandas as pd
 from math import log10
+from ccpn.ui.gui.lib.Strip import Strip1d
+from ccpn.framework.Current import Strip
 from PyQt5 import QtCore, QtGui, QtWidgets
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.framework.lib.Plugin import Plugin
@@ -57,6 +59,7 @@ from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Lo
 from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
+from ccpn.core.lib.Notifiers import Notifier
 from Classes.Simulator import Simulator
 from Classes.DatabaseCaller import DatabaseCaller
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
@@ -91,11 +94,14 @@ class ProfileByReferenceModule(CcpnModule):
         # from .pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 
         self.project = mainWindow.project
+        self.current = mainWindow.current
         self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
         self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+
+        self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._addInfiniteLineToStrips)
 
         # self.userPluginPath = self.application.preferences.general.userPluginPath
         # self.outputPath = self.application.preferences.general.dataPath
@@ -219,7 +225,7 @@ class ProfileByReferenceModule(CcpnModule):
                grid=(grid[0] + 1, 10),
                gridSpan=(1, 1))'''
 
-    def addDoubleSpinbox(self, index, multipletId):
+    def createMultipletWidgets(self, index, multipletId, strip, spinboxes=True):
         # Method for creating the widgets required to manipulate a simulated multiplet.
         # Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
         def valueChange():
@@ -291,7 +297,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.guiDict['TemporaryWidgets'][f'Multiplet{index + 1}AutoFit'] = buttonWidget
 
         brush = hexToRgbRatio(self.simspec.spectrum.sliceColour) + (0.3,)
-        lineWidget = self.display.strips[0]._CcpnGLWidget.addInfiniteLine(values=self.simspec.multiplets[multipletId]['center'], colour=brush, movable=True, lineStyle='dashed',
+        lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=self.simspec.multiplets[multipletId]['center'], colour=brush, movable=True, lineStyle='dashed',
                                                    lineWidth=2.0, obj=self.simspec.spectrum, orientation='v',)
         lineWidget.valuesChanged.connect(lineValueChange)
         self.guiDict['TemporaryWidgets'][f'Multiplet{index + 1}Line'] = lineWidget
@@ -493,7 +499,8 @@ class ProfileByReferenceModule(CcpnModule):
 
         for key in self.guiDict['TemporaryWidgets']:
             if 'Line' in key:
-                self.display.strips[0]._CcpnGLWidget.removeInfiniteLine(self.guiDict['TemporaryWidgets'][key])
+                for strip in self.display.strips:
+                    strip._CcpnGLWidget.removeInfiniteLine(self.guiDict['TemporaryWidgets'][key])
             else:
                 self.guiDict['TemporaryWidgets'][key].deleteLater()
         self.guiDict['TemporaryWidgets'] = OD()
@@ -583,7 +590,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Decision to either generate multiplet widgets or unknown signal widgets.
         if self.simspec.multiplets and origin != 'unknown_substance':
             for index, multipletId in enumerate(self.simspec.multiplets):
-                self.addDoubleSpinbox(index, multipletId)
+                self.createMultipletWidgets(index, multipletId, self.display.strips[0])
             if origin == 'bmrb':
                 for widget in [widget for widget in self.guiDict['TemporaryWidgets'] if 'Multiplet' in widget]:
                     self.guiDict['TemporaryWidgets'][widget].setUpdatesEnabled(False)
@@ -603,7 +610,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.guiDict['TemporaryWidgets'][f'AddSignalFromPeaks'] = buttonWidget
         self.project.widgetDict = self.guiDict['TemporaryWidgets']
 
-    def _addSignalFromScratch(self, shift=0, intensity=1):
+    def _addSignalFromScratch(self, strip, shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         # Also builds the unit labels if it's the first call.
         def shiftChange():
@@ -662,7 +669,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.guiDict['TemporaryWidgets'][f'Signal_{count}_Height'] = heightWidget
 
         brush = hexToRgbRatio(self.simspec.spectrum.sliceColour) + (0.3,)
-        lineWidget = self.display.strips[0]._CcpnGLWidget.addInfiniteLine(
+        lineWidget = self.display.strip._CcpnGLWidget.addInfiniteLine(
             values=self.simspec.multiplets[str(count)]['center'], colour=brush, movable=True, lineStyle='dashed',
             lineWidth=2.0, obj=self.simspec.spectrum, orientation='v', )
         lineWidget.valuesChanged.connect(lineValueChange)
@@ -719,6 +726,12 @@ class ProfileByReferenceModule(CcpnModule):
             elif hasattr(widget, 'value'):
                 value = widget.value()
         return value
+
+    def _addInfiniteLineToStrips(self, data):
+        strip = data[Notifier.OBJECT]
+        if strip in self.display.strips:
+            for index, multipletId in enumerate(self.simspec.multiplets):
+                self.createMultipletWidgets(index, multipletId, strip, spinboxes=False)
 
 if __name__ == '__main__':
     from PyQt5 import QtGui, QtWidgets
