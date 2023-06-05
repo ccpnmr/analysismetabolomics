@@ -348,13 +348,17 @@ class ProfileByReferenceModule(CcpnModule):
             x = numpy.linspace(limits[0], limits[1], points)
             y = numpy.zeros(points)
             if spectrumId not in self.sumSpectra:
-                self.sumSpectra[spectrumId] = self.project.newEmptySpectrum(['1H'], name=f"Sum_Reference_{spectrumId}",
+                self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'], name=f"Sum_Reference_{spectrumId}",
                                                                             intensities=y, positions=x,
                                                                             spectrometerFrequencies=[frequency])
+                self.sumSpectra[spectrumId].positions = x
+                self.sumSpectra[spectrumId].intensities = y
             if spectrumId not in self.subSpectra:
-                self.subSpectra[spectrumId] = self.project.newEmptySpectrum(['1H'], name=f"Subtraction_Reference_{spectrumId}",
+                self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'], name=f"Subtraction_Reference_{spectrumId}",
                                                                             intensities=y, positions=x,
                                                                             spectrometerFrequencies=[frequency])
+                self.subSpectra[spectrumId].positions = x
+                self.subSpectra[spectrumId].intensities = y
 
     def _selectSpectrum(self, spectrumId):
         # Callback for choosing which spectrum to overlay onto.
