@@ -350,7 +350,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.guiDict['TemporaryWidgets']['Lines'][f'OriginalLine-{strip.id}-{column}'] = lineWidget
         else:
             widget.valueChanged.connect(changeCouplingConstant)
-            widget.setRange(0, 20)
+            widget.setRange(-20, 20)
             widget.setSingleStep(0.1)
         widget.coordinates = (row, column)
 
@@ -369,7 +369,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     newrow += [value] * protonCounts[k]
                 RealSsm.append(newrow)
         ss_matrix = np.array(RealSsm, dtype='float')
-        ss_matrix = ss_matrix + ss_matrix.T
         RealShifts = []
         for i, shift in enumerate(shifts):
             RealShifts += [shift] * protonCounts[i]
