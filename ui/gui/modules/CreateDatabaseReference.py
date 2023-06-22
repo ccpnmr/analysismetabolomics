@@ -94,6 +94,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
         # self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+        self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._addInfiniteLineToStrips)
 
         # self.userPluginPath = self.application.preferences.general.userPluginPath
         # self.outputPath = self.application.preferences.general.dataPath
@@ -297,7 +298,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.settings['Current']['SimulatedSpectrum'].multiplets[str(i)] = {'center': float(0), 'indices': [i]}
             for j in range(multiplets):
                 if i <= j:
-                    self._createSsmGridSpinbox(i, j)
+                    self._createSsmGridSpinbox(i, j, self.display.strips[0])
 
     def createProtonCountSpinbox(self, column):
         def changeProtonCount():
@@ -312,7 +313,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         widget.valueChanged.connect(changeProtonCount)
         self.guiDict['TemporaryWidgets']['Spinboxes'][f'ProtonSpinbox-{column}'] = widget
 
-    def _createSsmGridSpinbox(self, row, column):
+    def _createSsmGridSpinbox(self, row, column, strip):
         def changeMultipletCenter():
             shift = widget.value()
             shifts = self.settings['Current']['Shifts']
@@ -321,7 +322,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._guiGridToRealSsm()
             self.settings['Current']['SimulatedSpectrum'].updateLineshapeFromSpinSystem()
             self.settings['Current']['SimulatedSpectrum'].multiplets[multipletId]['center'] = shift
-            lineWidget.setValue(shift)
+            for lineWidget in [self.guiDict['TemporaryWidgets']['Lines'][key] for key in self.guiDict['TemporaryWidgets']['Lines'] if key.endswith(str(column))]:
+                lineWidget.setValue(shift)
         def changeCouplingConstant():
             coupling = widget.value()
             self.settings['Current']['Values'][column][row] = coupling
@@ -341,11 +343,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             widget.valueChanged.connect(changeMultipletCenter)
             widget.setRange(-2, 12)
             brush = hexToRgbRatio(self.settings['Current']['SimulatedSpectrum'].spectrum.sliceColour) + (0.3,)
-            lineWidget = self.display.strips[0]._CcpnGLWidget.addInfiniteLine(
+            lineWidget = strip._CcpnGLWidget.addInfiniteLine(
                 values=widget.value(), colour=brush, movable=True, lineStyle='dashed',
                 lineWidth=2.0, obj=self.settings['Current']['SimulatedSpectrum'].spectrum, orientation='v', )
             lineWidget.valuesChanged.connect(lineValueChange)
-            self.guiDict['TemporaryWidgets']['Lines'][f'Line-{column}'] = lineWidget
+            self.guiDict['TemporaryWidgets']['Lines'][f'OriginalLine-{strip.id}-{column}'] = lineWidget
         else:
             widget.valueChanged.connect(changeCouplingConstant)
             widget.setRange(0, 20)
@@ -401,6 +403,24 @@ class CreateDatabaseReferenceModule(CcpnModule):
             elif hasattr(widget, 'value'):
                 value = widget.value()
         return value
+
+    def _addInfiniteLineToStrips(self, data):
+        strip = data[Notifier.OBJECT]
+        if strip in self.display.strips:
+            for index, spinbox in enumerate([self.guiDict['TemporaryWidgets']['Spinboxes'][key] for key in self.guiDict['TemporaryWidgets']['Spinboxes'] if key[-1] == key[-3]]):
+                self._addNewInfiniteLine(strip, index, spinbox)
+
+    def _addNewInfiniteLine(self, strip, index, spinbox):
+        def lineValueChange():
+            shift = newLineWidget.values
+            if spinbox.value() != shift:
+                spinbox.setValue(shift)
+        brush = hexToRgbRatio(self.settings['Current']['SimulatedSpectrum'].spectrum.sliceColour) + (0.3,)
+        newLineWidget = strip._CcpnGLWidget.addInfiniteLine(
+            values=spinbox.value(), colour=brush, movable=True, lineStyle='dashed',
+            lineWidth=2.0, obj=self.settings['Current']['SimulatedSpectrum'].spectrum, orientation='v', )
+        newLineWidget.valuesChanged.connect(lineValueChange)
+        self.guiDict['TemporaryWidgets']['Lines'][f'Line-{strip.id}-{index}'] = newLineWidget
 
 
 if __name__ == '__main__':

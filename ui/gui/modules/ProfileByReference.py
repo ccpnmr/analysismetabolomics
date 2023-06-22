@@ -197,8 +197,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.guiDict['CoreWidgets']['Metabolite'] = widget
 
         grid = (grid[0], grid[-1]+4)
-        self.addButtonWidget('Add Unknown Signal', grid, self._addUnknownSignal, 'AddUnknownSignalButton',
+        widget = self.addButtonWidget('Add Unknown Signal', grid, self._addUnknownSignal, 'AddUnknownSignalButton',
                              'CoreWidgets')
+        _setWidgetProperties(widget, _setWidth([300], grid))
         self.current['UnknownSignalCount'] = 0
 
         # Table widget for selecting the simulation of the metabolite.
@@ -544,7 +545,7 @@ class ProfileByReferenceModule(CcpnModule):
                                  'TemporaryWidgets')
         self.project.widgetDict = self.guiDict['TemporaryWidgets']
 
-    def _addSignalFromScratch(self, strip, shift=0, intensity=1, spinboxes=True):
+    def _addSignalFromScratch(self,shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         # Also builds the unit labels if it's the first call.
         def shiftChange():
