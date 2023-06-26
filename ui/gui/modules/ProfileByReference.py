@@ -391,6 +391,9 @@ class ProfileByReferenceModule(CcpnModule):
                              'spectrum_id': f"SP:Unknown{metaboliteName.split('_')[-1]}",
                              'origin': 'unknown_substance',
                              'spectrum_type': 'peak_list'}, index=[1])
+        cols = data.columns.tolist()
+        cols = cols[-1:] + cols[:-1]
+        data = data[cols]
         widget.updateDf(data)
 
     def _addUnknownSignal(self):
