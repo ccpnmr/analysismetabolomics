@@ -127,7 +127,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = DatabaseCaller('/Users/mh653/Documents/PhD/Database/Merged_Databases/merged_database.db')
+        self.caller = DatabaseCaller()
 
         metabolites = self.caller.execute_query('select * from metabolites')
 
