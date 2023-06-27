@@ -101,8 +101,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.scrollArea.setWidget(self.scrollAreaLayout)
         self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
 
-        self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._addInfiniteLineToStrips)
-
         # self.userPluginPath = self.application.preferences.general.userPluginPath
         # self.outputPath = self.application.preferences.general.dataPath
 
@@ -219,6 +217,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.guiDict['CoreWidgets']['Simulation'] = widget
 
         self.multipletUpdateStatus = True
+
+        self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip',
+                                                         onceOnly=True, callback=self._addInfiniteLineToStrips)
 
         '''Spacer(self.scrollAreaLayout, 5, 5, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding,
                grid=(grid[0] + 1, 10),
