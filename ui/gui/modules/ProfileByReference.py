@@ -296,6 +296,26 @@ class ProfileByReferenceModule(CcpnModule):
         self.simspec.scaleSpectrum(scale)
         self.refreshSumAndSubSpectrum()
 
+    def _autoScale(self):
+        scaleWidget = self.guiDict['TemporaryWidgets']['Scale']
+        scale = scaleWidget.value()
+        currentScore = self.scoreAllMultiplets()
+        scaleWidget.setValue(scale+0.1)
+        upScore = self.scoreAllMultiplets()
+        scaleWidget.setValue(scale-0.1)
+        downScore = self.scoreAllMultiplets()
+        scaleWidget.setValue(scale)
+        if upScore > downScore:
+            while upScore > currentScore:
+                currentScore = upScore
+                scaleWidget.setValue(scale + 0.1)
+                upScore = self.scoreAllMultiplets()
+        else:
+            while downScore > currentScore:
+                currentScore = downScore
+                scaleWidget.setValue(scale - 0.1)
+                downScore = self.scoreAllMultiplets()
+
     def frequencyChange(self):
         # Sets the frequency of the current simulation.
         # Is not used unless the simulation is spin-system-based.
@@ -506,6 +526,9 @@ class ProfileByReferenceModule(CcpnModule):
                                     callback=self.scaleChange, label='Scale', location='TemporaryWidgets')
         self.scaleChange()
 
+        grid = _addColumn(_addColumn(grid))
+        self.addButtonWidget('Auto-Scale', grid, self._autoScale, 'Auto-Fit', 'TemporaryWidgets')
+
         # Adds widgets for the simulated spectrum frequency.
         # This widget is disabled unless the simulation is spin-system-based.
         grid = _addRow(grid)
@@ -657,12 +680,23 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectra[spectrumId].intensities = sumIntensities
         self.subSpectra[spectrumId].intensities = realSpectrum.intensities - sumIntensities
 
-    def scoreSumSpectrumToReal(self, minIndex, maxIndex):
+    def scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.settings['CoreWidgets']['SpectrumId']
         realSpectrumArray = self.project.getByPid('SP:' + spectrumId).intensities[maxIndex:minIndex]
         sumSpectrumArray = self.sumSpectra[spectrumId].intensities[maxIndex:minIndex]
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
         return score
+
+    def scoreAllMultiplets(self):
+        centers = [multiplet['center'] for multiplet in self.simspec.multiplets.values()]
+        scores = []
+        for center in centers:
+            minShift, maxShift = (center - 0.05, center + 0.05)
+            minIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - maxShift)).argmin()
+            scores.append(self.scoreSumSpectrumToReal(minIndex, maxIndex))
+        return sum(scores)/len(scores)
+
 
     def _getValue(self, widget):
         # Get the current value of the widget:
