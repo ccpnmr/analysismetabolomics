@@ -297,7 +297,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.refreshSumAndSubSpectrum()
 
     def _autoScale(self):
-        scaleWidget = self.guiDict['TemporaryWidgets']['Scale']
+        '''scaleWidget = self.guiDict['TemporaryWidgets']['Scale']
         scale = scaleWidget.value()
         currentScore = self.scoreAllMultiplets()
         scaleWidget.setValue(scale+0.1)
@@ -314,7 +314,20 @@ class ProfileByReferenceModule(CcpnModule):
             while downScore > currentScore:
                 currentScore = downScore
                 scaleWidget.setValue(scale - 0.1)
-                downScore = self.scoreAllMultiplets()
+                downScore = self.scoreAllMultiplets()'''
+        maxScore = 0
+        bestScale = 0
+        scores = []
+        for i in range(701):
+            scale = i/100
+            self.guiDict['TemporaryWidgets']['Scale'].setValue(scale)
+            score = self.scoreAllMultiplets()
+            scores.append(score)
+            if score > maxScore:
+                maxScore = score
+                bestScale = scale
+        self.scores = scores
+        self.guiDict['TemporaryWidgets']['Scale'].setValue(bestScale)
 
     def frequencyChange(self):
         # Sets the frequency of the current simulation.
