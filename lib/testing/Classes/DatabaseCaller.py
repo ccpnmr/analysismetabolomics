@@ -7,7 +7,7 @@ import os
 
 class DatabaseCaller:
     def __init__(self, database='AnalysisV3/src/python/ccpn/AnalysisMetabolomics/lib/testing/Database/metabolites.db'):
-        databasePath = Path(os.getcwd()).parents[3].joinpath('internal/Database/metabolites.db')
+        databasePath = Path(os.getcwd()).joinpath('lib/testing/Database/metabolites.db')
         print(databasePath)
         self.database = databasePath
         self.conn = self.create_connection(databasePath)
