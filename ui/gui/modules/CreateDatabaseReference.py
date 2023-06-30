@@ -58,8 +58,8 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from Classes.Simulator import Simulator, SimulatedSpectrum
-from Classes.DatabaseCaller import DatabaseCaller
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator, SimulatedSpectrum
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCaller import DatabaseCaller
 import numpy as np
 from Functions.LineshapeCreator import createLineshape
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties

@@ -60,8 +60,8 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from Classes.Simulator import Simulator
-from Classes.DatabaseCaller import DatabaseCaller
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCaller import DatabaseCaller
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget
