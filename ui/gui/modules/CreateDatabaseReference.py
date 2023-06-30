@@ -1,19 +1,19 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2022"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
 __credits__ = ("Ed Brooksbank, Joanna Fox, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
-                 "J.Biomol.Nmr (2016), 66, 111-124, http://doi.org/10.1007/s10858-016-0060-y")
+                 "J.Biomol.Nmr (2016), 66, 111-124, https://doi.org/10.1007/s10858-016-0060-y")
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2022-03-29 13:40:33 +0100 (Tue, March 29, 2022) $"
-__version__ = "$Revision: 3.1.0 $"
+__modifiedBy__ = "$modifiedBy: Luca Mureddu $"
+__dateModified__ = "$dateModified: 2023-06-30 18:44:33 +0100 (Fri, June 30, 2023) $"
+__version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -61,7 +61,6 @@ from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator, SimulatedSpectrum
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCaller import DatabaseCaller
 import numpy as np
-from Functions.LineshapeCreator import createLineshape
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from math import log10
@@ -114,7 +113,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = DatabaseCaller('/Users/mh653/Documents/PhD/Database/Merged_Databases/merged_database.db')
+        self.caller = DatabaseCaller()
         self.display = None
 
         grid = (0, 0)
@@ -126,12 +125,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
         widget = PulldownList(self.scrollAreaLayout, grid=grid, gridSpan=(1, 2), callback=self._selectSpectrum)
         _setWidgetProperties(widget, _setWidth(columnWidths, grid))
 
-        self.spectra = [spectrum.id for spectrum in self.project.spectra]
+        self.spectra = [spectrum.id for spectrum in self.project.spectra  if spectrum.dimensionCount == 1]
         widget.setData(self.spectra)
         self.guiDict['CoreWidgets']['SpectrumId'] = widget
         self.settings['Current']['SpectrumId'] = self._getValue(widget)
-        if self.spectra:
-            self._selectSpectrum(self.spectra[0])
+        if len(self.spectra)>0 :
+            self._selectSpectrum( self.spectra[0])
 
         # Pull down and button to create a new reference spectrum
         grid = _addRow(grid)
@@ -155,6 +154,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _selectSpectrum(self, spectrumID):
         spectrum = self.project.getByPid('SP:' + spectrumID)
+        if not spectrum:
+            return
         self.settings['Current']['ReferenceSpectrum'] = spectrum
         if not self.display:
             self.display = self.project.application.mainWindow.newSpectrumDisplay(
@@ -405,6 +406,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _addInfiniteLineToStrips(self, data):
         strip = data[Notifier.OBJECT]
+        if self.display is None:
+            return
         if strip in self.display.strips:
             for index, spinbox in enumerate([self.guiDict['TemporaryWidgets']['Spinboxes'][key] for key in self.guiDict['TemporaryWidgets']['Spinboxes'] if key[-1] == key[-3]]):
                 self._addNewInfiniteLine(strip, index, spinbox)
