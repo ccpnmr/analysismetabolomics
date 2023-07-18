@@ -22,7 +22,7 @@ def createSpinSystemMatrix(splitting_data, multiplet_data, frequency):
 
 
 def peakListFromSpinSystemMatrix(spinSystemMatrix, frequency, width):
-    breaks = [index + 1 for index in range(len(spinSystemMatrix) - 1) if not np.any(spinSystemMatrix[:index+1, index+1:] > 0)]
+    breaks = [index + 1 for index in range(len(spinSystemMatrix) - 1) if not np.any(spinSystemMatrix[:index+1, index+1:] != 0)]
     breaks = [0] + breaks + [len(spinSystemMatrix)]
     matrices = [spinSystemMatrix[breakpoint:breaks[index + 1], breakpoint:breaks[index + 1]] for index, breakpoint in enumerate(breaks[:-1])]
     peaklist = [item for sublist in [qm.qm_spinsystem([ssm[index][index]*frequency for index in range(len(ssm))], ssm) for ssm in matrices] for item in sublist]
