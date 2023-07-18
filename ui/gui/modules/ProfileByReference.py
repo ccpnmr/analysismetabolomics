@@ -85,6 +85,9 @@ help = {'SpectrumGroup' : 'Select spectrum group',
 
 
 class ProfileByReferenceModule(CcpnModule):
+    includeSettingsWidget = True
+    maxSettingsState = 2  # states are defined as: 0: invisible, 1: both visible, 2: only settings visible
+    settingsPosition = 'left'
     className = 'ProfileByReferenceModule'
 
     def __init__(self, mainWindow, plugin=None, application=None, **kwds):
@@ -220,10 +223,21 @@ class ProfileByReferenceModule(CcpnModule):
 
         self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip',
                                                          onceOnly=True, callback=self._addInfiniteLineToStrips)
+        #### Settings widgets
+        self._setSettingsWidgets()
 
         '''Spacer(self.scrollAreaLayout, 5, 5, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding,
                grid=(grid[0] + 1, 10),
                gridSpan=(1, 1))'''
+
+    def _setSettingsWidgets(self):
+        """
+        Creates all the settings widgets
+        """
+        si = 1
+        l = Label(self.settingsWidget, 'Global Width:', grid=(si, 0))
+        self.globalWidthWidget = DoubleSpinbox(self.settingsWidget, value=1, decimals=1, step=0.1, grid=(si, 1), min=0.1, max=5)
+        # _setWidgetProperties(globalWidthWidget, _setWidth(columnWidths, (si, 0)), hAlign='r')
 
     def createMultipletWidgets(self, index, multipletId, strip, spinboxes=True):
         # Method for creating the widgets required to manipulate a simulated multiplet.
@@ -467,7 +481,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.current['CurrentSimulatedSpectrumId'] = spectrumId
         self.current['CurrentMetaboliteName'] = metaboliteName
         if spectrumId not in self.metaboliteSimulations:
-            width = 1
+            width = self.globalWidthWidget.value()
             scale = self.current['ActiveSpectrumScale']
             globalShift = 0
             if spectrumType == 'spin_system' or origin == 'unknown_substance':
@@ -479,7 +493,7 @@ class ProfileByReferenceModule(CcpnModule):
                 sampleData = self.caller.getSampleData(simulationData['SpectrumData'].sample_id.iloc[0])
                 spectrumData = simulationData['SpectrumData']
                 synonyms = ([synonym for synonym in self.caller.getSynonymData(metaboliteID).synonym])
-                self.simspec = self.simulator.spectrumFromDatabase(simulationData, points=self.current['ReferenceSumSpectrumPoints'], limits=self.current['ReferenceSumSpectrumLimits'])
+                self.simspec = self.simulator.spectrumFromDatabase(simulationData, points=self.current['ReferenceSumSpectrumPoints'], limits=self.current['ReferenceSumSpectrumLimits'], hzwidth=width)
                 self.simulator.buildCcpnObjects(self.simspec, metaboliteName=f"{metaboliteName}_{origin}_{simulationData['SpectrumData'].spectrum_type.iloc[0]}",
                                                 frequency=spectrumData.frequency.iloc[0],
                                                 temperature=spectrumData.temperature.iloc[0], pH=sampleData.pH.iloc[0],

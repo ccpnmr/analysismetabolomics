@@ -109,10 +109,10 @@ class Simulator:
         ss_matrix = ss_matrix + ss_matrix.T
         return shifts, ss_matrix
 
-    def spectrumFromDatabase(self, simulationData, points, limits):
+    def spectrumFromDatabase(self, simulationData, points, limits, hzwidth):
         """Creates a single SimulatedSpectrum object for a given spectrum entry from the database"""
         frequency = round(float(simulationData['SpectrumData'].frequency.iloc[0])/10)*10
-        ppmWidth = 1/frequency
+        ppmWidth = hzwidth/frequency
         type = simulationData['SpectrumData'].spectrum_type.iloc[0]
         if type == 'peak_list':
             if simulationData['PeakData'].empty:
@@ -156,7 +156,10 @@ class Simulator:
 
         """Create the substance, sample and sample component objects and annotate"""
         if pH:
-            pH = float(pH)
+            try:
+                pH = float(pH)
+            except:
+                pH = None
         sample = self.project.newSample(name=f'database_reference_{name}', pH=pH, ionicStrength=None, amount=None,
                                         amountUnit=None, isVirtual=False, isHazardous=None, creationDate=None,
                                         batchIdentifier=None, plateIdentifier=None, rowNumber=None,
