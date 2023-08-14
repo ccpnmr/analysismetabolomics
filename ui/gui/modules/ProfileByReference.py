@@ -112,9 +112,9 @@ class ProfileByReferenceModule(CcpnModule):
         # Create ORDERED dictionary to store all parameters for the run
         # deepcopy doesn't work on dictionaries with the qt widgets, so to get a separation of gui widgets and values for storage
         # it is needed to create the two dictionaries alongside each other
-        self.guiDict = OD([('CoreWidgets', OD()), ('TemporaryWidgets', OD())])
+        self.guiDict = OD([('CoreWidgets', OD()), ('TemporaryWidgets', OD([('Generic', OD()), ('MultipletSpinboxes', OD()), ('MultipletLines', OD())]))])
         self.settings = OD([('CoreWidgets', OD()), ('TemporaryWidgets', OD())])
-        self.current = OD()
+        self.moduleCurrent = OD()
         self.spectra = OD([('SimulatedSpectra', OD())])
         self.resultsTables = OD()
         self.metaboliteSimulations = OD()
@@ -201,7 +201,7 @@ class ProfileByReferenceModule(CcpnModule):
         widget = self.addButtonWidget('Add Unknown Signal', grid, self._addUnknownSignal, 'AddUnknownSignalButton',
                              'CoreWidgets')
         _setWidgetProperties(widget, _setWidth([300], grid))
-        self.current['UnknownSignalCount'] = 0
+        self.moduleCurrent['UnknownSignalCount'] = 0
 
         # Table widget for selecting the simulation of the metabolite.
         # The table is made up of the sample and spectrum data for all gathered spectra for the metabolite of interest.
@@ -221,8 +221,11 @@ class ProfileByReferenceModule(CcpnModule):
 
         self.multipletUpdateStatus = True
 
+        #### Setup notifiers
         self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip',
                                                          onceOnly=True, callback=self._addInfiniteLineToStrips)
+
+
         #### Settings widgets
         self._setSettingsWidgets()
 
@@ -260,8 +263,8 @@ class ProfileByReferenceModule(CcpnModule):
         def autoFitMultiplet():
             multipletCenter = widget.value()
             minShift, maxShift = (multipletCenter-0.05, multipletCenter+0.05)
-            minIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - maxShift)).argmin()
+            minIndex = (numpy.abs(self.moduleCurrent['ActiveSpectrum'].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.moduleCurrent['ActiveSpectrum'].positions - maxShift)).argmin()
             bestShift = multipletCenter
             bestScore = self.scoreSumSpectrumToReal(minIndex, maxIndex)
             for value in numpy.arange(minShift, maxShift, 0.001):
@@ -297,7 +300,7 @@ class ProfileByReferenceModule(CcpnModule):
         width = self.guiDict['TemporaryWidgets']['Width'].value()
         integration = self.simspec.scale * width
         resultsTableName = f"deconv_{self.settings['CoreWidgets']['SpectrumGroupId']}"
-        self.resultsTables[resultsTableName].data.at[self._getValue(self.guiDict['CoreWidgets']['SpectrumId']), self.current['CurrentMetaboliteName']] = integration
+        self.resultsTables[resultsTableName].data.at[self._getValue(self.guiDict['CoreWidgets']['SpectrumId']), self.moduleCurrent['CurrentMetaboliteName']] = integration
         self.simspec.setWidth(width)
         self.refreshSumAndSubSpectrum()
 
@@ -306,7 +309,7 @@ class ProfileByReferenceModule(CcpnModule):
         scale = 10**self.guiDict['TemporaryWidgets']['Scale'].value()
         integration = scale * self.simspec.width
         resultsTableName = f"deconv_{self.settings['CoreWidgets']['SpectrumGroupId']}"
-        self.resultsTables[resultsTableName].data.at[self._getValue(self.guiDict['CoreWidgets']['SpectrumId']), self.current['CurrentMetaboliteName']] = integration
+        self.resultsTables[resultsTableName].data.at[self._getValue(self.guiDict['CoreWidgets']['SpectrumId']), self.moduleCurrent['CurrentMetaboliteName']] = integration
         self.simspec.scaleSpectrum(scale)
         self.refreshSumAndSubSpectrum()
 
@@ -376,8 +379,9 @@ class ProfileByReferenceModule(CcpnModule):
         # Is called upon plugin launch.
         self.settings['CoreWidgets']['SpectrumGroupId'] = spectrumGroupID
         spectrumGroup = self.project.getByPid('SG:' + spectrumGroupID)
-        self.display = self.project.application.mainWindow.newSpectrumDisplay([spectrum for spectrum in spectrumGroup.spectra], axisCodes=('H',), stripDirection='Y', position='top', relativeTo='MO:Profile by Reference')
-        self.display.rename("Profile_By_Reference_Display")
+        if not self.current.strip:
+            self.display = self.project.application.mainWindow.newSpectrumDisplay([spectrum for spectrum in spectrumGroup.spectra], axisCodes=('H',), stripDirection='Y', position='top', relativeTo='MO:Profile by Reference')
+            self.display.rename("Profile_By_Reference_Display")
         tableName = f'deconv_{spectrumGroupID}'
         spectra = [spectrum.name for spectrum in spectrumGroup.spectra]
         if tableName not in self.resultsTables:
@@ -418,17 +422,17 @@ class ProfileByReferenceModule(CcpnModule):
         limits = (max(spectrum.positions), min(spectrum.positions))
         points = len(spectrum.positions)
         frequency = spectrum.spectrometerFrequencies[0]
-        self.current['ActiveSpectrum'] = spectrum
-        self.current['ActiveSpectrumScale'] = log10(numpy.mean(spectrum.intensities[spectrum.intensities > 1]))
-        self.current['ReferenceSumSpectrumLimits'] = limits
-        self.current['ReferenceSumSpectrumPoints'] = points
-        self.current['ReferenceSumSpectrumFrequency'] = frequency
+        self.moduleCurrent['ActiveSpectrum'] = spectrum
+        self.moduleCurrent['ActiveSpectrumScale'] = log10(numpy.mean(spectrum.intensities[spectrum.intensities > 1]))
+        self.moduleCurrent['ReferenceSumSpectrumLimits'] = limits
+        self.moduleCurrent['ReferenceSumSpectrumPoints'] = points
+        self.moduleCurrent['ReferenceSumSpectrumFrequency'] = frequency
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
         metaboliteName = selectedRow.name.iloc[0]
-        self.current['metabolite'] = metaboliteName
-        self.current['metaboliteData'] = selectedRow
+        self.moduleCurrent['metabolite'] = metaboliteName
+        self.moduleCurrent['metaboliteData'] = selectedRow
         metabolite_id = selectedRow.metabolite_id.iloc[0]
         widget = self.guiDict['CoreWidgets']['Simulation']
         if not metaboliteName.startswith('Unknown'):
@@ -448,44 +452,44 @@ class ProfileByReferenceModule(CcpnModule):
         # Call back for creating a simulation object to represent an unknown signal.
         # Works as an alternative to _selectMetabolite as the user can't select unknown from the database table.
         # Adds a row to the database table so the user can reselect the unknown signal later.
-        self.current['UnknownSignalCount'] += 1
-        self.current['metabolite'] = f"Unknown_Substance_{self.current['UnknownSignalCount']}"
+        self.moduleCurrent['UnknownSignalCount'] += 1
+        self.moduleCurrent['metabolite'] = f"Unknown_Substance_{self.moduleCurrent['UnknownSignalCount']}"
         widget = self.guiDict['CoreWidgets']['Simulation']
-        data = pd.DataFrame({'name': self.current['metabolite'],
-                             'metabolite_id': f"SU:Unknown{self.current['UnknownSignalCount']}",
-                             'spectrum_id': f"SP:Unknown{self.current['UnknownSignalCount']}",
+        data = pd.DataFrame({'name': self.moduleCurrent['metabolite'],
+                             'metabolite_id': f"SU:Unknown{self.moduleCurrent['UnknownSignalCount']}",
+                             'spectrum_id': f"SP:Unknown{self.moduleCurrent['UnknownSignalCount']}",
                              'origin': 'unknown_substance',
                              'spectrum_type': 'peak_list'}, index=[len(self.metabolites.data)])
         widget.updateDf(data)
         data = {value: None for value in
                 ['name', 'hmdb_accession', 'bmrb_id', 'chemical_formula', 'average_molecular_weight', 'smiles', 'inchi',
                  'metabolite_id', 'description']}
-        data['name'] = self.current['metabolite']
+        data['name'] = self.moduleCurrent['metabolite']
         row = pd.DataFrame(data, columns=self.metabolites.data.columns, index=[len(self.metabolites.data)])
         self.metabolites.data = pd.concat([self.metabolites.data, row])
         df = self.metabolites.data.sort_values('name')[
             ['name', 'hmdb_accession', 'bmrb_id', 'chemical_formula', 'average_molecular_weight', 'smiles', 'inchi',
              'metabolite_id', 'description']]
         self.guiDict['CoreWidgets']['Metabolite'].updateDf(df)
-        self.current['metaboliteData'] = row
+        self.moduleCurrent['metaboliteData'] = row
 
     def _setupSimulatedSpectrum(self, newRow, previousRow, selectedRow, lastRow):
         # Call back to create the simulation and all the necessary Analysis objects, including substances and samples.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
-        metaboliteData = self.current['metaboliteData']
+        metaboliteData = self.moduleCurrent['metaboliteData']
         metaboliteID = selectedRow.metabolite_id.iloc[0]
         spectrumId = selectedRow.spectrum_id.iloc[0]
         origin = selectedRow.origin.iloc[0]
         metaboliteName = metaboliteData.name.iloc[0]
         spectrumType = selectedRow.spectrum_type.iloc[0]
-        self.current['CurrentSimulatedSpectrumId'] = spectrumId
-        self.current['CurrentMetaboliteName'] = metaboliteName
+        self.moduleCurrent['CurrentSimulatedSpectrumId'] = spectrumId
+        self.moduleCurrent['CurrentMetaboliteName'] = metaboliteName
         if spectrumId not in self.metaboliteSimulations:
             width = self.globalWidthWidget.value()
-            scale = self.current['ActiveSpectrumScale']
+            scale = self.moduleCurrent['ActiveSpectrumScale']
             globalShift = 0
             if spectrumType == 'spin_system' or origin == 'unknown_substance':
-                frequency = round(self.current['ReferenceSumSpectrumFrequency']/10)*10
+                frequency = round(self.moduleCurrent['ReferenceSumSpectrumFrequency'] / 10) * 10
             else:
                 frequency = round(float(selectedRow.frequency.iloc[0])/10)*10
             if origin != 'unknown_substance':
@@ -493,7 +497,7 @@ class ProfileByReferenceModule(CcpnModule):
                 sampleData = self.caller.getSampleData(simulationData['SpectrumData'].sample_id.iloc[0])
                 spectrumData = simulationData['SpectrumData']
                 synonyms = ([synonym for synonym in self.caller.getSynonymData(metaboliteID).synonym])
-                self.simspec = self.simulator.spectrumFromDatabase(simulationData, points=self.current['ReferenceSumSpectrumPoints'], limits=self.current['ReferenceSumSpectrumLimits'], hzwidth=width)
+                self.simspec = self.simulator.spectrumFromDatabase(simulationData, points=self.moduleCurrent['ReferenceSumSpectrumPoints'], limits=self.moduleCurrent['ReferenceSumSpectrumLimits'], hzwidth=width)
                 self.simulator.buildCcpnObjects(self.simspec, metaboliteName=f"{metaboliteName}_{origin}_{simulationData['SpectrumData'].spectrum_type.iloc[0]}",
                                                 frequency=spectrumData.frequency.iloc[0],
                                                 temperature=spectrumData.temperature.iloc[0], pH=sampleData.pH.iloc[0],
@@ -505,7 +509,7 @@ class ProfileByReferenceModule(CcpnModule):
                 if simulationData['SpectrumData'].spectrum_type.iloc[0] == 'spin_system':
                     self.simspec.setFrequency(frequency)
             else:
-                self.simspec = self.simulator.spectrumFromScratch(frequency=frequency, points=self.current['ReferenceSumSpectrumPoints'], limits=self.current['ReferenceSumSpectrumLimits'])
+                self.simspec = self.simulator.spectrumFromScratch(frequency=frequency, points=self.moduleCurrent['ReferenceSumSpectrumPoints'], limits=self.moduleCurrent['ReferenceSumSpectrumLimits'])
                 self.simulator.buildCcpnObjects(self.simspec, metaboliteName, frequency)
             self.metaboliteSimulations[spectrumId] = self.simspec
             self.addSimSpectrumToList(self.simspec)
@@ -525,15 +529,17 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             integration = scale * width
             self.resultsTables[resultsTableName].data.at[self.settings['CoreWidgets']['SpectrumId'], metaboliteName] = integration
-        self.display.displaySpectrum(spectrum=self.simspec.spectrum.pid)
+        self.current.strip.spectrumDisplay.displaySpectrum(spectrum=self.simspec.spectrum.pid)
 
-        for key in self.guiDict['TemporaryWidgets']:
+        self.clearTemporaryWidgets()
+
+        '''for key in self.guiDict['TemporaryWidgets']:
             if 'Line' in key:
-                for strip in self.display.strips:
+                for strip in self.current.strip.spectrumDisplay.strips:
                     strip._CcpnGLWidget.removeInfiniteLine(self.guiDict['TemporaryWidgets'][key])
             else:
                 self.guiDict['TemporaryWidgets'][key].deleteLater()
-        self.guiDict['TemporaryWidgets'] = OD()
+        self.guiDict['TemporaryWidgets'] = OD()'''
 
         grid = (4, 1)
         # Adds widgets for the simulated spectrum peak width.
@@ -583,15 +589,15 @@ class ProfileByReferenceModule(CcpnModule):
         # Decision to either generate multiplet widgets or unknown signal widgets.
         if self.simspec.multiplets and origin != 'unknown_substance':
             for index, multipletId in enumerate(self.simspec.multiplets):
-                self.createMultipletWidgets(index, multipletId, self.display.strips[0])
-            if origin == 'bmrb':
+                self.createMultipletWidgets(index, multipletId, self.current.strip.spectrumDisplay.strips[0])
+            '''if origin == 'bmrb':
                 for widget in [widget for widget in self.guiDict['TemporaryWidgets'] if 'Multiplet' in widget]:
                     self.guiDict['TemporaryWidgets'][widget].setUpdatesEnabled(False)
-                    self.guiDict['TemporaryWidgets'][widget].setEnabled(False)
+                    self.guiDict['TemporaryWidgets'][widget].setEnabled(False)'''
         else:
             grid = _addColumn(grid)
-            self.current['Grid'] = grid
-            self.current['SignalCount'] = 0
+            self.moduleCurrent['Grid'] = grid
+            self.moduleCurrent['SignalCount'] = 0
             self.addButtonWidget('Add Signal From Peaks', grid, self._addSignalFromPeaks, 'AddSignalFromPeaks',
                                  'TemporaryWidgets')
             grid = _addColumn(grid)
@@ -616,7 +622,7 @@ class ProfileByReferenceModule(CcpnModule):
             if self._getValue(shiftWidget) != shift:
                 shiftWidget.setValue(shift)
 
-        grid = self.current['Grid']
+        grid = self.moduleCurrent['Grid']
         grid = _addRow(grid)
 
         if 'Chemical Shift (ppm)_label' not in self.guiDict['TemporaryWidgets']:
@@ -627,9 +633,9 @@ class ProfileByReferenceModule(CcpnModule):
             self.addLabelWidget('Relative Intensity', grid, 'TemporaryWidgets')
             grid = _addRow(grid)
 
-        self.current['Grid'] = grid
-        count = self.current['SignalCount'] + 1
-        self.current['SignalCount'] = count
+        self.moduleCurrent['Grid'] = grid
+        count = self.moduleCurrent['SignalCount'] + 1
+        self.moduleCurrent['SignalCount'] = count
         self.simspec.multiplets[f'{count}'] = {'center': shift, 'indices': [count-1]}
         self.simspec.peakList.append((shift, intensity, self.simspec.width/self.simspec.frequency, str(count)))
 
@@ -642,23 +648,23 @@ class ProfileByReferenceModule(CcpnModule):
         heightWidget = self.addDoubleSpinboxWidget(value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1),
                                                    min=-7, max=7, callback=heightChange,
                                                    label=f'Signal_{count}_Height', location='TemporaryWidgets')
-        for i, strip in enumerate(self.display.strips):
+        for i, strip in enumerate(self.current.strip.spectrumDisplay.strips):
             lineWidget = self.addInfiniteLineWidget(strip, self.simspec.multiplets[str(count)]['center'],
                                                     lineValueChange, f'Strip{i}Multiplet{count}Line')
 
     def _addSignalFromPeaks(self):
         # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
-        peakMax = max([peak.height for peak in self.current['ActiveSpectrum'].peaks])
-        if len(self.current['ActiveSpectrum'].multiplets) > 0:
-            for i, multiplet in enumerate(self.current['ActiveSpectrum'].multiplets):
+        peakMax = max([peak.height for peak in self.moduleCurrent['ActiveSpectrum'].peaks])
+        if len(self.moduleCurrent['ActiveSpectrum'].multiplets) > 0:
+            for i, multiplet in enumerate(self.moduleCurrent['ActiveSpectrum'].multiplets):
                 for peak in multiplet.peaks:
                     self._addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
         else:
 
-            for peak in self.current['ActiveSpectrum'].peaks:
+            for peak in self.moduleCurrent['ActiveSpectrum'].peaks:
                 self._addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
-        if len(self.current['ActiveSpectrum'].peaks) < 1:
-            raise Exception(f"Please pick at least one peak in spectrum {self.current['ActiveSpectrum'].pid}")
+        if len(self.moduleCurrent['ActiveSpectrum'].peaks) < 1:
+            raise Exception(f"Please pick at least one peak in spectrum {self.moduleCurrent['ActiveSpectrum'].pid}")
         self.simspec.setSpectrumLineshape()
         self.refreshSumAndSubSpectrum()
 
@@ -667,13 +673,17 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         self.guiDict[location][f'{text}_label'] = labelWidget
 
-    def addDoubleSpinboxWidget(self, value, decimals, step, grid, gridSpan, min, max, callback, label, location):
+    def addDoubleSpinboxWidget(self, value, decimals, step, grid, gridSpan, min, max, callback, label, location, sublocation=None):
         doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=value, decimals=decimals, step=step, grid=grid,
                                             gridSpan=gridSpan, min=min, max=max)
         _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
         doubleSpinboxWidget.valueChanged.connect(callback)
-        self.settings[location][label] = self._getValue(doubleSpinboxWidget)
-        self.guiDict[location][label] = doubleSpinboxWidget
+        if not sublocation:
+            self.settings[location][label] = self._getValue(doubleSpinboxWidget)
+            self.guiDict[location][label] = doubleSpinboxWidget
+        else:
+            self.settings[location][sublocation][label] = self._getValue(doubleSpinboxWidget)
+            self.guiDict[location][sublocation][label] = doubleSpinboxWidget
         return doubleSpinboxWidget
 
     def addButtonWidget(self, text, grid, callback, label, location):
@@ -688,7 +698,7 @@ class ProfileByReferenceModule(CcpnModule):
         lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=values, colour=brush, movable=True, lineStyle='dashed',
                                                          lineWidth=2.0, obj=self.simspec.spectrum, orientation='v')
         lineWidget.valuesChanged.connect(callback)
-        self.guiDict['TemporaryWidgets'][label] = lineWidget
+        self.guiDict['TemporaryWidgets']['MultipletLines'][label] = (lineWidget, strip)
         return lineWidget
 
     def addSimSpectrumToList(self, spectrum):
@@ -701,7 +711,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Allows real-time updates of the sum and subtraction spectra.
         spectrumId = self.settings['CoreWidgets']['SpectrumId']
         realSpectrum = self.project.getByPid('SP:' + spectrumId)
-        sumIntensities = numpy.zeros(self.current['ReferenceSumSpectrumPoints'])
+        sumIntensities = numpy.zeros(self.moduleCurrent['ReferenceSumSpectrumPoints'])
         for simulatedSpectrum in self.spectra['SimulatedSpectra'][spectrumId]:
             sumIntensities += simulatedSpectrum.spectrum.intensities
         self.sumSpectra[spectrumId].intensities = sumIntensities
@@ -719,8 +729,8 @@ class ProfileByReferenceModule(CcpnModule):
         scores = []
         for center in centers:
             minShift, maxShift = (center - 0.05, center + 0.05)
-            minIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.current['ActiveSpectrum'].positions - maxShift)).argmin()
+            minIndex = (numpy.abs(self.moduleCurrent['ActiveSpectrum'].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.moduleCurrent['ActiveSpectrum'].positions - maxShift)).argmin()
             scores.append(self.scoreSumSpectrumToReal(minIndex, maxIndex))
         return sum(scores)/len(scores)
 
@@ -740,9 +750,24 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _addInfiniteLineToStrips(self, data):
         strip = data[Notifier.OBJECT]
-        if strip in self.display.strips:
+        if strip in self.current.strip.spectrumDisplay.strips:
             for index, multipletId in enumerate(self.simspec.multiplets):
                 self.createMultipletWidgets(index, multipletId, strip, spinboxes=False)
+
+    def removeInfinitleLinesFromStrips(self):
+        for key in self.guiDict['TemporaryWidgets']['MultipletLines']:
+            if self.guiDict['TemporaryWidgets']['MultipletLines'][key][-1]:
+                self.guiDict['TemporaryWidgets']['MultipletLines'][key][-1]._CcpnGLWidget.removeInfiniteLine(self.guiDict['TemporaryWidgets']['MultipletLines'][key][0])
+        self.guiDict['TemporaryWidgets']['MultipletLines'] = OD()
+
+    def clearTemporaryWidgets(self):
+        for key in self.guiDict['TemporaryWidgets']['Generic']:
+            self.guiDict['TemporaryWidgets']['Generic'][key].deleteLater()
+        self.guiDict['TemporaryWidgets']['Generic'] = OD()
+        for key in self.guiDict['TemporaryWidgets']['MultipletSpinboxes']:
+            self.guiDict['TemporaryWidgets']['MultipletSpinboxes'][key].deleteLater()
+        self.guiDict['TemporaryWidgets']['MultipletSpinboxes'] = OD()
+        self.removeInfinitleLinesFromStrips()
 
 
 if __name__ == '__main__':
