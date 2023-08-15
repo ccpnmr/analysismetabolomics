@@ -3,11 +3,14 @@ from sqlite3 import Error
 import pandas as pd
 from pathlib import Path
 import os
+from ccpn.util.Path import aPath, joinPath
+from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 
 
 class DatabaseCaller:
-    def __init__(self, database='AnalysisV3/src/python/ccpn/AnalysisMetabolomics/lib/testing/Database/metabolites.db'):
-        databasePath = Path(os.getcwd()).joinpath('lib/testing/Database/metabolites.db')
+    def __init__(self, databaseExtention='lib/testing/Database/metabolites.db'):
+        databaseExtensionPath = aPath(databaseExtention)
+        databasePath = joinPath(metPath, databaseExtensionPath)
         print(databasePath)
         self.database = databasePath
         self.conn = self.create_connection(databasePath)
