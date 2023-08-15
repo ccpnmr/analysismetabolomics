@@ -119,6 +119,11 @@ class DatabaseCaller:
         data = pd.read_sql(query, self.conn)
         return data
 
+    def executeDeleteQuery(self, query):
+        cur = self.conn.cursor()
+        cur.execute(query)
+        self.conn.commit()
+
     def add_to_database(self, sample):
         """Automatically handles an Analysis Sample object to add a new entry into the database"""
         tables = {'metabolites': {'metabolite_id': [],
@@ -206,3 +211,26 @@ class DatabaseCaller:
         peaks.to_sql('peaks', self.conn, if_exists='append', index=False)
         peaks = pd.DataFrame(tables['multiplets'])
         peaks.to_sql('multiplets', self.conn, if_exists='append', index=False)
+
+    def removeSpectrumFromDatabase(self, spectrum_id):
+        for tableName in ['spectra', 'peaks', 'coupling', 'multiplets']:
+            query = f"DELETE FROM {tableName} WHERE spectrum_id IS {spectrum_id}"
+            self.executeDeleteQuery(query)
+
+    def removeSampleFromDatabase(self, sample_id):
+        query = f"DELETE FROM samples WHERE spectrum_id IS {sample_id}"
+        self.executeDeleteQuery(query)
+        query = f"SELECT spectrum_id FROM spectra WHERE sample_id is {sample_id}"
+        spectrumIdsTable = self.execute_query(query)
+        for spectrumId in spectrumIdsTable['spectrum_id']:
+            self.removeSpectrumFromDatabase(spectrumId)
+
+    def removeSubstanceFromDatabase(self, metabolite_id):
+        query = f"SELECT sample_id FROM samples WHERE metabolite_id is {metabolite_id}"
+        sampleIdsTable = self.execute_query(query)
+        for tableName in ['metabolites', 'samples', 'synonyms', 'concentrations', 'isin']:
+            query = f"DELETE FROM {tableName} WHERE metabolite_id IS {metabolite_id}"
+            self.executeDeleteQuery(query)
+        for sampleId in sampleIdsTable['sample_id']:
+            self.removeSampleFromDatabase(sampleId)
+
