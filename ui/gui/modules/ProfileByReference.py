@@ -54,6 +54,7 @@ from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
+from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -103,6 +104,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
         self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+
+        showInfo('Disclaimer', 'The Profile By Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING THE PROJECT DOES NOT YET SAVE METABOLITE PROFILING. IF YOU WANT TO USE PROFILING RESULTS FROM Profile By Reference MAKE SURE YOU EXPORT THE deconv_ DATA TABLE BEFORE COLSING THE PROJECT.')
 
         # self.userPluginPath = self.application.preferences.general.userPluginPath
         # self.outputPath = self.application.preferences.general.dataPath

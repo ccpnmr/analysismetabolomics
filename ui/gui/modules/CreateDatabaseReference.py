@@ -52,6 +52,7 @@ from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
+from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -94,6 +95,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.scrollArea.setWidget(self.scrollAreaLayout)
         # self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
         self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._addInfiniteLineToStrips)
+
+        showInfo('Disclaimer', 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAP SIMULATOR.')
+
 
         # self.userPluginPath = self.application.preferences.general.userPluginPath
         # self.outputPath = self.application.preferences.general.dataPath
