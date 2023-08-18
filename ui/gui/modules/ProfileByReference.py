@@ -227,6 +227,8 @@ class ProfileByReferenceModule(CcpnModule):
         #### Setup notifiers
         self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip',
                                                          onceOnly=True, callback=self._addInfiniteLineToStrips)
+        self._peakPresenceNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Peak',
+                                              onceOnly=True, callback=self._checkPeakPresenceInActiveSpectrum)
 
 
         #### Settings widgets
@@ -385,6 +387,7 @@ class ProfileByReferenceModule(CcpnModule):
         if not self.current.strip:
             self.display = self.project.application.mainWindow.newSpectrumDisplay([spectrum for spectrum in spectrumGroup.spectra], axisCodes=('H',), stripDirection='Y', position='top', relativeTo='MO:Profile by Reference')
             self.display.rename("Profile_By_Reference_Display")
+            self.current.strip = self.display.strips[0]
         tableName = f'deconv_{spectrumGroupID}'
         spectra = [spectrum.name for spectrum in spectrumGroup.spectra]
         if tableName not in self.resultsTables:
@@ -601,8 +604,10 @@ class ProfileByReferenceModule(CcpnModule):
             grid = _addColumn(grid)
             self.moduleCurrent['Grid'] = grid
             self.moduleCurrent['SignalCount'] = 0
-            self.addButtonWidget('Add Signal From Peaks', grid, self._addSignalFromPeaks, 'AddSignalFromPeaks',
+            buttonWidget = self.addButtonWidget('Add Signal From Peaks', grid, self._addSignalFromPeaks, 'AddSignalFromPeaks',
                                  'TemporaryWidgets')
+            if len(self.moduleCurrent['ActiveSpectrum'].peaks) == 0:
+                buttonWidget.setEnabled(False)
             grid = _addColumn(grid)
             self.addButtonWidget('Add Signal From Scratch', grid, self._addSignalFromScratch, 'AddSignalFromScratch',
                                  'TemporaryWidgets')
@@ -756,6 +761,13 @@ class ProfileByReferenceModule(CcpnModule):
         if strip in self.current.strip.spectrumDisplay.strips:
             for index, multipletId in enumerate(self.simspec.multiplets):
                 self.createMultipletWidgets(index, multipletId, strip, spinboxes=False)
+
+    def _checkPeakPresenceInActiveSpectrum(self, data):
+        if 'AddSignalFromPeaks' in self.guiDict['TemporaryWidgets']:
+            if len(self.moduleCurrent['ActiveSpectrum'].peaks) > 0:
+                self.guiDict['TemporaryWidgets']['AddSignalFromPeaks'].setEnabled(True)
+            else:
+                self.guiDict['TemporaryWidgets']['AddSignalFromPeaks'].setEnabled(False)
 
     def removeInfinitleLinesFromStrips(self):
         for key in self.guiDict['TemporaryWidgets']['MultipletLines']:
