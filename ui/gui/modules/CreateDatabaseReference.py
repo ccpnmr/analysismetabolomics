@@ -89,6 +89,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # from .pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 
         self.project = mainWindow.project
+        self.current = mainWindow.current
         self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaLayout = Frame(None, setLayout=True)
@@ -108,6 +109,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # deepcopy doesn't work on dictionaries with the qt widgets, so to get a separation of gui widgets and values for storage
         # it is needed to create the two dictionaries alongside each other
         self.guiDict = OD([('CoreWidgets', OD()), ('TemporaryWidgets', OD())])
+        self.guiDict['TemporaryWidgets']['Spinboxes'] = OD()
         self.settings = OD([('Spectra', OD()), ('Current', OD()), ('Simulations', OD())])
 
         # # Input check
@@ -166,6 +168,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 [spectrum], axisCodes=('H',), stripDirection='Y', position='top',
                 relativeTo='MO:Create Database Reference')
             self.display.rename("Create_Database_Reference_Display")
+            self.current.strip = self.display.strips[0]
         else:
             for spectrumView in self.display.spectrumViews:
                 self.display.removeSpectrum(spectrumView.spectrum)
@@ -264,7 +267,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
             widget.setRange(1, 10)
             self.setupSsmGrid()
         elif type == 'Peak List':
-            pass
+            self.signalCount = 0
+            self.grid = grid
+            if len(self.settings['Current']['ReferenceSpectrum'].peaks) > 0:
+                self.addSignalFromPeaks()
+            else:
+                self.addSignalFromScratch()
 
     def _nameChange(self, name):
         self.settings['Current']['MetaboliteName'] = name.replace(' ', '_')
@@ -381,6 +389,86 @@ class CreateDatabaseReferenceModule(CcpnModule):
             ss_matrix[i][i] = shift
         self.settings['Current']['SimulatedSpectrum'].spinSystemMatrix = ss_matrix
 
+    def addSignalFromScratch(self, shift=0, intensity=1, spinboxes=True):
+        # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
+        # Also builds the unit labels if it's the first call.
+        def shiftChange():
+            shift = shiftWidget.value()
+            self.settings['Current']['SimulatedSpectrum'].moveMultiplet(str(count), shift)
+            lineWidget.setValue(shift)
+        def heightChange():
+            height = heightWidget.value()
+            self.settings['Current']['SimulatedSpectrum'].scaleMultiplet(str(count), height)
+        def lineValueChange():
+            shift = lineWidget.values
+            if self._getValue(shiftWidget) != shift:
+                shiftWidget.setValue(shift)
+
+        grid = self.grid
+        grid = _addRow(grid)
+
+        if not 'Labels' in self.guiDict['TemporaryWidgets']:
+            self.guiDict['TemporaryWidgets']['Labels'] = OD()
+        if 'ChemicalShift_label' not in self.guiDict['TemporaryWidgets']['Labels']:
+            grid = _addRow(grid)
+            grid = _addColumn(grid)
+            labelWidget = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid)
+            _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+            self.guiDict['TemporaryWidgets']['Labels']['ChemicalShift_label'] = labelWidget
+            grid = _addColumn(grid)
+            labelWidget = Label(self.scrollAreaLayout, text='Relative Intensity', grid=grid)
+            _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+            self.guiDict['TemporaryWidgets']['Labels']['RelativeIntensity_label'] = labelWidget
+            grid = _addColumn(grid)
+            buttonWidget = Button(parent=self.scrollAreaLayout, text='New Signal', grid=grid, gridSpan=(1, 2), callback=self.addSignalFromScratch)
+            _setWidgetProperties(buttonWidget, 200)
+            self.guiDict['TemporaryWidgets']['Labels']['NewSignalButton'] = buttonWidget
+            grid = _addRow(grid)
+
+
+        self.grid = grid
+        count = self.signalCount + 1
+        self.signalCount = count
+        self.settings['Current']['SimulatedSpectrum'].multiplets[f'{count}'] = {'center': shift, 'indices': [count-1]}
+        self.settings['Current']['SimulatedSpectrum'].peakList.append((shift, intensity, self.settings['Current']['SimulatedSpectrum'].width/self.settings['Current']['SimulatedSpectrum'].frequency, str(count)))
+
+        labelWidget = Label(self.scrollAreaLayout, text=f'Signal {count}', grid=grid)
+        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+        self.guiDict['TemporaryWidgets']['Labels'][f'Signal_{count}_label'] = labelWidget
+        grid = _addColumn(grid)
+
+        shiftWidget = self.addDoubleSpinboxWidget(value=shift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1),
+                                                  min=0, max=100, callback=shiftChange,
+                                                  label=f'Signal_{count}_ChemicalShift', location='TemporaryWidgets',
+                                                  sublocation='Spinboxes')
+        grid = _addColumn(grid)
+        heightWidget = self.addDoubleSpinboxWidget(value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1),
+                                                   min=-7, max=7, callback=heightChange,
+                                                   label=f'Signal_{count}_Height', location='TemporaryWidgets',
+                                                   sublocation='Spinboxes')
+        for i, strip in enumerate(self.current.strip.spectrumDisplay.strips):
+            brush = hexToRgbRatio(self.settings['Current']['SimulatedSpectrum'].spectrum.sliceColour) + (0.3,)
+            lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=self.settings['Current']['SimulatedSpectrum'].multiplets[str(count)]['center'], colour=brush, movable=True,
+                                                             lineStyle='dashed',
+                                                             lineWidth=2.0, obj=self.settings['Current']['SimulatedSpectrum'].spectrum, orientation='v')
+            lineWidget.valuesChanged.connect(lineValueChange)
+            if not 'MultipletLines' in self.guiDict['TemporaryWidgets']:
+                self.guiDict['TemporaryWidgets']['MultipletLines'] = OD()
+            self.guiDict['TemporaryWidgets']['MultipletLines'][f'Strip{i}Multiplet{count}Line'] = lineWidget
+
+    def addSignalFromPeaks(self):
+        # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
+        peakMax = max([peak.height for peak in self.settings['Current']['ReferenceSpectrum'].peaks])
+        if len(self.settings['Current']['Spectrum'].multiplets) > 0:
+            for i, multiplet in enumerate(self.settings['Current']['ReferenceSpectrum'].multiplets):
+                for peak in multiplet.peaks:
+                    self._addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
+        else:
+            for peak in self.settings['Current']['ReferenceSpectrum'].peaks:
+                self.addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
+        if len(self.settings['Current']['ReferenceSpectrum'].peaks) < 1:
+            raise Exception(f"Please pick at least one peak in spectrum {self.settings['Current']['ReferenceSpectrum'].pid}")
+
     def _saveToDatabase(self):
         caller = self.simulator.caller
 
@@ -394,6 +482,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.guiDict['TemporaryWidgets'] = OD()
         self.guiDict['TemporaryWidgets']['SpectrumWidgets'] = OD()
         self.guiDict['TemporaryWidgets']['Lines'] = OD()
+        self.guiDict['TemporaryWidgets']['Spinboxes'] = OD()
 
     def _getValue(self, widget):
         # Get the current value of the widget:
@@ -407,6 +496,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
             elif hasattr(widget, 'value'):
                 value = widget.value()
         return value
+
+    def addDoubleSpinboxWidget(self, value, decimals, step, grid, gridSpan, min, max, callback, label, location, sublocation=None):
+        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=value, decimals=decimals, step=step, grid=grid,
+                                            gridSpan=gridSpan, min=min, max=max)
+        _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
+        doubleSpinboxWidget.valueChanged.connect(callback)
+        if not sublocation:
+            self.settings['Current'][label] = self._getValue(doubleSpinboxWidget)
+            self.guiDict[location][label] = doubleSpinboxWidget
+        else:
+            self.settings['Current'][label] = self._getValue(doubleSpinboxWidget)
+            self.guiDict[location][sublocation][label] = doubleSpinboxWidget
+        return doubleSpinboxWidget
 
     def _addInfiniteLineToStrips(self, data):
         strip = data[Notifier.OBJECT]
