@@ -113,6 +113,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.simulator = Simulator(self.project)
         self.caller = DatabaseCaller()
         self.display = None
+        self.isSimulation = False
 
         grid = (0, 0)
 
@@ -198,8 +199,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
         """
         si = 1
         labelWidget = Label(self.settingsWidget, 'Spin System Style', grid=(si, 0))
-        radioButtonsWidget = RadioButtons(self.settingsWidget, grid=(si, 1), texts=['Simplified', 'Full', 'List'],
-                                          selectedInd=0)
+        self.ssmStyleButtons = RadioButtons(self.settingsWidget, grid=(si, 1), texts=['Simplified', 'Full', 'List'],
+                                          selectedInd=0, callback=self._switchSsmStyle)
+
+    def _switchSsmStyle(self):
+        if self.isSimulation:
+            self.setupSsmGrid()
 
     def _selectSpectrum(self, spectrumID):
         self.referenceSpectrum = self.project.getByPid('SP:' + spectrumID)
@@ -215,14 +220,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
             for spectrumView in self.display.spectrumViews:
                 self.display.removeSpectrum(spectrumView.spectrum)
             self.display.displaySpectrum(self.referenceSpectrum)
-        self.clearTemporaryWidgets()
+        if self.isSimulation:
+            self.clearAllTemporaryWidgets()
 
 
     def _chooseSimulationType(self, type):
         self.simulationType = type
 
     def _createNewSimulation(self):
-        self.clearTemporaryWidgets()
+        if self.isSimulation:
+            self.clearAllTemporaryWidgets()
         self.nameLineEdit.setEnabled(True)
         self.widthSpinbox.setEnabled(True)
         self.scaleSpinbox.setEnabled(True)
@@ -239,25 +246,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.display.displaySpectrum(spectrum)
         self.simulatedSpectrum.scaleSpectrum(max(self.referenceSpectrum.intensities))
 
-        grid = (6, 0)
+        self.grid = (6, 0)
         if self.simulationType == 'Spin System':
             self.ssmSize = 1
             self.ssmValues = np.zeros((12, 12))
             self.protonCounts = [1]*12
             self.ssmShifts = [0]*12
-            self.multipletSpinboxLabel = Label(self.scrollAreaLayout, text='Total Multiplets', grid=grid, gridSpan=(1, 2))
-            _setWidgetProperties(self.multipletSpinboxLabel, 200)
-            grid = _addColumn(_addColumn(grid))
-            self.multipletSpinbox = Spinbox(self.scrollAreaLayout, value=1, grid=grid, gridspan=(1, 1), min=1, max=10, callback=self._multipletChange)
-            _setWidgetProperties(self.multipletSpinbox, 200)
             self.setupSsmGrid()
         elif self.simulationType == 'Peak List':
             self.signalCount = 0
-            self.grid = grid
             if len(self.referenceSpectrum.peaks) > 0:
                 self.addSignalFromPeaks()
             else:
                 self.addSignalFromScratch()
+        self.isSimulation = True
 
     def _nameChange(self, name):
         self.metaboliteName = name.replace(' ', '_')
@@ -277,15 +279,22 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _multipletChange(self, multiplets):
         self.ssmSize = multiplets
-        self.setupSsmGrid()
+        self.refreshSsmGrid()
 
     def setupSsmGrid(self):
-        for key in self.temporarySpinboxes:
-            self.temporarySpinboxes[key].deleteLater()
-        self.temporarySpinboxes = OD()
-        for key in self.temporaryInfiniteLines:
-            self.display.strips[0]._CcpnGLWidget.removeInfiniteLine(self.temporaryInfiniteLines[key])
-        self.temporaryInfiniteLines = OD()
+        if self.isSimulation:
+            self.clearAllTemporaryWidgets()
+        if self._getValue(self.ssmStyleButtons) == 'Simplified':
+            self.multipletSpinboxLabel = Label(self.scrollAreaLayout, text='Total Multiplets', grid=self.grid, gridSpan=(1, 2))
+            _setWidgetProperties(self.multipletSpinboxLabel, 200)
+            self.grid = _addColumn(_addColumn(self.grid))
+            self.multipletSpinbox = Spinbox(self.scrollAreaLayout, value=1, grid=self.grid, gridspan=(1, 1), min=1, max=10, callback=self._multipletChange)
+            _setWidgetProperties(self.multipletSpinbox, 200)
+        self.refreshSsmGrid()
+
+
+    def refreshSsmGrid(self):
+        self.clearSignalWidgets()
         multiplets = self.ssmSize
         self._guiGridToRealSsm()
         grid = (7, 0)
@@ -411,7 +420,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.temporaryLabels['NewSignalButton'] = buttonWidget
             grid = _addRow(grid)
 
-
         self.grid = grid
         count = self.signalCount + 1
         self.signalCount = count
@@ -430,20 +438,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                                                  callback=shiftChange)
         _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_ChemicalShift'], _setWidth(columnWidths, grid),
                              hAlign='r')
-        # shiftWidget = self.addDoubleSpinboxWidget(value=shift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1),
-        #                                           min=0, max=100, callback=shiftChange,
-        #                                           label=f'Signal_{count}_ChemicalShift', location='TemporaryWidgets',
-        #                                           sublocation='Spinboxes')
         grid = _addColumn(grid)
         self.temporarySpinboxes[f'Signal_{count}_Height'] = DoubleSpinbox(self.scrollAreaLayout, value=intensity,
                                                                           decimals=2, step=0.01, grid=grid,
                                                                           gridSpan=(1, 1), min=-7, max=7,
                                                                           callback=heightChange)
         _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_Height'], _setWidth(columnWidths, grid), hAlign='r')
-        # heightWidget = self.addDoubleSpinboxWidget(value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1),
-        #                                            min=-7, max=7, callback=heightChange,
-        #                                            label=f'Signal_{count}_Height', location='TemporaryWidgets',
-        #                                            sublocation='Spinboxes')
         for i, strip in enumerate(self.current.strip.spectrumDisplay.strips):
             brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
             lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=self.simulatedSpectrum.multiplets[str(count)]['center'], colour=brush, movable=True,
@@ -468,17 +468,21 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def _saveToDatabase(self):
         caller = self.simulator.caller
 
-    def clearTemporaryWidgets(self):
+    def clearAllTemporaryWidgets(self):
+        self.clearSignalWidgets()
+        self.multipletSpinboxLabel.deleteLater()
+        self.multipletSpinbox.deleteLater()
+
+    def clearSignalWidgets(self):
         for dict in [self.temporaryLabels, self.temporarySpinboxes, self.temporaryButtons]:
             for key in dict:
-                dict[key.deleteLater()]
+                dict[key].deleteLater()
         for key in self.temporaryInfiniteLines:
             self.display.strips[0]._CcpnGLWidget.removeInfiniteLine(self.temporaryInfiniteLines[key])
         self.temporaryLabels = OD()
         self.temporarySpinboxes = OD()
         self.temporaryInfiniteLines = OD()
         self.temporaryButtons = OD()
-
 
     def _getValue(self, widget):
         # Get the current value of the widget:
