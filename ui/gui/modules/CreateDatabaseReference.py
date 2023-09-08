@@ -98,11 +98,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
-        self.display = None
         # self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
-        self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._newDisplayAdded)
-        self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._newStripAdded)
-        self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView', onceOnly=True, callback=self._newSpectrumViewAdded)
+
+        # Set up notifiers for key changes that the module needs to follow.
+        self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
+        self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._stripCreated)
+        self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView', onceOnly=False, callback=self._spectrumViewCreated)
+        self._deleteDisplayNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayDeleted)
+        self._deleteStripNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True, callback=self._stripDeleted)
+        self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView', onceOnly=True, callback=self._spectrumViewDeleted)
 
         showInfo('Disclaimer', 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAPE SIMULATOR.')
 
@@ -202,22 +206,37 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Creates all the settings widgets
         """
         si = 1
+        # Radio buttons for chosing what view the user whants to see the ssm grid in.
         labelWidget = Label(self.settingsWidget, 'Spin System Style', grid=(0, 0))
         self.ssmStyleButtons = RadioButtons(self.settingsWidget, grid=(0, 1), texts=['List', 'Grid'],
                                             selectedInd=0, callback=self._switchSsmStyle)
-        displays = [None] + [display.id for display in self.mainWindow.spectrumDisplays]
-        self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays)-1, callback=self._setDisplay)
-        self._setDisplay(len(displays)-1)
+
+        # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
+        # already open when the module is created, it will automatically pick the most recently created spectrum display
+        displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
+        self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays)-1, callback=self._setDisplay, clickToShowCallback=self._populatedDisplayPulldown)
 
     def _switchSsmStyle(self):
         if self.isSimulation:
             self.setupSsmGrid()
 
     def _setDisplay(self, displayId):
-        if displayId is not None:
+        self.clearInfiniteLines()
+        if displayId != 'None':
             self.display = self.project.getByPid(f'GD:{displayId}')
+            if self.isSimulation:
+                if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
+                    self._addInfiniteLinesToDisplay(self.display)
         else:
             self.display = None
+
+    def _populatedDisplayPulldown(self):
+        displays = ['None'] + [spectrumDisplay.id for spectrumDisplay in self.mainWindow.spectrumDisplays]
+        if self.display is not None:
+            index = displays.index(self.display.id)
+        else:
+            index = 0
+        self.displayPulldown.setData(displays, index=index)
 
     def _selectSpectrum(self, spectrumID):
         self.referenceSpectrum = self.project.getByPid('SP:' + spectrumID)
@@ -226,11 +245,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if self.isSimulation:
             self.clearAllTemporaryWidgets()
 
-
     def _chooseSimulationType(self, type):
         self.simulationType = type
 
     def _createNewSimulation(self):
+        # Enables the core widgets for use, creates the simulated spectrum objects for manipulation and calls the
+        # correct methods for the chosen style of simulation to make.
         if self.isSimulation:
             self.clearAllTemporaryWidgets()
         self.multipletSpinboxLabel = None
@@ -281,6 +301,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.simulatedSpectrum.setFrequency(frequency)
 
     def setupSsmGrid(self):
+        # Sets up the core widgets for manipulating a Spin System Matrix, which is just the number of multiplets, aka:
+        # the size of the ssm grid.
         self.grid = (6, 0)
         if self.isSimulation:
             self.clearAllTemporaryWidgets()
@@ -294,6 +316,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._multipletChange(self.ssmSize)
 
     def _multipletChange(self, multiplets):
+        # Callback when changing the number of multiplets. Simply calls the methods to refresh the grid or list with new
+        # specifications.
         self.ssmSize = multiplets
         if self._getValue(self.ssmStyleButtons) == 'Grid':
             self.refreshSsmGrid()
@@ -301,6 +325,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.refreshSsmList()
 
     def refreshSsmGrid(self):
+        # Refreshes the temporary widgets when the module is in the grid style of viewing the ssm. Simpler than trying
+        # to add or delete the last row and column.
         self.clearSignalWidgets()
         self._guiGridToRealSsm()
         grid = (7, 0)
@@ -314,6 +340,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     self._createSsmGridSpinbox(i, j, (i + 8, j + 2))
 
     def refreshSsmList(self):
+        # Refreshes the temporary widgets when the module is in the list style of viewing the ssm.
         self.clearSignalWidgets()
         self._guiGridToRealSsm()
         grid = (7, 0)
@@ -330,6 +357,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             grid = _addColumn(grid)
 
     def createProtonCountSpinbox(self, index, grid):
+        # Creates a spinbox to change the proton count for a given multiplet.
         def changeProtonCount():
             count = widget.value()
             protonCounts = self.protonCounts
@@ -343,6 +371,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.temporarySpinboxes[f'ProtonSpinbox-{index}'] = widget
 
     def _createSsmGridSpinbox(self, row, column, grid):
+        # Creates a spinbox widget for either multiplet center or coupling constant depending on its location in the
+        # real ssm grid. If the widget is for multiplet center and there is an active display, it will call the method
+        # to create the appropriate infinite lines.
         def changeMultipletCenter():
             shift = widget.value()
             shifts = self.ssmShifts
@@ -359,10 +390,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.ssmValues[row][column] = coupling
             self._guiGridToRealSsm()
             self.simulatedSpectrum.updateLineshapeFromSpinSystem()
-        def lineValueChange():
-            shift = lineWidget.values
-            if self._getValue(widget) != shift:
-                widget.setValue(shift)
         widget = DoubleSpinbox(self.scrollAreaLayout, value=self.ssmShifts[column], decimals=4, step=0.0001, grid=grid, gridspan=(1, 1))
         _setWidgetProperties(widget, _setWidth(columnWidths, grid))
         self.temporarySpinboxes[f'Spinbox-{column}-{row}'] = widget
@@ -370,14 +397,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
             multipletId = str(column)
             widget.valueChanged.connect(changeMultipletCenter)
             widget.setRange(-2, 12)
-            brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
             if self.display is not None:
                 for strip in self.display.strips:
-                    lineWidget = strip._CcpnGLWidget.addInfiniteLine(
-                        values=widget.value(), colour=brush, movable=True, lineStyle='dashed',
-                        lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v', )
-                    lineWidget.valuesChanged.connect(lineValueChange)
-                    self.temporaryInfiniteLines[f'OriginalLine-{strip.id}-{column}'] = lineWidget
+                    self._addNewInfiniteLine(strip, column, widget)
         else:
             widget.valueChanged.connect(changeCouplingConstant)
             widget.setRange(-20, 20)
@@ -385,6 +407,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         widget.coordinates = (row, column)
 
     def _guiGridToRealSsm(self):
+        # Converts the values in the spinbox widgets from a simplified view into the true ssm for signal calculation.
         multiplets = self.ssmSize
         guiGrid = self.ssmValues[:multiplets, :multiplets]
         protonCounts = self.protonCounts[:multiplets]
@@ -486,9 +509,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             raise Exception(f"Please pick at least one peak in spectrum {self.referenceSpectrum.pid}")
 
     def _saveToDatabase(self):
+        # Todo: populate this method for saving a new entry as a NEF file.
         caller = self.simulator.caller
 
     def clearAllTemporaryWidgets(self):
+        # Properly deletes all temporary widgets
         self.clearSignalWidgets()
         if self.multipletSpinboxLabel is not None and self.multipletSpinbox is not None:
             self.multipletSpinboxLabel.deleteLater()
@@ -497,15 +522,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.multipletSpinbox = None
 
     def clearSignalWidgets(self):
+        # Properly deletes all temporary widgets that control multiplet location and removes them from their respective
+        # ODs
         for dict in [self.temporaryLabels, self.temporarySpinboxes, self.temporaryButtons]:
-            for key in dict:
-                dict[key].deleteLater()
-        for key in self.temporaryInfiniteLines:
-            self.temporaryInfiniteLines[key].parent._CcpnGLWidget.removeInfiniteLine(self.temporaryInfiniteLines[key])
-        self.temporaryLabels = OD()
-        self.temporarySpinboxes = OD()
-        self.temporaryInfiniteLines = OD()
-        self.temporaryButtons = OD()
+            for key in list(dict.keys()):
+                widget = dict.pop(key)
+                widget.deleteLater()
+        self.clearInfiniteLines()
+
+    def clearInfiniteLines(self):
+        # Properly deletes all infinite line widgets and removes them from the OD
+        for key in list(self.temporaryInfiniteLines.keys()):
+            line = self.temporaryInfiniteLines.pop(key)
+            line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+            line.deleteLater()
 
     def _getValue(self, widget):
         # Get the current value of the widget:
@@ -520,35 +550,56 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 value = widget.value()
         return value
 
-    def _newStripAdded(self, data):
-        print('strip')
-        strip = data[Notifier.OBJECT]
-        if self.simulatedSpectrum.spectrum in strip.spectra:
-            for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key[-1] == key[-3]]):
-                self._addNewInfiniteLine(strip, index, spinbox)
+    def _displayCreated(self, data):
+        # empty callback method reserved for an instance where creating a display needs to notify
+        pass
 
-    def _newDisplayAdded(self, data):
-        print('display')
-        display = data[Notifier.OBJECT]
-        self.displayPulldown.setData([None] + [display.id for display in self.mainWindow.spectrumDisplays])
-        if self.display is None:
-            self.displayPulldown.setIndex(len(self.displayPulldown.texts)-1)
-        else:
-            self.displayPulldown.setIndex(self.displayPulldown.texts.index(self.display.id))
-        if self.simulatedSpectrum.spectrum in display.strips[0].spectra:
-            for strip in display.strips:
-                for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key[-1] == key[-3]]):
-                    self._addNewInfiniteLine(strip, index, spinbox)
+    def _stripCreated(self, data):
+        # empty callback method reserved for an instance where creating a strip needs to notify
+        pass
 
-    def _newSpectrumViewAdded(self, data):
-        print('spectrum')
+    def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
-        if self.simulatedSpectrum.spectrum in spectrumView.strip.spectra:
-            for index, spinbox in enumerate(
-                        [self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key[-1] == key[-3]]):
-                    self._addNewInfiniteLine(spectrumView.strip, index, spinbox)
+        if self.isSimulation:
+            if spectrumView.spectrum == self.simulatedSpectrum.spectrum and spectrumView.strip.spectrumDisplay == self.display:
+                # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a
+                #  display when a spectrum is added to a display with multiple strips.
+                if spectrumView.strip.id.endswith('1'):
+                    for strip in spectrumView.strip.spectrumDisplay.strips:
+                        self._addInfiniteLinesToStrip(strip)
+                else:
+                    self._addInfiniteLinesToStrip(spectrumView.strip)
+
+    def _displayDeleted(self, data):
+        display = data[Notifier.OBJECT]
+        if display == self.display:
+            self.displayPulldown.setIndex(0)
+
+    def _stripDeleted(self, data):
+        # empty callback method reserved for an instance where deleting a strip a display needs to notify
+        pass
+
+    def _spectrumViewDeleted(self, data):
+        spectrumView = data[Notifier.OBJECT]
+        for key in list(self.temporaryInfiniteLines.keys()):
+            if self.temporaryInfiniteLines[key] in spectrumView.strip.children():
+                line = self.temporaryInfiniteLines.pop(key)
+                line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                line.deleteLater()
+
+    def _addInfiniteLinesToDisplay(self, display):
+        # Adds all the infinite lines to all strips in a display.
+        for strip in display.strips:
+            self._addInfiniteLinesToStrip(strip)
+
+    def _addInfiniteLinesToStrip(self, strip):
+        # Adds all the infinite lines to a strip.
+        for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key[-1] == key[-3]]):
+            self._addNewInfiniteLine(strip, index, spinbox)
 
     def _addNewInfiniteLine(self, strip, index, spinbox):
+        # Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
+        # which multiplet it manipulates and allows the spinbox to find it.
         def lineValueChange():
             shift = newLineWidget.values
             if spinbox.value() != shift:
@@ -556,7 +607,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(
             values=spinbox.value(), colour=brush, movable=True, lineStyle='dashed',
-            lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v', )
+            lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v')
         newLineWidget.valuesChanged.connect(lineValueChange)
         self.temporaryInfiniteLines[f'Line-{strip.id}-{index}'] = newLineWidget
 
