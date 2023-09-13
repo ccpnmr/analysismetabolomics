@@ -55,6 +55,7 @@ from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
+from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -66,6 +67,9 @@ from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCaller import Databas
 import numpy as np
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
+from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
+from ccpn.util.Path import aPath, joinPath
+from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 
 
 ############
@@ -149,20 +153,26 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.simulationTypeButton = Button(parent=self.scrollAreaLayout, text='Create New Simulation', grid=grid, gridSpan=(1, 2), callback=self._createNewSimulation)
         _setWidgetProperties(self.simulationTypeButton, 200)
 
-        # Button to save the current simulation to the database
+        # Button to load a simulation from the database
         grid = _addColumn(_addColumn(grid))
-        self.saveToDatabaseButton = Button(parent=self.scrollAreaLayout, text='Save to Database', grid=grid, gridSpan=(1, 2), callback=self._saveToDatabase)
-        _setWidgetProperties(self.saveToDatabaseButton, 200)
+        self.loadDatabaseEntryButton = Button(parent=self.scrollAreaLayout, text='Load Database Entry', grid=grid, gridSpan=(1, 2), callback=self._loadDatabaseEntry)
+        _setWidgetProperties(self.loadDatabaseEntryButton, 200)
 
         # Add a widget for setting the metabolite name
         grid = _addRow(grid)
         widget = Label(self.scrollAreaLayout, text=f'Metabolite Name', grid=grid, gridSpan=(1, 2))
         _setWidgetProperties(widget, 200)
         grid = _addColumn(_addColumn(grid))
-        self.nameLineEdit = LineEdit(self.scrollAreaLayout, text='User_Defined_Metabolite', grid=grid, gridSpan=(1, 2), callback=self._nameChange)
+        self.nameLineEdit = LineEdit(self.scrollAreaLayout, text='User_Defined_Metabolite', grid=grid, gridSpan=(1, 2))
+        self.metaboliteName = 'User_Defined_Metabolite'
         self.nameLineEdit.setEnabled(False)
-        # self.nameLineEdit.textChanged.connect(self._nameChange)
+        self.nameLineEdit.textChanged.connect(self._nameChange)
         _setWidgetProperties(self.nameLineEdit, 200)
+
+        # Button to save the current simulation to the database
+        grid = _addColumn(_addColumn(grid))
+        self.saveToDatabaseButton = Button(parent=self.scrollAreaLayout, text='Save to Database', grid=grid, gridSpan=(1, 2), callback=self._saveToDatabase)
+        _setWidgetProperties(self.saveToDatabaseButton, 200)
 
         # Add a widget for the simulated spectrum peak width
         grid = _addRow(grid)
@@ -213,8 +223,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
         # already open when the module is created, it will automatically pick the most recently created spectrum display
+        labelWidget = Label(self.settingsWidget, 'Spectrum Display', grid=(1, 0))
         displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
         self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays)-1, callback=self._setDisplay, clickToShowCallback=self._populatedDisplayPulldown)
+
+        labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(2, 0))
+        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text='/Users/mh653/NEF_Experiments', grid=(2, 1), gridSpan=(1, 2))
+        self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(2, 3), gridSpan=(1, 1), callback=self._browseForDatabase)
 
     def _switchSsmStyle(self):
         if self.isSimulation:
@@ -237,6 +252,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
         else:
             index = 0
         self.displayPulldown.setData(displays, index=index)
+
+    def _browseForDatabase(self):
+        dialog = NefFileDialog(_useDirectoryOnly=True)
+        dialog.exec_()
+        self.databaseLocationLineEdit.setText(dialog.selectedFile())
 
     def _selectSpectrum(self, spectrumID):
         self.referenceSpectrum = self.project.getByPid('SP:' + spectrumID)
@@ -273,6 +293,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if self.simulationType == 'Spin System':
             self.ssmSize = 1
             self.ssmValues = np.zeros((12, 12))
+            columns = [f'multiplet_{i+1}' for i in range(12)]
+            self.ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(self.ssmValues, columns=columns))
             self.protonCounts = [1]*12
             self.ssmShifts = [0]*12
             self.setupSsmGrid()
@@ -428,6 +450,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         for i, shift in enumerate(RealShifts):
             ss_matrix[i][i] = shift
         self.simulatedSpectrum.spinSystemMatrix = ss_matrix
+        self.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i+1}' for i in range(len(ss_matrix))])
 
     def addSignalFromScratch(self, shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
@@ -509,8 +532,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
             raise Exception(f"Please pick at least one peak in spectrum {self.referenceSpectrum.pid}")
 
     def _saveToDatabase(self):
-        # Todo: populate this method for saving a new entry as a NEF file.
-        caller = self.simulator.caller
+        databasePath = self.databaseLocationLineEdit.text()
+        filepath = f'{databasePath}/{self.metaboliteName}.nef'
+        spectrum = self.simulatedSpectrum.spectrum
+        pdlist = [self.substance.pid, self.sample.pid, spectrum.pid, spectrum.peakLists[0].pid,
+                                     self.ssmTable.pid]
+        exportNef(self.project, path=filepath, pidList=pdlist, overwriteExisting=True)
+        showInfo('Simulation Saved', f'Filepath: {filepath}')
+
+    def _loadDatabaseEntry(self):
+        self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
+        self.dialog.exec_()
+        self.stuff = self.project.loadData(self.dialog.selectedFile())
+        nefReader = CcpnNefReader(self.application)
 
     def clearAllTemporaryWidgets(self):
         # Properly deletes all temporary widgets
