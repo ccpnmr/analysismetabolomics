@@ -184,8 +184,16 @@ class Simulator:
                                                      role='Compound', concentrationUnit='mol/mol',
                                                      concentration=100.0)
 
+        spectrum = self.buildCcpnSpectrum(simulatedSpectrum, temperature, frequency, name)
+        simulatedSpectrum.spectrum = spectrum
+        substance.referenceSpectra = [spectrum]
+        sample.spectra = [spectrum]
+        return spectrum, sample, substance
+
+    def buildCcpnSpectrum(self, simulatedSpectrum, temperature, frequency, name):
         """Create the spectrum object and assign it to the sample and substance objects"""
-        x, y = createLineshape(simulatedSpectrum.peakList, simulatedSpectrum.points, simulatedSpectrum.limits, simulatedSpectrum.function)
+        x, y = createLineshape(simulatedSpectrum.peakList, simulatedSpectrum.points, simulatedSpectrum.limits,
+                               simulatedSpectrum.function)
         if temperature:
             temperature = float(temperature)
         if frequency:
@@ -193,10 +201,7 @@ class Simulator:
         spectrum = self.project.newEmptySpectrum(['1H'], name=f'db_ref_{name}',
                                                  intensities=y, positions=x, spectrometerFrequencies=[frequency],
                                                  temperature=temperature)
-        simulatedSpectrum.spectrum = spectrum
-        substance.referenceSpectra = [spectrum]
-        sample.spectra = [spectrum]
-        return spectrum, sample, substance
+        return spectrum
 
     def mixture_spectrum(self, metabolites=None, frequency=None, width=0.004, createCcpnSpectrum=True,
                       points=65536, limits=None, global_shift=0, randomConcnetration=False, function='lorentzian', plotting='peaklist', output='spectrum'):

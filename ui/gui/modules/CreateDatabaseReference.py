@@ -124,6 +124,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
         self.caller = DatabaseCaller()
+        self.nefReader = CcpnNefReader(self.project.application)
+        self.nefReader.project = self.project
         self.display = None
         self.isSimulation = False
 
@@ -268,9 +270,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def _chooseSimulationType(self, type):
         self.simulationType = type
 
-    def _createNewSimulation(self):
+    def _createNewSimulation(self, fileData=None):
         # Enables the core widgets for use, creates the simulated spectrum objects for manipulation and calls the
         # correct methods for the chosen style of simulation to make.
+        if type(fileData) == bool:
+            fileData = None
         if self.isSimulation:
             self.clearAllTemporaryWidgets()
         self.multipletSpinboxLabel = None
@@ -279,24 +283,40 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.widthSpinbox.setEnabled(True)
         self.scaleSpinbox.setEnabled(True)
         self.frequencySpinbox.setEnabled(True)
-        name = 'User_Defined_Metabolite'
         frequency = self._getValue(self.frequencySpinbox)
         points = len(self.referenceSpectrum.positions)
         limits = (max(self.referenceSpectrum.positions), min(self.referenceSpectrum.positions))
+        temperature = self.referenceSpectrum.temperature
         self.simulatedSpectrum = self.simulator.spectrumFromScratch(frequency, points, limits)
-        spectrum, self.sample, self.substance = \
-            self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName=name, frequency=frequency,
-                                            temperature=self.referenceSpectrum.temperature)
+        if fileData is not None:
+            # If loading from a nef file
+            name = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
+            self.substance = self.nefReader.load_ccpn_substance(self.project, fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]])
+            self.sample = self.nefReader.load_ccpn_sample(self.project, fileData[[key for key in fileData.keys() if key.startswith('ccpn_sample')][0]])
+            spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, temperature, frequency, name)
+            self.simulatedSpectrum.spectrum = spectrum
+            self.substance.referenceSpectra = [spectrum]
+            self.sample.spectra = [spectrum]
+        else:
+            # If creating from scratch
+            name = 'User_Defined_Metabolite'
+            spectrum, self.sample, self.substance = \
+                self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName=name, frequency=frequency,
+                                                temperature=temperature)
         self.simulatedSpectrum.spectrum = spectrum
         self.simulatedSpectrum.scaleSpectrum(max(self.referenceSpectrum.intensities))
 
         if self.simulationType == 'Spin System':
-            self.ssmSize = 1
-            self.ssmValues = np.zeros((12, 12))
-            columns = [f'multiplet_{i+1}' for i in range(12)]
-            self.ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(self.ssmValues, columns=columns))
-            self.protonCounts = [1]*12
-            self.ssmShifts = [0]*12
+            self.protonCounts = [1] * 12
+            self.ssmShifts = [0] * 12
+            if fileData is not None:
+                self.ssmTable = self.nefReader.load_ccpn_datatable(self.project, fileData['ccpn_datatable_ssmTable'])
+                self.simplifySsmDataFromNef()
+            else:
+                self.ssmSize = 1
+                self.ssmValues = np.zeros((12, 12))
+                columns = [f'multiplet_{i+1}' for i in range(12)]
+                self.ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(self.ssmValues, columns=columns))
             self.setupSsmGrid()
         elif self.simulationType == 'Peak List':
             self.signalCount = 0
@@ -305,6 +325,39 @@ class CreateDatabaseReferenceModule(CcpnModule):
             else:
                 self.addSignalFromScratch()
         self.isSimulation = True
+
+    def simplifySsmDataFromNef(self):
+        groups = {}
+        shiftsCollected = []
+        count = 1
+        relevantArray = self.ssmTable.data.to_numpy()
+        for i, shift in enumerate(np.diagonal(relevantArray)):
+            if shift not in shiftsCollected:
+                groups[f'multiplet{count}'] = [i]
+                shiftsCollected.append(shift)
+                count += 1
+            else:
+                for mIndex in [j for j in range(len(shiftsCollected)) if shiftsCollected[j] == shift]:
+                    otherCouplings = [
+                        np.delete(relevantArray[index], groups[f'multiplet{shiftsCollected.index(shift) + 1}'] + [i]) for
+                        index in groups[f'multiplet{mIndex + 1}'] + [i]]
+                    if (np.array(otherCouplings) == np.array(otherCouplings)[0]).all():
+                        groups[f'multiplet{shiftsCollected.index(shift) + 1}'].append(i)
+                        break
+                    elif mIndex == [j for j in range(len(shiftsCollected)) if shiftsCollected[j] == shift][-1]:
+                        groups[f'multiplet{count}'] = [i]
+                        shiftsCollected.append(shift)
+                        count += 1
+        self.ssmSize = len(groups)
+        penalty = 0
+        for index, group in enumerate(groups):
+            self.protonCounts[index] = len(groups[group])
+            self.ssmShifts[index] = shiftsCollected[index]
+            if len(groups[group]) > 1:
+                indexTargets = list(np.array(groups[group][1:]) - penalty)
+                relevantArray = np.delete(np.delete(relevantArray, indexTargets, 0), indexTargets, 1)
+                penalty += len(groups[group][1:])
+        self.ssmValues = np.pad(relevantArray, [(0, 12 - self.ssmSize), (0, 12 - self.ssmSize)], mode='constant')
 
     def _nameChange(self, name):
         self.metaboliteName = name.replace(' ', '_')
@@ -412,7 +465,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.ssmValues[row][column] = coupling
             self._guiGridToRealSsm()
             self.simulatedSpectrum.updateLineshapeFromSpinSystem()
-        widget = DoubleSpinbox(self.scrollAreaLayout, value=self.ssmShifts[column], decimals=4, step=0.0001, grid=grid, gridspan=(1, 1))
+        widget = DoubleSpinbox(self.scrollAreaLayout, value=self.ssmValues[row][column], decimals=4, step=0.0001, grid=grid, gridspan=(1, 1))
         _setWidgetProperties(widget, _setWidth(columnWidths, grid))
         self.temporarySpinboxes[f'Spinbox-{column}-{row}'] = widget
         if row == column:
@@ -441,7 +494,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 newrow = []
                 for k, value in enumerate(row):
                     count += 1
-                    newrow += [value] * protonCounts[k]
+                    if k == i:
+                        newrow += [0] * protonCounts[k]
+                    else:
+                        newrow += [value] * protonCounts[k]
                 RealSsm.append(newrow)
         ss_matrix = np.array(RealSsm, dtype='float')
         RealShifts = []
@@ -543,8 +599,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def _loadDatabaseEntry(self):
         self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
         self.dialog.exec_()
-        self.stuff = self.project.loadData(self.dialog.selectedFile())
-        nefReader = CcpnNefReader(self.application)
+        fileData = self.nefReader.getNefData(path=self.dialog.selectedFile())
+        self._createNewSimulation(fileData=fileData)
 
     def clearAllTemporaryWidgets(self):
         # Properly deletes all temporary widgets
