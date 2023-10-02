@@ -147,10 +147,6 @@ class ProfileByReferenceModule(CcpnModule):
         grid = (0, 4)
 
         # Pull down list for selecting the spectrum group to overlay on.
-        # Simple pull down list of all the spectrum groups in the project.
-        # Callback sets up the spectrum pull down widget and all the sum and subtraction simulations. Also opens the
-        # spectrum display.
-        # This callback is automatically made upon plugin opening.
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Spectrum Group', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
@@ -164,9 +160,6 @@ class ProfileByReferenceModule(CcpnModule):
             self._selectSpectrumGroup(self.spectrumGroups[0])
 
         # Pull down list for selecting the spectrum to overlay on
-        # Simple pull down list of all the spectra in the spectrum group selected earlier.
-        # Callback sets up the variables for which spectrum the user is basing on.
-        # This callback is automatically made upon plugin opening.
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Spectrum', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
@@ -184,8 +177,6 @@ class ProfileByReferenceModule(CcpnModule):
             self._selectSpectrum(spectra[0])
 
         # Table widget for selecting the current metabolite by name.
-        # The table is made up of the relevant metabolite data from the metabolites table in the database.
-        # Callback sets up the data in the simulation table for the user to choose what spectrum to simulate.
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Substance', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
@@ -194,6 +185,7 @@ class ProfileByReferenceModule(CcpnModule):
         df = self.metabolites.data.sort_values('name')[['name', 'hmdb_accession', 'bmrb_id', 'chemical_formula', 'average_molecular_weight', 'smiles', 'inchi', 'metabolite_id', 'description']]
         self.metabolitesTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._selectMetabolite, borderWidth=4)
         _setWidgetProperties(self.metabolitesTableWidget, _setWidth([600], grid), 300)
+        self.metabolitesTableWidget.setEditable(False)
 
         grid = (grid[0], grid[-1]+4)
         self.addUnknownSignalButton = Button(parent=self.scrollAreaLayout, text='Add Unknown Signal', grid=grid, callback=self._addUnknownSignal)
@@ -201,9 +193,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.unknownSignalCount = 0
 
         # Table widget for selecting the simulation of the metabolite.
-        # The table is made up of the sample and spectrum data for all gathered spectra for the metabolite of interest.
-        # Callback creates the simulated spectrum objects and creates the temporary widgets for manipulating said
-        # simulations.
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Simulation', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
@@ -214,16 +203,16 @@ class ProfileByReferenceModule(CcpnModule):
                                    'origin'])
         self.simulationTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._setupSimulatedSpectrum, borderWidth=4)
         _setWidgetProperties(self.simulationTableWidget, _setWidth([600], grid), 300)
+        self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
 
-        grid = _addRow(grid)
         # Adds widgets for the simulated spectrum peak width.
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Width', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.globalWidthWidget.value(), decimals=1, step=0.1, grid=grid,
-                                          gridSpan=(1, 1), min=0.1, max=5, callback=self.widthChange)
+                                          gridSpan=(1, 1), min=0.1, max=5, callback=self._widthChange)
         _setWidgetProperties(self.widthSpinbox, _setWidth(columnWidths, grid), hAlign='r')
         self.widthSpinbox.setEnabled(False)
         grid = _addColumn(grid)
@@ -236,9 +225,9 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         self.scaleSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.experimentalSpectrumScale, decimals=3, step=0.001, grid=grid,
-                                          gridSpan=(1, 1), min=-7, max=7, callback=self.scaleChange)
+                                          gridSpan=(1, 1), min=-7, max=7, callback=self._scaleChange)
         _setWidgetProperties(self.scaleSpinbox, _setWidth(columnWidths, grid), hAlign='r')
-        # self.scaleChange()
+        # self._scaleChange()
         self.scaleSpinbox.setEnabled(False)
 
         grid = _addColumn(_addColumn(grid))
@@ -254,7 +243,7 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         self.frequencySpinbox = DoubleSpinbox(self.scrollAreaLayout, value=round(self.experimentalSpectrumFrequency / 10) * 10, decimals=1, step=10, grid=grid,
-                                              gridSpan=(1, 1), min=10, max=1200, callback=self.frequencyChange,
+                                              gridSpan=(1, 1), min=10, max=1200, callback=self._frequencyChange,
                                               width=200)
         self.frequencySpinbox.setEnabled(False)
         grid = _addColumn(grid)
@@ -268,7 +257,7 @@ class ProfileByReferenceModule(CcpnModule):
         grid = _addColumn(grid)
         self.globalShiftSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=0, decimals=4, step=0.0001,
                                                 grid=grid,
-                                                gridSpan=(1, 1), min=-10, max=10, callback=self.globalShiftChange)
+                                                gridSpan=(1, 1), min=-10, max=10, callback=self._globalShiftChange)
         _setWidgetProperties(self.globalShiftSpinbox, _setWidth(columnWidths, grid), hAlign='r')
         self.globalShiftSpinbox.setEnabled(False)
         grid = _addColumn(grid)
@@ -277,10 +266,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.grid = grid
 
         #### Setup notifiers
-        # self._addInfiniteLineToStripsNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip',
-        #                                                  onceOnly=True, callback=self._addInfiniteLineToStrips)
-        # self._peakPresenceNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Peak',
-        #                                       onceOnly=True, callback=self._checkPeakPresenceInActiveSpectrum)
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
                                                onceOnly=True, callback=self._displayCreated)
         self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True,
@@ -314,6 +299,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays) - 1,
                                             callback=self._setDisplay,
                                             clickToShowCallback=self._populatedDisplayPulldown)
+        self.displayPulldown.setIndex(len(displays) - 1)
 
         labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(2, 0))
         self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text='/Users/mh653/NEF_Experiments', grid=(2, 1),
@@ -321,8 +307,12 @@ class ProfileByReferenceModule(CcpnModule):
         self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(2, 3),
                                                    gridSpan=(1, 1), callback=self._browseForDatabase)
 
+    ##############################
+    # Settings Widgets callbacks #
+    ##############################
+
     def _setDisplay(self, displayId):
-        self.clearInfiniteLines()
+        self._clearInfiniteLines()
         if displayId != 'None':
             self.display = self.project.getByPid(f'GD:{displayId}')
             if self.isSimulation:
@@ -344,83 +334,27 @@ class ProfileByReferenceModule(CcpnModule):
         dialog.exec_()
         self.databaseLocationLineEdit.setText(dialog.selectedFile())
 
-    def createMultipletWidgets(self, index, multipletId):
-        # Method for creating the widgets required to manipulate a simulated multiplet.
-        # Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
-        def valueChange():
-            shift = doubleSpinboxWidget.value()
-            update = self.multipletUpdateStatus
-            self.simulatedSpectrum.moveMultiplet(multipletId, shift, update)
-            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.endswith(str(index))]:
-                lineWidget.setValue(shift)
-            self.refreshSumAndSubSpectrum()
-        def resetMultiplet():
-            doubleSpinboxWidget.setValue(self.simulatedSpectrum.originalMultiplets[multipletId]['center'] + self.simulatedSpectrum.globalShift)
-        def navigateToMultiplet():
-            target = doubleSpinboxWidget.value()
-            self.project.application.current.strip.navigateToPosition([target])
-        def autoFitMultiplet():
-            multipletCenter = doubleSpinboxWidget.value()
-            minShift, maxShift = (multipletCenter-0.05, multipletCenter+0.05)
-            minIndex = (numpy.abs(self.experimentalSpectrum.positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.experimentalSpectrum.positions - maxShift)).argmin()
-            bestShift = multipletCenter
-            bestScore = self.scoreSumSpectrumToReal(minIndex, maxIndex)
-            for value in numpy.arange(minShift, maxShift, 0.001):
-                doubleSpinboxWidget.setValue(value)
-                score = self.scoreSumSpectrumToReal(minIndex, maxIndex)
-                if score > bestScore:
-                    bestScore = score
-                    bestShift = value
-            doubleSpinboxWidget.setValue(bestShift)
+    ##########################
+    # Core Widgets Callbacks #
+    ##########################
 
-        grid = (index+9, index+9)
-        grid = _addRow(grid)
-        self.temporaryLabels[f'Multiplet{index+1}ChemicalShiftLabel'] = Label(self.scrollAreaLayout, text=f'Multiplet {index+1} Chemical Shift', grid=grid)
-        _setWidgetProperties(self.temporaryLabels[f'Multiplet{index+1}ChemicalShiftLabel'], _setWidth(columnWidths, grid))
-        grid = _addColumn(grid)
-        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=self.simulatedSpectrum.multiplets[multipletId]['center'], decimals=4, step=0.0001, grid=grid,
-                                            gridSpan=(1, 1), min=0, max=10, callback=valueChange)
-        _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
-        self.temporarySpinboxes[f'Multiplet{index+1}ChemicalShift'] = doubleSpinboxWidget
-
-        grid = _addColumn(grid)
-        self.temporaryLabels[f'ppm_{index+1}Label'] = Label(self.scrollAreaLayout, text='ppm', grid=grid)
-        _setWidgetProperties(self.temporaryLabels[f'ppm_{index+1}Label'], _setWidth(columnWidths, grid))
-
-        grid = _addColumn(grid)
-        self.temporaryButtons[f'Multiplet{index+1}Reset'] = Button(parent=self.scrollAreaLayout, text='Reset', grid=grid, callback=resetMultiplet)
-        _setWidgetProperties(self.temporaryButtons[f'Multiplet{index+1}Reset'], heightType='Minimum')
-
-        grid = _addColumn(grid)
-        self.temporaryButtons[f'Multiplet{index + 1}NavigateTo'] = Button(parent=self.scrollAreaLayout, text='Navigate-to', grid=grid, callback=navigateToMultiplet)
-        _setWidgetProperties(self.temporaryButtons[f'Multiplet{index + 1}NavigateTo'], heightType='Minimum')
-
-        grid = _addColumn(grid)
-        self.temporaryButtons[f'Multiplet{index + 1}AutoFit'] = Button(parent=self.scrollAreaLayout, text='Auto-Fit', grid=grid, callback=autoFitMultiplet)
-        _setWidgetProperties(self.temporaryButtons[f'Multiplet{index + 1}AutoFit'], heightType='Minimum')
-
-        # if self.display is not None:
-        #     for strip in self.display.strips:
-        #         self._addNewInfiniteLine(strip, index, doubleSpinboxWidget)
-
-    def widthChange(self):
+    def _widthChange(self):
         # Sets the width of the peaks of the current simulation and updates the results table.
         width = self.widthSpinbox.value()
         integration = self.simulatedSpectrum.scale * width
         resultsTableName = f"deconv_{self.experimentalSpectrumGroupId}"
         self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
         self.simulatedSpectrum.setWidth(width)
-        self.refreshSumAndSubSpectrum()
+        self._refreshSumAndSubSpectrum()
 
-    def scaleChange(self):
+    def _scaleChange(self):
         # Sets the scale of the current simulation and updates the results table.
         scale = 10**self.scaleSpinbox.value()
         integration = scale * self.simulatedSpectrum.width
         resultsTableName = f"deconv_{self.experimentalSpectrumGroupId}"
         self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
         self.simulatedSpectrum.scaleSpectrum(scale)
-        self.refreshSumAndSubSpectrum()
+        self._refreshSumAndSubSpectrum()
 
     def _autoScale(self):
         maxScore = 0
@@ -429,7 +363,7 @@ class ProfileByReferenceModule(CcpnModule):
         for i in range(701):
             scale = i/100
             self.scaleSpinbox.setValue(scale)
-            score = self.scoreAllMultiplets()
+            score = self._scoreAllMultiplets()
             scores.append(score)
             if score > maxScore:
                 maxScore = score
@@ -437,14 +371,14 @@ class ProfileByReferenceModule(CcpnModule):
         self.scores = scores
         self.scaleSpinbox.setValue(bestScale)
 
-    def frequencyChange(self):
+    def _frequencyChange(self):
         # Sets the frequency of the current simulation.
         # Is not used unless the simulation is spin-system-based.
         frequency = self.frequencySpinbox.value()
         self.simulatedSpectrum.setFrequency(frequency)
-        self.refreshSumAndSubSpectrum()
+        self._refreshSumAndSubSpectrum()
 
-    def globalShiftChange(self):
+    def _globalShiftChange(self):
         # Moves all multiplet signals simultaneously.
         # Works by changing the values of each multiplet spinbox.
         # Has the multipletUpdateStatus variable to prevent multiple recreations of the same simulation, thus speeding
@@ -462,17 +396,13 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulatedSpectrum.peakList = [(peak[0]+difference, peak[1], peak[2], peak[3]) for peak in self.simulatedSpectrum.peakList]
             self.simulatedSpectrum.setSpectrumLineshape()
         self.simulatedSpectrum.globalShift = shift
-        self.refreshSumAndSubSpectrum()
+        self._refreshSumAndSubSpectrum()
 
     def _selectSpectrumGroup(self, spectrumGroupID):
         # Call back for selecting the spectrum group to work with.
         # Is called upon plugin launch.
         self.experimentalSpectrumGroupId = spectrumGroupID
         spectrumGroup = self.project.getByPid('SG:' + spectrumGroupID)
-        # if not self.current.strip:
-        #     self.display = self.project.application.mainWindow.newSpectrumDisplay([spectrum for spectrum in spectrumGroup.spectra], axisCodes=('H',), stripDirection='Y', position='top', relativeTo='MO:Profile by Reference')
-        #     self.display.rename("Profile_By_Reference_Display")
-        #     self.current.strip = self.display.strips[0]
         tableName = f'deconv_{spectrumGroupID}'
         spectra = [spectrum.name for spectrum in spectrumGroup.spectra]
         if tableName not in self.resultsTables:
@@ -586,6 +516,7 @@ class ProfileByReferenceModule(CcpnModule):
                 frequency = round(self.experimentalSpectrumFrequency / 10) * 10
             else:
                 frequency = round(float(selectedRow.frequency.iloc[0])/10)*10
+            # Todo: fix datatype problem if there is no recorded frequency
             if origin != 'unknown_substance':
                 simulationData = self.caller.getSimulationData(spectrumId)
                 sampleData = self.caller.getSampleData(simulationData['SpectrumData'].sample_id.iloc[0])
@@ -606,9 +537,9 @@ class ProfileByReferenceModule(CcpnModule):
                 self.simulatedSpectrum = self.simulator.spectrumFromScratch(frequency=frequency, points=self.experimentalSpectrumPoints, limits=self.experimentalSpectrumLimits)
                 self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName, frequency)
             self.metaboliteSimulations[spectrumId] = self.simulatedSpectrum
-            self.addSimSpectrumToList(self.simulatedSpectrum)
+            self._addSimSpectrumToList(self.simulatedSpectrum)
             self.spectra['experimentalSpectrumGroup'].addSpectrum(self.simulatedSpectrum.spectrum)
-            self.refreshSumAndSubSpectrum()
+            self._refreshSumAndSubSpectrum()
         else:
             self.simulatedSpectrum = self.metaboliteSimulations[spectrumId]
             scale = log10(self.simulatedSpectrum.scale)
@@ -624,66 +555,49 @@ class ProfileByReferenceModule(CcpnModule):
             integration = scale * width
             self.resultsTables[resultsTableName].data.at[self.experimentalSpectrumId, metaboliteName] = integration
 
-        self.clearSignalWidgets()
+        self._clearSignalWidgets()
 
         # Decision to either generate multiplet widgets or unknown signal widgets.
         if self.simulatedSpectrum.multiplets and origin != 'unknown_substance':
             for index, multipletId in enumerate(self.simulatedSpectrum.multiplets):
-                self.createMultipletWidgets(index, multipletId)
+                self._createMultipletWidgets((9+index, 0), index, multipletId, 'database')
         else:
             grid = _addColumn(self.grid)
             self.grid = grid
             self.signalCount = 0
-            self.addSignalFromPeaksButton = Button(parent=self.scrollAreaLayout, text='Add Signal From Peaks', grid=grid, callback=self._addSignalFromPeaks)
-            _setWidgetProperties(self.addSignalFromPeaksButton, heightType='Minimum')
+
+            self.temporaryButtons['addSignalFromPeaksButton'] = Button(parent=self.scrollAreaLayout, text='Add Signal From Peaks', grid=grid, callback=self._addSignalFromPeaks)
+            _setWidgetProperties(self.temporaryButtons['addSignalFromPeaksButton'], heightType='Minimum')
             if len(self.experimentalSpectrum.peaks) == 0:
-                self.addSignalFromPeaksButton.setEnabled(False)
+                self.temporaryButtons['addSignalFromPeaksButton'].setEnabled(False)
+
             grid = _addColumn(grid)
-            self.addSignalFromScratchButton = Button(parent=self.scrollAreaLayout, text='Add Signal From Scratch', grid=grid, callback=self._addSignalFromScratch)
-            _setWidgetProperties(self.addSignalFromScratchButton, heightType='Minimum')
+            self.temporaryButtons['addSignalFromScratchButton'] = Button(parent=self.scrollAreaLayout, text='Add Signal From Scratch', grid=grid, callback=self._addSignalFromScratch)
+            _setWidgetProperties(self.temporaryButtons['addSignalFromScratchButton'], heightType='Minimum')
 
-        self.isSimulation = True
-
-    def _addSignalFromScratch(self, index, shift=0, intensity=1):
-        # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
-        # Also builds the unit labels if it's the first call.
-        def shiftChange():
-            shift = shiftWidget.value()
-            self.simulatedSpectrum.moveMultiplet(str(count), shift)
-            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.endswith(str(index))]:
-                lineWidget.setValue(shift)
-            self.refreshSumAndSubSpectrum()
-        def heightChange():
-            height = heightWidget.value()
-            self.simulatedSpectrum.scaleMultiplet(str(count), height)
-            self.refreshSumAndSubSpectrum()
-
-        grid = self.grid
-        grid = _addRow(grid)
-
-        if 'ChemicalShiftColumnLabel' not in self.temporaryLabels:
             grid = _addRow(grid)
             grid = _addColumn(grid)
             self.temporaryLabels['ChemicalShiftColumnLabel'] = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid, width=200)
+
             grid = _addColumn(grid)
             self.temporaryLabels['IntensityColumnLabel'] = Label(self.scrollAreaLayout, text='Relative Intensity', grid=grid, width=200)
-            grid = _addRow(grid)
 
-        self.grid = grid
-        count = self.signalCount + 1
-        self.signalCount = count
-        self.simulatedSpectrum.multiplets[f'{count}'] = {'center': shift, 'indices': [count-1]}
-        self.simulatedSpectrum.peakList.append((shift, intensity, self.simulatedSpectrum.width/self.simulatedSpectrum.frequency, str(count)))
+        self.isSimulation = True
 
-        self.temporaryLabels[f'Signal{count}Label'] = Label(self.scrollAreaLayout, text=f'Signal {count}', grid=grid, width=200)
-        grid = _addColumn(grid)
-        shiftWidget = DoubleSpinbox(self.scrollAreaLayout, value=shift, decimals=4, step=0.0001, grid=grid, gridSpan=(1, 1), min=0, max=100, callback=shiftChange, width=200)
-        self.temporarySpinboxes[f'Signal{count}ChemicalShift'] = shiftWidget
-        grid = _addColumn(grid)
-        heightWidget = DoubleSpinbox(self.scrollAreaLayout, value=intensity, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1), min=-7, max=7, callback=heightChange, width=200)
-        self.temporarySpinboxes[f'Signal{count}Height'] = heightWidget
-        for i, strip in enumerate(self.display.strips):
-            self._addInfiniteLinesToStrip(strip)
+    ###############################
+    # Temporary Widgets Callbacks #
+    ###############################
+
+    def _addSignalFromScratch(self):
+        # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
+        # Also builds the unit labels if it's the first call.
+        self.simulatedSpectrum.multiplets[f'{self.signalCount}'] = {'center': 0, 'indices': [self.signalCount]}
+        self.simulatedSpectrum.peakList.append(
+            (0, 1, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
+        self._createMultipletWidgets((10 + self.signalCount, 0), self.signalCount, f'{self.signalCount}', 'UnknownSignal')
+        self.signalCount += 1
+        self.simulatedSpectrum.setSpectrumLineshape()
+        self._refreshSumAndSubSpectrum()
 
     def _addSignalFromPeaks(self):
         # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
@@ -691,80 +605,24 @@ class ProfileByReferenceModule(CcpnModule):
         if len(self.experimentalSpectrum.multiplets) > 0:
             for i, multiplet in enumerate(self.experimentalSpectrum.multiplets):
                 for peak in multiplet.peaks:
-                    self._addSignalFromScratch(i, shift=peak.position[0], intensity=peak.height/peakMax)
+                    self.simulatedSpectrum.multiplets[f'{i}'] = {'center': peak.position[0], 'indices': [i]}
+                    self.simulatedSpectrum.peakList.append((peak.position[0], peak.height/peakMax, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
+                    self._createMultipletWidgets((10+i, 0), i, f'{i}', 'UnknownSignal', peak.height/peakMax)
+                    self.signalCount += 1
         else:
             for i, peak in enumerate(self.experimentalSpectrum.peaks):
-                self._addSignalFromScratch(i, shift=peak.position[0], intensity=peak.height/peakMax)
+                self.simulatedSpectrum.multiplets[f'{i}'] = {'center': peak.position[0], 'indices': [i]}
+                self.simulatedSpectrum.peakList.append((peak.position[0], peak.height/peakMax, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
+                self._createMultipletWidgets((10+i, 0), i, f'{i}', 'UnknownSignal', peak.height/peakMax)
+                self.signalCount += 1
         if len(self.experimentalSpectrum.peaks) < 1:
             raise Exception(f"Please pick at least one peak in spectrum {self.experimentalSpectrum.pid}")
         self.simulatedSpectrum.setSpectrumLineshape()
-        self.refreshSumAndSubSpectrum()
+        self._refreshSumAndSubSpectrum()
 
-    # def addLabelWidget(self, text, grid, location):
-    #     labelWidget = Label(self.scrollAreaLayout, text=text.split('_')[0], grid=grid)
-    #     _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-    #     self.guiDict[location][f'{text}_label'] = labelWidget
-    #
-    # def addDoubleSpinboxWidget(self, value, decimals, step, grid, gridSpan, min, max, callback, label, location, sublocation=None):
-    #     doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=value, decimals=decimals, step=step, grid=grid,
-    #                                         gridSpan=gridSpan, min=min, max=max)
-    #     _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
-    #     doubleSpinboxWidget.valueChanged.connect(callback)
-    #     if not sublocation:
-    #         self.settings[location][label] = self._getValue(doubleSpinboxWidget)
-    #         self.guiDict[location][label] = doubleSpinboxWidget
-    #     else:
-    #         self.settings[location][sublocation][label] = self._getValue(doubleSpinboxWidget)
-    #         self.guiDict[location][sublocation][label] = doubleSpinboxWidget
-    #     return doubleSpinboxWidget
-    #
-    # def addButtonWidget(self, text, grid, callback, label, location):
-    #     buttonWidget = Button(parent=self.scrollAreaLayout, text=text, grid=grid)
-    #     _setWidgetProperties(buttonWidget, heightType='Minimum')
-    #     buttonWidget.clicked.connect(callback)
-    #     self.guiDict[location][label] = buttonWidget
-    #     return buttonWidget
-
-    # def addInfiniteLineWidget(self, strip, values, callback, label):
-    #     brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
-    #     lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=values, colour=brush, movable=True, lineStyle='dashed',
-    #                                                      lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v')
-    #     lineWidget.valuesChanged.connect(callback)
-    #     self.temporaryInfiniteLines[label] = (lineWidget, strip)
-    #     return lineWidget
-
-    def addSimSpectrumToList(self, spectrum):
-        # Stores the simulated spectrum in a list for future reference.
-        for spectrumId in self.simulatedSpectra:
-            self.simulatedSpectra[spectrumId].append(spectrum)
-
-    def refreshSumAndSubSpectrum(self):
-        # Collects the intensity arrays of all the simulated spectra and regenerates the sum and subtraction spectra.
-        # Allows real-time updates of the sum and subtraction spectra.
-        spectrumId = self.experimentalSpectrumId
-        realSpectrum = self.project.getByPid('SP:' + spectrumId)
-        sumIntensities = numpy.zeros(self.experimentalSpectrumPoints)
-        for simulatedSpectrum in self.simulatedSpectra[spectrumId]:
-            sumIntensities += simulatedSpectrum.spectrum.intensities
-        self.sumSpectra[spectrumId].intensities = sumIntensities
-        self.subSpectra[spectrumId].intensities = realSpectrum.intensities - sumIntensities
-
-    def scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
-        spectrumId = self.experimentalSpectrumId
-        realSpectrumArray = self.project.getByPid('SP:' + spectrumId).intensities[maxIndex:minIndex]
-        sumSpectrumArray = self.sumSpectra[spectrumId].intensities[maxIndex:minIndex]
-        score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
-        return score
-
-    def scoreAllMultiplets(self):
-        centers = [multiplet['center'] for multiplet in self.simulatedSpectrum.multiplets.values()]
-        scores = []
-        for center in centers:
-            minShift, maxShift = (center - 0.05, center + 0.05)
-            minIndex = (numpy.abs(self.experimentalSpectrum.positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.experimentalSpectrum.positions - maxShift)).argmin()
-            scores.append(self.scoreSumSpectrumToReal(minIndex, maxIndex))
-        return sum(scores)/len(scores)
+    ######################
+    # Notifier Callbacks #
+    ######################
 
     def _displayCreated(self, data):
         # empty callback method reserved for an instance where creating a display needs to notify
@@ -803,6 +661,121 @@ class ProfileByReferenceModule(CcpnModule):
                 line.parent()._CcpnGLWidget.removeInfiniteLine(line)
                 line.deleteLater()
 
+    ###############
+    # Subroutines #
+    ###############
+
+    def _createMultipletWidgets(self, grid, index, multipletId, origin, height=1):
+        # Method for creating the widgets required to manipulate a simulated multiplet.
+        # Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
+        # Todo: make this method universal for all simulation types
+        def valueChange():
+            shift = doubleSpinboxWidget.value()
+            update = self.multipletUpdateStatus
+            self.simulatedSpectrum.moveMultiplet(multipletId, shift, update)
+            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.endswith(str(index))]:
+                lineWidget.setValue(shift)
+            self._refreshSumAndSubSpectrum()
+
+        def heightChange():
+            height = heightWidget.value()
+            self.simulatedSpectrum.scaleMultiplet(str(index), height)
+            self._refreshSumAndSubSpectrum()
+
+        def resetMultiplet():
+            doubleSpinboxWidget.setValue(self.simulatedSpectrum.originalMultiplets[multipletId]['center'] + self.simulatedSpectrum.globalShift)
+
+        def navigateToMultiplet():
+            target = doubleSpinboxWidget.value()
+            self.project.application.current.strip.navigateToPosition([target])
+
+        def autoFitMultiplet():
+            multipletCenter = doubleSpinboxWidget.value()
+            minShift, maxShift = (multipletCenter-0.05, multipletCenter+0.05)
+            minIndex = (numpy.abs(self.experimentalSpectrum.positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.experimentalSpectrum.positions - maxShift)).argmin()
+            bestShift = multipletCenter
+            bestScore = self._scoreSumSpectrumToReal(minIndex, maxIndex)
+            for value in numpy.arange(minShift, maxShift, 0.001):
+                doubleSpinboxWidget.setValue(value)
+                score = self._scoreSumSpectrumToReal(minIndex, maxIndex)
+                if score > bestScore:
+                    bestScore = score
+                    bestShift = value
+            doubleSpinboxWidget.setValue(bestShift)
+
+        if origin != 'UnknownSignal':
+            labelName = 'Multiplet'
+        else:
+            labelName = 'Unknown Signal'
+        self.temporaryLabels[f'{labelName.replace(" ", "")}{index+1}ChemicalShiftLabel'] = Label(self.scrollAreaLayout, text=f'{labelName} {index+1}', grid=grid)
+        _setWidgetProperties(self.temporaryLabels[f'{labelName.replace(" ", "")}{index+1}ChemicalShiftLabel'], _setWidth(columnWidths, grid))
+        grid = _addColumn(grid)
+        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=self.simulatedSpectrum.multiplets[multipletId]['center'], decimals=4, step=0.0001, grid=grid,
+                                            gridSpan=(1, 1), min=0, max=10, callback=valueChange)
+        _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
+        self.temporarySpinboxes[f'Multiplet{index+1}ChemicalShift'] = doubleSpinboxWidget
+
+        grid = _addColumn(grid)
+        self.temporaryLabels[f'ppm_{index+1}Label'] = Label(self.scrollAreaLayout, text='ppm', grid=grid)
+        _setWidgetProperties(self.temporaryLabels[f'ppm_{index+1}Label'], _setWidth(columnWidths, grid))
+
+        if origin != 'UnknownSignal':
+            grid = _addColumn(grid)
+            self.temporaryButtons[f'Multiplet{index+1}Reset'] = Button(parent=self.scrollAreaLayout, text='Reset', grid=grid, callback=resetMultiplet)
+            _setWidgetProperties(self.temporaryButtons[f'Multiplet{index+1}Reset'], heightType='Minimum')
+        else:
+            heightWidget = DoubleSpinbox(self.scrollAreaLayout, value=height, decimals=2, step=0.01, grid=grid, gridSpan=(1, 1), min=-7, max=7, callback=heightChange, width=200)
+            self.temporarySpinboxes[f'Signal{index+1}Height'] = heightWidget
+
+        grid = _addColumn(grid)
+        self.temporaryButtons[f'Multiplet{index + 1}NavigateTo'] = Button(parent=self.scrollAreaLayout, text='Navigate-to', grid=grid, callback=navigateToMultiplet)
+        _setWidgetProperties(self.temporaryButtons[f'Multiplet{index + 1}NavigateTo'], heightType='Minimum')
+
+        if origin != 'UnknownSignal':
+            grid = _addColumn(grid)
+            self.temporaryButtons[f'Multiplet{index + 1}AutoFit'] = Button(parent=self.scrollAreaLayout, text='Auto-Fit', grid=grid, callback=autoFitMultiplet)
+            _setWidgetProperties(self.temporaryButtons[f'Multiplet{index + 1}AutoFit'], heightType='Minimum')
+
+        if origin == 'UnknownSignal' and self.display is not None:
+            if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
+                for strip in self.display.strips:
+                    self._addNewInfiniteLine(strip, index, doubleSpinboxWidget)
+        return doubleSpinboxWidget
+
+    def _addSimSpectrumToList(self, spectrum):
+        # Stores the simulated spectrum in a list for future reference.
+        for spectrumId in self.simulatedSpectra:
+            self.simulatedSpectra[spectrumId].append(spectrum)
+
+    def _refreshSumAndSubSpectrum(self):
+        # Collects the intensity arrays of all the simulated spectra and regenerates the sum and subtraction spectra.
+        # Allows real-time updates of the sum and subtraction spectra.
+        spectrumId = self.experimentalSpectrumId
+        realSpectrum = self.project.getByPid('SP:' + spectrumId)
+        sumIntensities = numpy.zeros(self.experimentalSpectrumPoints)
+        for simulatedSpectrum in self.simulatedSpectra[spectrumId]:
+            sumIntensities += simulatedSpectrum.spectrum.intensities
+        self.sumSpectra[spectrumId].intensities = sumIntensities
+        self.subSpectra[spectrumId].intensities = realSpectrum.intensities - sumIntensities
+
+    def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
+        spectrumId = self.experimentalSpectrumId
+        realSpectrumArray = self.project.getByPid('SP:' + spectrumId).intensities[maxIndex:minIndex]
+        sumSpectrumArray = self.sumSpectra[spectrumId].intensities[maxIndex:minIndex]
+        score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
+        return score
+
+    def _scoreAllMultiplets(self):
+        centers = [multiplet['center'] for multiplet in self.simulatedSpectrum.multiplets.values()]
+        scores = []
+        for center in centers:
+            minShift, maxShift = (center - 0.05, center + 0.05)
+            minIndex = (numpy.abs(self.experimentalSpectrum.positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.experimentalSpectrum.positions - maxShift)).argmin()
+            scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
+        return sum(scores)/len(scores)
+
     def _addInfiniteLinesToDisplay(self, display):
         # Adds all the infinite lines to all strips in a display.
         for strip in display.strips:
@@ -840,44 +813,16 @@ class ProfileByReferenceModule(CcpnModule):
                 value = widget.value()
         return value
 
-    # def _addInfiniteLineToStrips(self, data):
-    #     strip = data[Notifier.OBJECT]
-    #     if strip in self.current.strip.spectrumDisplay.strips:
-    #         for index, multipletId in enumerate(self.simulatedSpectrum.multiplets):
-    #             self.createMultipletWidgets(index, multipletId, strip, spinboxes=False)
-
-    # def _checkPeakPresenceInActiveSpectrum(self, data):
-    #     if 'AddSignalFromPeaks' in self.guiDict['TemporaryWidgets']:
-    #         if len(self.experimentalSpectrum.peaks) > 0:
-    #             self.guiDict['TemporaryWidgets']['AddSignalFromPeaks'].setEnabled(True)
-    #         else:
-    #             self.guiDict['TemporaryWidgets']['AddSignalFromPeaks'].setEnabled(False)
-    #
-    # def removeInfinitleLinesFromStrips(self):
-    #     for key in self.guiDict['TemporaryWidgets']['MultipletLines']:
-    #         if self.guiDict['TemporaryWidgets']['MultipletLines'][key][-1]:
-    #             self.guiDict['TemporaryWidgets']['MultipletLines'][key][-1]._CcpnGLWidget.removeInfiniteLine(self.guiDict['TemporaryWidgets']['MultipletLines'][key][0])
-    #     self.guiDict['TemporaryWidgets']['MultipletLines'] = OD()
-
-    # def clearTemporaryWidgets(self):
-    #     for key in self.guiDict['TemporaryWidgets']['Generic']:
-    #         self.guiDict['TemporaryWidgets']['Generic'][key].deleteLater()
-    #     self.guiDict['TemporaryWidgets']['Generic'] = OD()
-    #     for key in self.guiDict['TemporaryWidgets']['MultipletSpinboxes']:
-    #         self.guiDict['TemporaryWidgets']['MultipletSpinboxes'][key].deleteLater()
-    #     self.guiDict['TemporaryWidgets']['MultipletSpinboxes'] = OD()
-    #     self.removeInfinitleLinesFromStrips()
-
-    def clearSignalWidgets(self):
+    def _clearSignalWidgets(self):
         # Properly deletes all temporary widgets that control multiplet location and removes them from their respective
         # ODs
         for dict in [self.temporaryLabels, self.temporarySpinboxes, self.temporaryButtons]:
             for key in list(dict.keys()):
                 widget = dict.pop(key)
                 widget.deleteLater()
-        self.clearInfiniteLines()
+        self._clearInfiniteLines()
 
-    def clearInfiniteLines(self):
+    def _clearInfiniteLines(self):
         # Properly deletes all infinite line widgets and removes them from the OD
         for key in list(self.temporaryInfiniteLines.keys()):
             line = self.temporaryInfiniteLines.pop(key)
