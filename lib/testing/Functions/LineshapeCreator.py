@@ -38,10 +38,13 @@ def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
         r_limit = peaklist[-1][0] + 0.5
     x_inv = np.linspace(l_limit, r_limit, points)
     x = x_inv[::-1]  # reverses the x axis
-    if function == 'lorentzian':
-        y = add_lorentzians(x, peaklist)
-    elif function == 'gaussian':
-        y = add_gaussians(x, peaklist)
+    if len(peaklist) > 0:
+        if function == 'lorentzian':
+            y = add_lorentzians(x, peaklist)
+        elif function == 'gaussian':
+            y = add_gaussians(x, peaklist)
+    else:
+        y = np.zeros(points)
     return x, y
 
 

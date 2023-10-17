@@ -6,7 +6,7 @@ from copy import deepcopy
 
 
 class SimulatedSpectrum:
-    def __init__(self, peakList=[(0, 0, 0, None)], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
+    def __init__(self, peakList=[], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
         self.peakList = peakList
         self.originalMultiplets = multiplets
         self.multiplets = deepcopy(multiplets)
@@ -35,6 +35,14 @@ class SimulatedSpectrum:
             self.peakList[index] = (self.peakList[index][0], self.peakList[index][1], width/self.frequency, self.peakList[index][-1])
         self.width = width
         self.setSpectrumLineshape()
+
+    def movePeak(self, peakIndex, newShift):
+        if self.spinSystemMatrix is not None:
+            return
+        else:
+            oldPeak = self.peakList[int(peakIndex)]
+            self.peakList[int(peakIndex)] = (newShift, oldPeak[1], oldPeak[2], oldPeak[-1])
+            self.setSpectrumLineshape()
 
     def moveMultiplet(self, multipletId, newShift, update=True):
         if self.spinSystemMatrix is not None:

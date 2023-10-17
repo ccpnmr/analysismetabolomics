@@ -108,9 +108,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
         self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._stripCreated)
         self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView', onceOnly=False, callback=self._spectrumViewCreated)
+        self._createPeakNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Peak', onceOnly=False, callback=self._peakCreated)
         self._deleteDisplayNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayDeleted)
         self._deleteStripNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True, callback=self._stripDeleted)
         self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView', onceOnly=True, callback=self._spectrumViewDeleted)
+        self._deletePeakNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Peak', onceOnly=True, callback=self._peakDeleted)
+        self._changePeakNotifier = Notifier(self.project, [Notifier.CHANGE], targetName='Peak', onceOnly=True, callback=self._peakChanged)
 
         showInfo('Disclaimer', 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAPE SIMULATOR.')
 
@@ -319,11 +322,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self.ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(self.ssmValues, columns=columns))
             self.setupSsmGrid()
         elif self.simulationType == 'Peak List':
-            self.signalCount = 0
+            self.grid = (7,0)
+            self.addMultipletButton = Button(parent=self.scrollAreaLayout, text='Add Multiplet', grid=(6, 0), gridSpan=(1, 2), callback=self._createNewMultiplet)
+            _setWidgetProperties(self.addMultipletButton, 200)
+            # self._buildPeakSimulationHeaders()
             if len(self.referenceSpectrum.peaks) > 0:
                 self.addSignalFromPeaks()
-            else:
-                self.addSignalFromScratch()
+            elif len(self.referenceSpectrum.peaks) < 1:
+                raise Exception(f"Please pick at least one peak in spectrum {self.referenceSpectrum.pid}")
         self.isSimulation = True
 
     def simplifySsmDataFromNef(self):
@@ -457,18 +463,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._guiGridToRealSsm()
             self.simulatedSpectrum.updateLineshapeFromSpinSystem()
             self.simulatedSpectrum.multiplets[multipletId]['center'] = shift
-            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.endswith(str(column))]:
+            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.split('-')[-1] == (str(column))]:
                 lineWidget.setValue(shift)
+
         def changeCouplingConstant():
             coupling = widget.value()
             self.ssmValues[column][row] = coupling
             self.ssmValues[row][column] = coupling
             self._guiGridToRealSsm()
             self.simulatedSpectrum.updateLineshapeFromSpinSystem()
+
         widget = DoubleSpinbox(self.scrollAreaLayout, value=self.ssmValues[row][column], decimals=4, step=0.0001, grid=grid, gridspan=(1, 1))
         _setWidgetProperties(widget, _setWidth(columnWidths, grid))
-        self.temporarySpinboxes[f'Spinbox-{column}-{row}'] = widget
         if row == column:
+            self.temporarySpinboxes[f'Signal_{column}_ChemicalShift'] = widget
             multipletId = str(column)
             widget.valueChanged.connect(changeMultipletCenter)
             widget.setRange(-2, 12)
@@ -476,6 +484,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 for strip in self.display.strips:
                     self._addNewInfiniteLine(strip, column, widget)
         else:
+            self.temporarySpinboxes[f'Signals_{column}_{row}_CouplingConstant']
             widget.valueChanged.connect(changeCouplingConstant)
             widget.setRange(-20, 20)
             widget.setSingleStep(0.1)
@@ -508,57 +517,107 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.simulatedSpectrum.spinSystemMatrix = ss_matrix
         self.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i+1}' for i in range(len(ss_matrix))])
 
-    def addSignalFromScratch(self, shift=0, intensity=1, spinboxes=True):
+    ##########################################
+    # Peak-list based simulation subroutines #
+    ##########################################
+
+    def _refreshPeakListWidgets(self):
+        self.clearAllTemporaryWidgets()
+        self.grid = (7, 0)
+        self.signalCount = 0
+        for index, multiplet in enumerate(self.simulatedSpectrum.multiplets):
+            self._buildPeakListMultipletHeaders(index+1)
+            self.grid = _addRow(self.grid)
+            self._addPeakListMultipletGuiRow(index, self.simulatedSpectrum.multiplets[multiplet]['center'])
+            self.grid = _addRow(self.grid)
+            self._buildPeakSimulationHeaders(index)
+            self.grid = _addRow(self.grid)
+            for peak in [peak for peak in self.simulatedSpectrum.peakList if peak[-1] == multiplet]:
+                self._addPeakListPeakGuiRow(index, peak[0], peak[1])
+                self.grid = _addRow(self.grid)
+
+    def _buildPeakListMultipletHeaders(self, index):
+        grid = self.grid
+        self.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(self.scrollAreaLayout, text=f'Multiplet {index}', grid=grid)
+        _setWidgetProperties(self.temporaryLabels[f'ChemicalShift_label_{index}'], _setWidth(columnWidths, grid))
+        self.grid = _addRow(grid)
+
+    def _buildPeakSimulationHeaders(self, index):
+        def createNewPeak():
+            self._addPeakListPeak(index, self.simulatedSpectrum.multiplets[str(index)]['center'], 1)
+            self._refreshPeakListWidgets()
+        grid = self.grid
+        grid = _addColumn(grid)
+        labelWidget = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid, gridSpan=(1, 2))
+        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+        self.temporaryLabels['ChemicalShift_label'] = labelWidget
+        grid = _addColumn(grid)
+        labelWidget = Label(self.scrollAreaLayout, text='Relative Intensity', grid=grid, gridSpan=(1, 2))
+        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+        self.temporaryLabels['RelativeIntensity_label'] = labelWidget
+        grid = _addColumn(_addColumn(grid))
+        buttonWidget = Button(parent=self.scrollAreaLayout, text='New Signal', grid=grid, gridSpan=(1, 2),
+                              callback=createNewPeak)
+        _setWidgetProperties(buttonWidget, 200)
+        self.temporaryLabels['NewSignalButton'] = buttonWidget
+
+    def _createNewMultiplet(self):
+        self._addPeakListMultiplet(0)
+        self._addPeakListPeak(0, 0, 1)
+        self._refreshPeakListWidgets()
+
+    def _addPeakListMultiplet(self, center):
+        count = len(self.simulatedSpectrum.multiplets) + 1
+        self.simulatedSpectrum.multiplets[f'{count}'] = {'center': center, 'indices': [count - 1]}
+
+    def _addPeakListPeak(self, multipletIndex, shift, intensity):
+        self.simulatedSpectrum.peakList.append((shift, intensity, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(multipletIndex)))
+
+    def _addPeakListMultipletGuiRow(self, multipletIndex, center):
+        def centerChange():
+            multipletCenter = self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
+            self.simulatedSpectrum.moveMultiplet(str(multipletIndex+1), multipletCenter)
+            for spinboxKey in [key for key in self.temporarySpinboxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
+                self.temporarySpinboxes[spinboxKey].setValue(multipletCenter)
+            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex-1))]:
+                lineWidget.setValue(multipletCenter)
+
+        grid = self.grid
+        grid = _addColumn(grid)
+        self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(self.scrollAreaLayout, value=center,
+                                                                                 decimals=4, step=0.0001, grid=grid,
+                                                                                 gridSpan=(1, 1), min=0, max=100,
+                                                                                 callback=centerChange)
+        _setWidgetProperties(self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'], _setWidth(columnWidths, grid),
+                             hAlign='r')
+        if self.display is not None:
+            if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
+                for strip in self.display.strips:
+                    self._addNewInfiniteLine(strip, multipletIndex, self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'])
+
+    def _addPeakListPeakGuiRow(self, multipletIndex, shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         # Also builds the unit labels if it's the first call.
         def shiftChange():
-            shift = self.temporarySpinboxes[f'Signal_{count}_ChemicalShift'].value()
-            self.simulatedSpectrum.moveMultiplet(str(count), shift)
-            lineWidget.setValue(shift)
+            shift = self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'].value()
+            self.simulatedSpectrum.movePeak(str(count), shift)
         def heightChange():
             height = self.temporarySpinboxes[f'Signal_{count}_Height'].value()
             self.simulatedSpectrum.scaleMultiplet(str(count), height)
-        def lineValueChange():
-            shift = lineWidget.values
-            if self._getValue(self.temporarySpinboxes[f'Signal_{count}_ChemicalShift']) != shift:
-                self.temporarySpinboxes[f'Signal_{count}_ChemicalShift'].setValue(shift)
 
         grid = self.grid
-        grid = _addRow(grid)
-
-        if 'ChemicalShift_label' not in self.temporaryLabels:
-            grid = _addRow(grid)
-            grid = _addColumn(grid)
-            labelWidget = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid)
-            _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-            self.temporaryLabels['ChemicalShift_label'] = labelWidget
-            grid = _addColumn(grid)
-            labelWidget = Label(self.scrollAreaLayout, text='Relative Intensity', grid=grid)
-            _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-            self.temporaryLabels['RelativeIntensity_label'] = labelWidget
-            grid = _addColumn(grid)
-            buttonWidget = Button(parent=self.scrollAreaLayout, text='New Signal', grid=grid, gridSpan=(1, 2), callback=self.addSignalFromScratch)
-            _setWidgetProperties(buttonWidget, 200)
-            self.temporaryLabels['NewSignalButton'] = buttonWidget
-            grid = _addRow(grid)
-
-        self.grid = grid
         count = self.signalCount + 1
         self.signalCount = count
-        self.simulatedSpectrum.multiplets[f'{count}'] = {'center': shift, 'indices': [count-1]}
-        self.simulatedSpectrum.peakList.append((shift, intensity,
-                                                self.simulatedSpectrum.width/self.simulatedSpectrum.frequency,
-                                                str(count)))
 
         labelWidget = Label(self.scrollAreaLayout, text=f'Signal {count}', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         self.temporaryLabels[f'Signal_{count}_label'] = labelWidget
         grid = _addColumn(grid)
-        self.temporarySpinboxes[f'Signal_{count}_ChemicalShift'] = DoubleSpinbox(self.scrollAreaLayout, value=shift,
+        self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(self.scrollAreaLayout, value=shift,
                                                                                  decimals=4, step=0.0001, grid=grid,
                                                                                  gridSpan=(1, 1), min=0, max=100,
                                                                                  callback=shiftChange)
-        _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_ChemicalShift'], _setWidth(columnWidths, grid),
+        _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'], _setWidth(columnWidths, grid),
                              hAlign='r')
         grid = _addColumn(grid)
         self.temporarySpinboxes[f'Signal_{count}_Height'] = DoubleSpinbox(self.scrollAreaLayout, value=intensity,
@@ -566,26 +625,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                                           gridSpan=(1, 1), min=-7, max=7,
                                                                           callback=heightChange)
         _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_Height'], _setWidth(columnWidths, grid), hAlign='r')
-        for i, strip in enumerate(self.current.strip.spectrumDisplay.strips):
-            brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
-            lineWidget = strip._CcpnGLWidget.addInfiniteLine(values=self.simulatedSpectrum.multiplets[str(count)]['center'], colour=brush, movable=True,
-                                                             lineStyle='dashed',
-                                                             lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v')
-            lineWidget.valuesChanged.connect(lineValueChange)
-            self.temporaryInfiniteLines[f'Strip{i}Multiplet{count}Line'] = lineWidget
 
     def addSignalFromPeaks(self):
         # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
         peakMax = max([peak.height for peak in self.referenceSpectrum.peaks])
         if len(self.referenceSpectrum.multiplets) > 0:
             for i, multiplet in enumerate(self.referenceSpectrum.multiplets):
-                for peak in multiplet.peaks:
-                    self._addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
+                self._addPeakListMultiplet(multiplet.position[0])
+                for j, peak in enumerate(multiplet.peaks):
+                    self._addPeakListPeak(i+1, peak.position[0], peak.height/peakMax)
         else:
+            self._addPeakListMultiplet(0)
             for peak in self.referenceSpectrum.peaks:
-                self.addSignalFromScratch(shift=peak.position[0], intensity=peak.height/peakMax)
-        if len(self.referenceSpectrum.peaks) < 1:
-            raise Exception(f"Please pick at least one peak in spectrum {self.referenceSpectrum.pid}")
+                self._addPeakListPeak(0, 0, 1)
+        self._refreshPeakListWidgets()
 
     def _saveToDatabase(self):
         databasePath = self.databaseLocationLineEdit.text()
@@ -660,6 +713,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 else:
                     self._addInfiniteLinesToStrip(spectrumView.strip)
 
+    def _peakCreated(self, data):
+        print('peak created')
+
     def _displayDeleted(self, data):
         display = data[Notifier.OBJECT]
         if display == self.display:
@@ -677,6 +733,21 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 line.parent()._CcpnGLWidget.removeInfiniteLine(line)
                 line.deleteLater()
 
+    def _peakDeleted(self, data):
+        print('peak deleted')
+
+    def _peakChanged(self, data):
+        # Callback method for if a peak is moved. Idea was to be able to edit the simulations using peak objects but
+        # this added a lot of complications.
+        print('peak changed')
+        # peak = data[Notifier.OBJECT]
+        # for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('ChemicalShift') and key.split('_')[1] == peak.id.split('.')[-1]]):
+        #     if spinbox.value != peak.position[-1]:
+        #         spinbox.setValue(peak.position[-1])
+        # for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('Height') and key.split('_')[1] == peak.id.split('.')[-1]]):
+        #     if spinbox.value != peak.height:
+        #         spinbox.setValue(peak.height)
+
     def _addInfiniteLinesToDisplay(self, display):
         # Adds all the infinite lines to all strips in a display.
         for strip in display.strips:
@@ -684,7 +755,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _addInfiniteLinesToStrip(self, strip):
         # Adds all the infinite lines to a strip.
-        for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key[-1] == key[-3]]):
+        for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('ChemicalShift')]):
             self._addNewInfiniteLine(strip, index, spinbox)
 
     def _addNewInfiniteLine(self, strip, index, spinbox):
