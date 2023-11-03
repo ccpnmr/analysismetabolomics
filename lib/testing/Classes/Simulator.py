@@ -21,7 +21,7 @@ class Simulator:
     def __init__(self, project):
         self.project = project
 
-    def spectrum_from_nmrML(self, filepath, output='spectrum_object'):
+    def spectrum_from_nmrML(self, filepath, output='spectrum_object', path=None):
         """Creates a simulated spectrum from an nmrML file only with lineshape"""
         filepath = Path(filepath)
         file = filepath.name
@@ -36,7 +36,10 @@ class Simulator:
         real_y = translated_array[1::2]
         real_x = translated_array[0::2]
         if output == 'spectrum_object':
-            real = self.project.newEmptySpectrum(['1H'], name=f'nmrML_{accession}', intensities=real_y, positions=real_x)
+            real = self.project.newHdf5Spectrum(['1H'], name=f'nmrML_{accession}', intensities=real_y, positions=real_x,
+                                                path=path, pointCounts=[len(real_y)])
+            real.positions = real_x
+            real.setSliceData(real_y)
             return real
         elif output == 'lineshape':
             return real_x, real_y
@@ -94,6 +97,7 @@ class Simulator:
         elif output == 'spectrum_object':
             spectrum = self.project.newEmptySpectrum(['1H'], name=f'GISSMO_{name.replace(" ", "_")}_{round(frequency)}', intensities=y,
                                                      positions=x, spectrometerFrequencies=[frequency])
+            spectrum.setSliceData(y)
             return spectrum
 
     def make_ss_matrix(self, matrix_data, frequency):
@@ -201,6 +205,7 @@ class Simulator:
         spectrum = self.project.newEmptySpectrum(['1H'], name=f'db_ref_{name}',
                                                  intensities=y, positions=x, spectrometerFrequencies=[frequency],
                                                  temperature=temperature)
+        spectrum.setSliceData(y)
         return spectrum
 
     def mixture_spectrum(self, metabolites=None, frequency=None, width=0.004, createCcpnSpectrum=True,
@@ -249,6 +254,7 @@ class Simulator:
             spectrum = self.project.newEmptySpectrum(['1H'], name=f'Mixture_{round(frequency)}',
                                                      intensities=y,
                                                      positions=x, spectrometerFrequencies=[frequency])
+            spectrum.setSliceData(y)
             return spectrum
 
 
