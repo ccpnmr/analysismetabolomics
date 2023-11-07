@@ -63,7 +63,7 @@ from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator, SimulatedSpectrum
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCaller import DatabaseCaller
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 import numpy as np
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
@@ -126,7 +126,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = DatabaseCaller()
+        self.caller = NefDatabaseCaller()
         self.nefReader = CcpnNefReader(self.project.application)
         self.nefReader.project = self.project
         self.display = None
