@@ -21,6 +21,10 @@ class Simulator:
     def __init__(self, project):
         self.project = project
 
+    ######################################################
+    # Loading real spectra from unsupported file formats #
+    ######################################################
+    # Todo move these methods elsewhere, possibly to application?
     def spectrum_from_nmrML(self, filepath, output='spectrum_object', path=None):
         """Creates a simulated spectrum from an nmrML file only with lineshape"""
         filepath = Path(filepath)
@@ -36,8 +40,7 @@ class Simulator:
         real_y = translated_array[1::2]
         real_x = translated_array[0::2]
         if output == 'spectrum_object':
-            real = self.project.newHdf5Spectrum(['1H'], name=f'nmrML_{accession}', intensities=real_y, positions=real_x,
-                                                path=path, pointCounts=[len(real_y)])
+            real = self.project.newHdf5Spectrum(['1H'], name=f'nmrML_{accession}', intensities=real_y, positions=real_x, path=path, pointCounts=[len(real_y)])
             real.positions = real_x
             real.setSliceData(real_y)
             return real
@@ -113,6 +116,10 @@ class Simulator:
         ss_matrix = ss_matrix + ss_matrix.T
         return shifts, ss_matrix
 
+    ########################################
+    # Primary methods for external calling #
+    ########################################
+
     def spectrumFromDatabase(self, simulationData, points, limits, hzwidth):
         """Creates a single SimulatedSpectrum object for a given spectrum entry from the database"""
         frequency = round(float(simulationData['SpectrumData'].frequency.iloc[0])/10)*10
@@ -120,9 +127,9 @@ class Simulator:
         type = simulationData['SpectrumData'].spectrum_type.iloc[0]
         if type == 'peak_list':
             if simulationData['PeakData'].empty:
-                peaklist = self.create_peaklist(peakData=simulationData['PeakOnlyData'], width=ppmWidth)
+                peaklist = createPeaklist(peakData=simulationData['PeakOnlyData'], width=ppmWidth)
             else:
-                peaklist = self.create_peaklist(peakData=simulationData['PeakData'], width=ppmWidth)
+                peaklist = createPeaklist(peakData=simulationData['PeakData'], width=ppmWidth)
             multipletIds = set([peak[-1] for peak in peaklist])
             multiplets = {}
             for id in multipletIds:
@@ -151,6 +158,10 @@ class Simulator:
     def spectrumFromScratch(self, frequency, points, limits):
         simulatedSpectrum = SimulatedSpectrum(frequency=frequency, points=points, limits=limits)
         return simulatedSpectrum
+
+    #########################################
+    # Functional methods, called internally #
+    #########################################
 
     def buildCcpnObjects(self, simulatedSpectrum, metaboliteName='Unknown_Substance', frequency=None, temperature=None,
                          pH=None, smiles=None, inChi=None, empiricalFormula=None, molecularMass=None, synonyms=[],
@@ -202,9 +213,9 @@ class Simulator:
             temperature = float(temperature)
         if frequency:
             frequency = float(frequency)
-        spectrum = self.project.newEmptySpectrum(['1H'], name=f'db_ref_{name}',
+        spectrum = self.project.newHdf5Spectrum(['1H'], name=f'db_ref_{name}',
                                                  intensities=y, positions=x, spectrometerFrequencies=[frequency],
-                                                 temperature=temperature)
+                                                 temperature=temperature, pointsCount=[len(y)])
         spectrum.setSliceData(y)
         return spectrum
 
@@ -262,230 +273,20 @@ class Simulator:
         """Creates multiple spectra with the same mixture with different conditions"""
         pass
 
-    def scale_peaks_by_field(self, spectrum_data, target_field):
-        """Scales the peak position to match multiplet shape to the target field.
-        Takes the pandas dataframe from the database caller.
-        Returns a changed spectrum_data pandas dataframe."""
-        current_field = float(spectrum_data['frequency'][0])
-        scale = target_field / current_field
-        for multiplet_id in set(spectrum_data.multiplet_id):
-            center = float(spectrum_data.loc[spectrum_data['multiplet_id'] == multiplet_id, 'center'].values[0])
-            multiplet_pos_hz = center * current_field
-            new_pos = multiplet_pos_hz * scale
-            multiplet_diff = new_pos - multiplet_pos_hz
-            for index, peak in spectrum_data[spectrum_data.multiplet_id == multiplet_id].iterrows():
-                new_pos = ((float(peak['shift']) * current_field) + multiplet_diff) / target_field
-                spectrum_data.at[index, 'shift'] = new_pos
-        spectrum_data.loc[:, 'frequency'] = target_field
-        return spectrum_data
 
-    def create_peaklist(self, peakData, scale_factor=1, width=None, shift=0):
-        """Creates a list peaks for the lineshape creator.
-        Requires the spectral data in pandas dataframe.
-        Returns a list of tuples containing (position, height, width) for each peak."""
-        peaklist = []
-        multiplet_id = None
-        for index, line in peakData.iterrows():
-            if line['multiplet_id'] != multiplet_id:
-                multiplet_id = line['multiplet_id']
-            if not width:
-                peakwidth = float(line['width'])
-            else:
-                peakwidth = width
-            peaklist.append((float(line['shift'])+shift, float(line['intensity']) / scale_factor, peakwidth, multiplet_id))
-        return peaklist
 
-    def generate_multiplet(self, spectrum, position, protons, splitting, width):
-        """Adds a multiplet to a ccpn analysis spectrum object
-        The splitting variable is a list of tuples containing (j-coupling, number of protons causing splitting)"""
-        splitting_scaled = [(split[0] / spectrum.spectrometerFrequencies[0], split[1]) for split in splitting]
-        peaklist = multiplet((position, protons), splitting_scaled)
-        peaklist_ww = [(peak[0], peak[1], width) for peak in peaklist]
-        pl = spectrum.peakLists[-1]
-        peak_object_list = [pl.newPeak(position=[peak[0]], height=peak[1], lineWidths=(peak[2],)) for peak in
-                            peaklist_ww]
-        if len(spectrum.multipletLists) == 0:
-            ml = spectrum.newMultipletList()
+def createPeaklist(peakData, scale_factor=1, width=None, shift=0):
+    """Creates a list peaks for the lineshape creator.
+    Requires the spectral data in pandas dataframe.
+    Returns a list of tuples containing (position, height, width) for each peak."""
+    peaklist = []
+    multiplet_id = None
+    for index, line in peakData.iterrows():
+        if line['multiplet_id'] != multiplet_id:
+            multiplet_id = line['multiplet_id']
+        if not width:
+            peakwidth = float(line['width'])
         else:
-            ml = spectrum.multipletLists[-1]
-        ml.newMultiplet(peaks=peak_object_list)
-        self.set_spectrum_lineshape(spectrum)
-
-    def optimise_peak_match(self, peak, ref_spectrum):
-        """Automatically optimises simulated peak height against a reference spectrum"""
-        spectrum = peak.spectrum
-        match_value = 1 - spatial.distance.cosine(spectrum.intensities, ref_spectrum.intensities)
-        print(f'initial match score: {match_value}')
-        initial_height = peak.height
-        height_change = peak.height / 10
-        while height_change > initial_height / 1000:
-            peak.height += height_change
-            self.set_spectrum_lineshape(spectrum)
-            new_match_value = 1 - spatial.distance.cosine(spectrum.intensities, ref_spectrum.intensities)
-            print(f'new score by adding: {new_match_value}')
-            if new_match_value >= match_value:
-                print(f'match improved to {new_match_value} by adding {height_change} to peak height')
-                match_value = new_match_value
-                continue
-            else:
-                peak.height -= (height_change * 2)
-                self.set_spectrum_lineshape(spectrum)
-                new_match_value = 1 - spatial.distance.cosine(spectrum.intensities, ref_spectrum.intensities)
-                print(f'new score by removing: {new_match_value}')
-                if new_match_value >= match_value:
-                    print(f'match improved to {new_match_value} by subtracting {height_change} from peak height')
-                    match_value = new_match_value
-                    continue
-                else:
-                    height_change = height_change / 2
-
-    def optimise_height_crude(self, peak, ref_spectrum):
-        spectrum = peak.spectrum
-        match_score = 1 - spatial.distance.cosine(spectrum.intensities, ref_spectrum.intensities)
-        line_height = spectrum.intensities[(np.abs(spectrum.positions - peak.position[0])).argmin()]
-        diff = line_height - peak.height
-        while diff > line_height / 1000:
-            peak.height += (diff / 2)
-            points = len(spectrum.intensities)
-            limits = (max(spectrum.positions), min(spectrum.positions))
-            peaklist = self.create_peaklist_from_spectrum_object(spectrum)
-            x, y = createLineshape(peaklist, points=points, limits=limits)
-            new_match_score = 1 - spatial.distance.cosine(y, ref_spectrum.intensities)
-            if new_match_score > match_score:
-                match_score = new_match_score
-                spectrum.intensities = y
-                self.set_spectrum_lineshape(spectrum)
-            else:
-                break
-
-    def scale_by_frequency(self, spectrum, frequency_target):
-        """Changes the shape of all multiplets in the spectrum based on field strength.
-        Essentially returns the spectrum to the hz scale, moves the multiplets and associated peaks, then returns to ppm
-        by new value"""
-        current_frequency = spectrum.spectrometerFrequencies[0]
-        scale = frequency_target / current_frequency
-        for multiplet in spectrum.multiplets:
-            multiplet_pos_hz = multiplet.position[0] * current_frequency
-            new_pos = multiplet_pos_hz * scale
-            multiplet_diff = new_pos - multiplet_pos_hz
-            for peak in multiplet.peaks:
-                new_pos = ((peak.position[0] * current_frequency) + multiplet_diff) / frequency_target
-                peak.position = (new_pos,)
-        spectrum.spectrometerFrequencies = [frequency_target]
-        # following line may be changed in the hard code to allow automatic changing of spectrometerFrequencies
-        spectrum._setDimensionalAttributes('_valuePerPoint', [vpp * frequency_target / freq for vpp, freq in
-                                                              zip(spectrum._valuePerPoints,
-                                                                  spectrum.spectrometerFrequencies)])
-        self.set_spectrum_lineshape(spectrum)
-
-
-def multiplet(signal, couplings, tolerance=0.0):
-    """
-    Splits a set of signals into first-order multiplets.
-
-    Parameters
-    ---------
-    signal : (float, float)
-        a (frequency (Hz), intensity) tuple;
-    couplings : [(float, int)...]
-        A list of (*J*, # of nuclei) tuples. The order of the tuples in
-        couplings does not matter.
-        e.g. to split a signal into a *dt, J* = 8, 5 Hz, use:
-        ``couplings = [(8, 2), (5, 3)]``
-    tolerance : float
-        a value for merging peaks that are close enough in chemical shift to be observed as one
-
-    Returns
-    -------
-    [(float, float)...]
-        a sorted peaklist for the multiplet that results from splitting the
-        signal by each J.
-    """
-    res = [signal]
-    for coupling in couplings:
-        for i in range(coupling[1]):
-            res = _doublet(res, coupling[0])
-    return sorted(reduce_peaks(res, tolerance))
-
-
-def _doublet(plist, J):
-    """
-    Applies a *J* coupling to each signal in a list of (frequency, intensity)
-    signals, creating two half-intensity signals at +/- *J*/2.
-
-    Parameters
-    ---------
-    plist : [(float, float)...]
-        a list of (frequency{Hz}, intensity) tuples.
-    J : float
-        The coupling constant in Hz.
-
-    Returns
-    -------
-    [(float, float)...]
-        a list of (frequency, intensity) tuples.
-    """
-    res = []
-    for v, i in plist:
-        res.append((v - J / 2, i / 2))
-        res.append((v + J / 2, i / 2))
-    return res
-
-
-def reduce_peaks(plist_, tolerance=0):
-    """
-    Takes a list of (x, y) tuples and adds together tuples whose values are
-    within a certain tolerance limit.
-
-    Parameters
-    ---------
-    plist_ : [(float, float)...]
-        A list of (x, y) tuples
-    tolerance : float
-        tuples that differ in x by <= tolerance are combined using `add_peaks`
-
-    Returns
-    -------
-    [(float, float)...]
-        a list of (x, y) tuples where all x values differ by > `tolerance`
-    """
-    res = []
-    work = []  # an accumulator of peaks to be added
-    plist = sorted(plist_)
-    for peak in plist:
-        if not work:
-            work.append(peak)
-            continue
-        if peak[0] - work[-1][0] <= tolerance:
-            work.append(peak)
-            continue
-        else:
-            res.append(add_peaks(work))
-            work = [peak]
-    if work:  # process any remaining work after for loop
-        res.append(add_peaks(work))
-
-    return res
-
-
-def add_peaks(plist):
-    """
-    Reduces a list of (frequency, intensity) tuples to an
-    (average frequency, total intensity) tuple.
-
-    Parameters
-    ----------
-    plist: [(float, float)...]
-        a list of (frequency, intensity) tuples
-
-    Returns
-    -------
-    (float, float)
-        a tuple of (average frequency, total intensity)
-    """
-    v_total = 0
-    i_total = 0
-    for v, i in plist:
-        v_total += v
-        i_total += i
-    return v_total / len(plist), i_total
+            peakwidth = width
+        peaklist.append((float(line['shift'])+shift, float(line['intensity']) / scale_factor, peakwidth, multiplet_id))
+    return peaklist
