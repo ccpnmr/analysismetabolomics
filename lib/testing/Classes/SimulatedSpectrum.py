@@ -21,6 +21,10 @@ class SimulatedSpectrum:
         self.limits = limits
         self.function = function
 
+    #####################################
+    # Global simulated spectrum methods #
+    #####################################
+
     def scaleSpectrum(self, scale):
         self.scale = scale
         self.setSpectrumLineshape()
@@ -36,13 +40,9 @@ class SimulatedSpectrum:
         self.width = width
         self.setSpectrumLineshape()
 
-    def movePeak(self, peakIndex, newShift):
-        if self.spinSystemMatrix is not None:
-            return
-        else:
-            oldPeak = self.peakList[int(peakIndex)]
-            self.peakList[int(peakIndex)] = (newShift, oldPeak[1], oldPeak[2], oldPeak[-1])
-            self.setSpectrumLineshape()
+    ##################################
+    # Multiplet manipulation methods #
+    ##################################
 
     def moveMultiplet(self, multipletId, newShift, update=True):
         if self.spinSystemMatrix is not None:
@@ -71,11 +71,48 @@ class SimulatedSpectrum:
     def resetMultiplet(self, multipletId):
         self.moveMultiplet(multipletId, self.originalMultiplets[multipletId]['center'])
 
+    def setMultipletWidth(self):
+        pass
+
+    def resetMultipletWidth(self):
+        pass
+
     def editCouplingConstant(self, column, row, coupling):
         self.spinSystemMatrix[column][row] = coupling
         self.spinSystemMatrix[row][column] = coupling
         self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, self.frequency, self.width / self.frequency)
         self.setSpectrumLineshape()
+
+    #############################
+    # Peak manipulation methods #
+    ##############################
+
+    def movePeak(self, peakIndex, newShift):
+        if self.spinSystemMatrix is not None:
+            return
+        else:
+            oldPeak = self.peakList[int(peakIndex)]
+            self.peakList[int(peakIndex)] = (newShift, oldPeak[1], oldPeak[2], oldPeak[-1])
+            self.setSpectrumLineshape()
+
+    def resetPeakPosition(self):
+        pass
+
+    def scalePeak(self):
+        pass
+
+    def resetPeakScale(self):
+        pass
+
+    def setPeakWidth(self):
+        pass
+
+    def resetPeakWidth(self):
+        pass
+
+    ##############################
+    # Line shape setting methods #
+    ##############################
 
     def updateLineshapeFromSpinSystem(self):
         self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, self.frequency, self.width / self.frequency)
@@ -88,13 +125,9 @@ class SimulatedSpectrum:
         self.spectrum.intensities = y
         self.spectrum.positions = x
 
-    def moveMultiplet_old(self, multiplet, value):
-        """Allows the user to shift the multiplets as a single object without changing the relative peak intensities or
-        relative positions"""
-        for peak in multiplet.peaks:
-            peak.position = (peak.position[0] + value,)
-        spectrum = peak.spectrum
-        self.setSpectrumLineshape(spectrum)
+    ##############################
+    # Convenience of use methods #
+    ##############################
 
     def createPeakListFromSpectrumObject(self, spectrum, width=None):
         """Creates a list peaks for the lineshape creator.
