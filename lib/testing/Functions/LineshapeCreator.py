@@ -13,8 +13,8 @@ def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
     Numpy Arrays of the simulated lineshape for a peaklist.
     Parameters
     ----------
-    peaklist : [(float, float, float, string)...]
-        A list of (frequency, intensity, width, multiplet_id) tuples.
+    peaklist : [(float, float, float)...]
+        A list of (frequency, intensity, width) tuples.
     y_min : float or int
         Minimum intensity for the plot.
     y_max : float or int
@@ -111,7 +111,7 @@ def add_lorentzians(linspace, peaklist):
         an array of y coordinates corresponding to intensity.
     """
     result = lorentz(linspace, peaklist[0][0], peaklist[0][1], peaklist[0][2])
-    for v, i, w, m in peaklist[1:]:
+    for v, i, w in peaklist[1:]:
         result += lorentz(linspace, v, i, w)
     return result
 
@@ -123,6 +123,6 @@ def gauss(v, v0, I, w):
 
 def add_gaussians(linspace, peaklist, w):
     result = gauss(linspace, peaklist[0][0], peaklist[0][1], w)
-    for v, i in peaklist[1:]:
+    for v, i, w in peaklist[1:]:
         result += gauss(linspace, v, i, w)
     return result

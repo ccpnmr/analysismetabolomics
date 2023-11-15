@@ -213,10 +213,10 @@ class Simulator:
             temperature = float(temperature)
         if frequency:
             frequency = float(frequency)
-        spectrum = self.project.newHdf5Spectrum(['1H'], name=f'db_ref_{name}',
+        spectrum = self.project.newEmptySpectrum(['1H'], name=f'db_ref_{name}',
                                                  intensities=y, positions=x, spectrometerFrequencies=[frequency],
                                                  temperature=temperature, pointsCount=[len(y)])
-        spectrum.setSliceData(y)
+        # spectrum.setSliceData(y)
         return spectrum
 
     def mixture_spectrum(self, metabolites=None, frequency=None, width=0.004, createCcpnSpectrum=True,

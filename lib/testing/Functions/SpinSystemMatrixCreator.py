@@ -1,5 +1,6 @@
 from nmrsim import qm
 import numpy as np
+import pandas as pd
 
 
 def createSpinSystemMatrix(splitting_data, multiplet_data, frequency):
@@ -9,8 +10,10 @@ def createSpinSystemMatrix(splitting_data, multiplet_data, frequency):
     ss_matrix = np.zeros((dimension, dimension))
     for cp_index, line in splitting_data.iterrows():
         j = float(line.j)
-        x = multiplet_data.index[multiplet_data['multiplet_id'] == line.multiplet_id1].tolist()[0]
-        y = multiplet_data.index[multiplet_data['multiplet_id'] == line.multiplet_id2].tolist()[0]
+        x = int(line.multiplet_id1.split('.')[-1])-1
+        y = int(line.multiplet_id2.split('.')[-1])-1
+        # x = multiplet_data.index[multiplet_data['multiplet_id'] == line.multiplet_id1].tolist()[0]
+        # y = multiplet_data.index[multiplet_data['multiplet_id'] == line.multiplet_id2].tolist()[0]
         ss_matrix[x, y] = j
     ss_matrix = ss_matrix + ss_matrix.T
     # if len(ss_matrix) > 11:
@@ -27,7 +30,8 @@ def peakListFromSpinSystemMatrix(spinSystemMatrix, frequency, width):
     matrices = [spinSystemMatrix[breakpoint:breaks[index + 1], breakpoint:breaks[index + 1]] for index, breakpoint in enumerate(breaks[:-1])]
     peaklist = [item for sublist in [qm.qm_spinsystem([ssm[index][index]*frequency for index in range(len(ssm))], ssm) for ssm in matrices] for item in sublist]
     peaklist_out = [(peak[0] / frequency, peak[1], width, None) for peak in peaklist]
-    return peaklist_out
+    df_out = pd.DataFrame(peaklist_out, columns=['chemical_shift', 'height', 'width', 'multiplet_id'])
+    return df_out
 
 def fullSpinSystemMatrixFromSimplified(couplingGrid, protonCounts, shifts):
     realSsm = []

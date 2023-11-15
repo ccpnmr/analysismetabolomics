@@ -1,86 +1,137 @@
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
-from copy import deepcopy
+import numpy as np
+import pandas as pd
+from ccpn.core.Spectrum import Spectrum
 
 """Class file for a data object that holds the ccpn spectrum object for manipulating its shape after creation"""
-
+signalColumns = ['chemical_shift', 'height', 'width', 'multiplet_id']
+multipletColumns = ['center', 'scale', 'ssm_indices']
 
 class SimulatedSpectrum:
-    def __init__(self, peakList=[], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
-        self.peakList = peakList
-        self.originalMultiplets = multiplets
-        self.multiplets = deepcopy(multiplets)
-        self.spinSystemMatrix = spinSystemMatrix
-        if spinSystemMatrix is not None:
-            self.originalSpinSystemMatrix = spinSystemMatrix.copy()
-        self.scale = 1
-        self.frequency = frequency
-        self.width = 1
-        self.globalShift = 0
-        self.points = points
-        self.limits = limits
+    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian'):
+        if not isinstance(spectrum, Spectrum):
+            raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
+        if signals is not None:
+            if not isinstance(signals, pd.DataFrame):
+                raise ValueError(f'SimulatedSpectrum requires a pandas dataframe for signals. Got {type(signals)}')
+            if list(signals.columns) != signalColumns:
+                raise ValueError(f'Signals dataframe columns are incompatible. Need {signalColumns} Got {list(signals.columns)}')
+        if multiplets is not None:
+            if not isinstance(multiplets, pd.DataFrame):
+                raise ValueError(f'SimulatedSpectrum requires a pandas dataframe for multiplets. Got {type(multiplets)}')
+            if list(multiplets.columns) != multipletColumns:
+                raise ValueError(f'Multiplets dataframe columns are incompatible. Need {multipletColumns} Got {list(multiplets.columns)}')
+        if ssm is not None and not isinstance(ssm, np.ndarray):
+            raise ValueError(f'SimulatedSpectrum requires a numpy ndarray for ssm. Got {type(ssm)}')
+        self.spectrum = spectrum
+        self.points = len(spectrum.positions)
+        self.limits = (max(spectrum.positions), min(spectrum.positions))
+        self.frequency = spectrum.spectrometerFrequencies[0]
+        self.signals = signals
+        self.originalSignals = signals.copy()
+        self.multiplets = multiplets
+        self.originalMultiplets = multiplets.copy()
+        self.ssm = ssm
+        self.originalSsm = np.copy(ssm)
         self.function = function
+        self.heightScale = 1
+        self.widthScale = 1
+        self.globalShift = 0
+        self.setSpectrumLineshape()
+
+    # def __init__(self, peakList=[], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
+    #     from copy import deepcopy
+    #     self.signals = peakList
+    #     self.originalMultiplets = multiplets
+    #     self.multiplets = deepcopy(multiplets)
+    #     self.ssm = spinSystemMatrix
+    #     if spinSystemMatrix is not None:
+    #         self.originalSpinSystemMatrix = spinSystemMatrix.copy()
+    #     self.heightScale = 1
+    #     self.frequency = frequency
+    #     self.width = 1
+    #     self.globalShift = 0
+    #     self.points = points
+    #     self.limits = limits
+    #     self.function = function
 
     #####################################
     # Global simulated spectrum methods #
     #####################################
 
     def scaleSpectrum(self, scale):
-        self.scale = scale
+        self.heightScale = scale
         self.setSpectrumLineshape()
 
     def setFrequency(self, frequency):
-        self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, frequency, self.width/frequency)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, self.width / frequency)
         self.frequency = frequency
         self.setSpectrumLineshape()
 
-    def setWidth(self, width):
-        for index, peak in enumerate(self.peakList):
-            self.peakList[index] = (self.peakList[index][0], self.peakList[index][1], width/self.frequency, self.peakList[index][-1])
-        self.width = width
+    def setGlobalWidth(self, width):
+        self.signals = self.signals.assign(width=float(width))
         self.setSpectrumLineshape()
+
+    def setGlobalWidthScale(self, width):
+        self.widthScale = width
+        self.setSpectrumLineshape()
+
+    def resetSpectrum(self):
+        self.multiplets = self.originalMultiplets
+        self.signals = self.originalSignals
+        self.ssm = self.originalSsm
+        self.setSpectrumLineshape()
+
+    def setGlobalShift(self, shift):
+        totalShift = self.globalShift + shift
+        self.globalShift = shift
+        for multipletId in self.multiplets.index:
+            newShift = self.originalMultiplets.loc[multipletId, 'center'] + totalShift
+            self.moveMultiplet(multipletId, newShift)
 
     ##################################
     # Multiplet manipulation methods #
     ##################################
 
     def moveMultiplet(self, multipletId, newShift, update=True):
-        if self.spinSystemMatrix is not None:
-            for index in self.multiplets[multipletId]['indices']:
-                self.spinSystemMatrix[index][index] = newShift
+        if self.ssm is not None:
+            for index in self.multiplets.loc[multipletId]['ssm_indices']:
+                self.ssm[index][index] = newShift
             if update:
-                self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, self.frequency, self.width/self.frequency)
+                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, self.widthScale)
         else:
-            oldShift = self.multiplets[multipletId]['center']
+            oldShift = self.multiplets.loc[multipletId]['center']
             diff = newShift - oldShift
-            for index, peak in enumerate(self.peakList):
-                if peak[-1] == multipletId:
-                    self.peakList[index] = (self.peakList[index][0]+diff, self.peakList[index][1],
-                                            self.peakList[index][2], self.peakList[index][-1])
-        self.multiplets[multipletId]['center'] = newShift
+            self.signals.loc[self.signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
+        self.multiplets.loc[multipletId, 'center'] = newShift
         self.setSpectrumLineshape()
+
+    def resetMultipletPosition(self, multipletId):
+        self.moveMultiplet(multipletId, self.originalMultiplets.loc[multipletId]['center'])
 
     def scaleMultiplet(self, multipletId, newScale):
-        self.multiplets[multipletId]['scale'] = newScale
-        for index, peak in enumerate(self.peakList):
-            if peak[-1] == multipletId:
-                self.peakList[index] = (self.peakList[index][0], 1*newScale,
-                                        self.peakList[index][2], self.peakList[index][-1])
+        oldScale = self.multiplets.loc[multipletId]['scale']
+        scaleDiff = newScale/oldScale
+        self.multiplets.loc[multipletId]['scale'] = newScale
+        self.signals.loc[self.signals['multiplet_id'] == multipletId, 'height'] *= scaleDiff
         self.setSpectrumLineshape()
 
-    def resetMultiplet(self, multipletId):
-        self.moveMultiplet(multipletId, self.originalMultiplets[multipletId]['center'])
+    def resetMultipletScale(self, multipletId):
+        self.scaleMultiplet(multipletId, newScale=1)
 
-    def setMultipletWidth(self):
-        pass
+    def setMultipletWidth(self, multipletId, newWidth):
+        self.signals.loc[self.signals['multiplet_id'] == multipletId, 'width'] = newWidth
+        self.setSpectrumLineshape()
 
-    def resetMultipletWidth(self):
-        pass
+    def resetMultipletWidth(self, multipletId):
+        self.signals.loc[self.signals['multiplet_id'] == multipletId, 'width'] = self.originalSignals.loc[self.originalSignals['multiplet_id'] == multipletId, 'width']
+        self.setSpectrumLineshape()
 
-    def editCouplingConstant(self, column, row, coupling):
-        self.spinSystemMatrix[column][row] = coupling
-        self.spinSystemMatrix[row][column] = coupling
-        self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, self.frequency, self.width / self.frequency)
+    def setCouplingConstant(self, column, row, coupling):
+        self.ssm[column][row] = coupling
+        self.ssm[row][column] = coupling
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, self.width / self.frequency)
         self.setSpectrumLineshape()
 
     #############################
@@ -88,40 +139,51 @@ class SimulatedSpectrum:
     ##############################
 
     def movePeak(self, peakIndex, newShift):
-        if self.spinSystemMatrix is not None:
+        if self.ssm is not None:
             return
         else:
-            oldPeak = self.peakList[int(peakIndex)]
-            self.peakList[int(peakIndex)] = (newShift, oldPeak[1], oldPeak[2], oldPeak[-1])
+            self.signals.loc[peakIndex]['chemical_shift'] = newShift
             self.setSpectrumLineshape()
 
-    def resetPeakPosition(self):
-        pass
+    def resetPeakPosition(self, peakIndex):
+        origShift = self.originalSignals.loc[peakIndex]['chemical_shift']
+        self.movePeak(origShift)
 
-    def scalePeak(self):
-        pass
+    def setPeakHeight(self, peakIndex, newHeight):
+        if self.ssm is not None:
+            return
+        else:
+            self.signals.loc[peakIndex]['height'] = newHeight
+            self.setSpectrumLineshape()
 
-    def resetPeakScale(self):
-        pass
+    def resetPeakHeight(self, peakIndex):
+        origHeight = self.originalSignals.loc[peakIndex]['height']
+        self.setPeakHeight(origHeight)
 
-    def setPeakWidth(self):
-        pass
+    def setPeakWidth(self, peakIndex, newWidth):
+        if self.ssm is not None:
+            return
+        else:
+            self.signals.loc[peakIndex]['width'] = newWidth
+            self.setSpectrumLineshape()
 
-    def resetPeakWidth(self):
-        pass
+    def resetPeakWidth(self, peakIndex):
+        origWidth = self.originalSignals.loc[peakIndex]['width']
+        self.setPeakHeight(origWidth)
 
     ##############################
     # Line shape setting methods #
     ##############################
 
     def updateLineshapeFromSpinSystem(self):
-        self.peakList = peakListFromSpinSystemMatrix(self.spinSystemMatrix, self.frequency, self.width / self.frequency)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
         self.setSpectrumLineshape()
 
     def setSpectrumLineshape(self):
         """Checks the classes stored data and sets the lineshape accordingly"""
-        x, y = createLineshape(self.peakList, points=self.points, limits=self.limits)
-        y *= self.scale
+        signalList = [(row['chemical_shift'], row['height'], (row['width']/self.frequency)*self.widthScale) for index, row in self.signals.iterrows()]
+        x, y = createLineshape(signalList, points=self.points, limits=self.limits)
+        y *= self.heightScale
         self.spectrum.intensities = y
         self.spectrum.positions = x
 
@@ -133,11 +195,5 @@ class SimulatedSpectrum:
         """Creates a list peaks for the lineshape creator.
         Takes a CCPN Analysis spectrum object and an optional value for width.
         Returns a list of tuples containing (position, height, width) for each peak."""
-        if not width:
-            peaklist = [(peak.position[0], peak.height, peak.lineWidths[0], None) for peak in spectrum.peakLists[0].peaks]
-        else:
-            peaklist = [(peak.position[0], peak.height, width, None) for peak in spectrum.peakLists[0].peaks]
-            for peak in spectrum.peakLists[0].peaks:
-                peak.lineWidths = (width,)
-        return peaklist
+        pass
 
