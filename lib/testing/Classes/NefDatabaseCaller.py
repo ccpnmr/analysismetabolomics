@@ -1,5 +1,6 @@
 import sqlite3
 from sqlite3 import Error
+import numpy as np
 import pandas as pd
 from pathlib import Path
 import json
@@ -21,6 +22,10 @@ class NefDatabaseCaller:
         self.directoryPath = Path(directoryPath)
         self.nefReader = CcpnNefReader(project.application)
         self.nefReader.project = project
+        if 'metabolites.json' not in os.listdir(self.directoryPath):
+            print(self.directoryPath.joinpath('metabolites.json'))
+            print('No metabolites.json file')
+            self.refreshDatabaseMetaDataFile()
         with open(self.directoryPath.joinpath('metabolites.json')) as file:
             self.metaData = json.load(file)
 
@@ -29,12 +34,17 @@ class NefDatabaseCaller:
     ############################
 
     def getDatabaseMetaData(self):
+        """Retrieves the metadata from the json file and returns it in a dataframe."""
         with open(self.directoryPath.joinpath('metabolites.json')) as file:
             metadata = json.load(file)
-        return pd.DataFrame(metadata)
+        df = pd.DataFrame(metadata).transpose().sort_index()
+        columns = list(df.columns)
+        df['name'] = df.index
+        return df[['name'] + columns]
 
     def refreshDatabaseMetaDataFile(self):
-        files = os.listdir(self.directoryPath)
+        """Regenerates the json metadata file in the database directory. Called if the metadata file isn't found."""
+        files = [file for file in os.listdir(self.directoryPath) if file.endswith('.nef')]
         if 'metabolites.json' in files:
             files.remove('metabolites.json')
         jsonDict = {}
@@ -42,9 +52,11 @@ class NefDatabaseCaller:
             fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
             ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
             jsonDict[ssf['name']] = {'smiles': ssf['smiles'],
+                                     'inchi': ssf['inchi'],
                                      'empirical_formula': ssf['empirical_formula'],
                                      'molecular_mass': ssf['molecular_mass'],
-                                     'description': ssf['comment']}
+                                     'description': ssf['comment'],
+                                     'hmdb_accession': ssf['hmdb_accession']}
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
@@ -52,42 +64,111 @@ class NefDatabaseCaller:
             outfile.write(json_object)
 
     def getFileData(self, fileName):
-        # If loading from a nef file
+        """Gets the data object from a NEF file."""
         filePath = self.directoryPath.joinpath(fileName)
         fileData = self.nefReader.getNefData(path=filePath)
         return fileData
 
-    def getMetaboliteData(self, name):
-        pass
+    def getMetaboliteData(self, fileData):
+        """Gets the substance save frame."""
+        return [fileData[key] for key in fileData.keys() if key.startswith('ccpn_substance')][0]
+
+    def getSamplesSaveFrames(self, fileData):
+        """Retrieves all the sample save frames in the file."""
+        return [fileData[key] for key in fileData.keys() if key.startswith('ccpn_sample')]
 
     def getSampleData(self, fileData, sampleId):
         """Retrieves only the relevant sample and spectra data for a particular metabolite entry id"""
         sample = self.nefReader.load_ccpn_sample(self.project, fileData[[key for key in fileData.keys() if key.startswith('ccpn_sample')][0]])
         return sample
 
-    def getSpectrumData(self):
+    def getSpectraSaveFrames(self, fileData):
+        """Retrieves all the spectra save frames in the file."""
+        return [fileData[key] for key in fileData.keys() if key.startswith('nef_nmr_spectrum')]
+
+    def getSpectraData(self, fileData):
+        """Creates and returns a data frame of all the spectra in the file."""
+        substSf = self.getMetaboliteData(fileData)
+        specSfs = self.getSpectraSaveFrames(fileData)
+        sampSfs = self.getSamplesSaveFrames(fileData)
+        data = pd.DataFrame(data=None, columns=['simulation_type', 'spectrometer_frequency', 'metabolite_concentration', 'concentration_units', 'sample_pH', 'temperature', 'original_database_id', 'ccpn_database_relative_path', 'spectrum_name', 'sample_name', 'simulation_origin'])
+        for spectrumSf in specSfs:
+            ogDbId = None
+            if spectrumSf['ccpn_origin'] == 'HMDB':
+                ogDbId = substSf['hmdb_accession']
+            elif spectrumSf['ccpn_origin'] == 'BMRB':
+                ogDbId = substSf['bmrb_accession']
+            sampleSf = [sf for sf in sampSfs if sf.name == spectrumSf['ccpn_sample']][0]
+            row = {'simulation_type': spectrumSf['ccpn_spectrum_type'],
+                   'spectrometer_frequency': spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency'],
+                   'metabolite_concentration': sampleSf['ccpn_sample_component'].data[0]['concentration'],
+                   'concentration_units': sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
+                   'sample_pH': None,
+                   'temperature': None,
+                   'original_database_id': ogDbId,
+                   'ccpn_database_relative_path': spectrumSf['ccpn_spectrum_file_path'],
+                   'spectrum_name': spectrumSf['sf_framecode'],
+                   'sample_name': sampleSf['name'],
+                   'simulation_origin': spectrumSf['ccpn_origin']}
+            data.loc[len(data)] = row
+        return data
+
+
+    def getSpectrumData(self, fileData, spectrumName):
+        """Returns a data frame of the spectrum of interest"""
+        specSf = fileData[spectrumName]
+
         pass
 
-    def getMultipletData(self):
-        pass
+    def getMultipletData(self, fileData, spectrumName):
+        """Retrieves the multiplet data and returns it in a data frame."""
+        specSf = fileData[spectrumName]
+        multipletDf = pd.DataFrame(data=None, columns=['center', 'scale', 'ssm_indices'])
+        for multiplet in specSf['ccpn_multiplet'].data:
+            row = {'center': float(multiplet['position'].split(',')[0].lstrip('(')),
+                   'scale': 1,
+                   'ssm_indices': []}
+            multipletDf.loc[multiplet['multiplet_serial']] = row
+        return multipletDf
 
-    def getPeakData(self):
-        pass
+    def getSignalData(self, fileData, spectrumName):
+        """Retrieves the peak/signal data and returns it in a data frame."""
+        specSf = fileData[spectrumName]
+        signalDf = pd.DataFrame(data=None, columns=['chemical_shift', 'height', 'width', 'multiplet_id'])
+        for peak in specSf['nef_peak'].data:
+            row = {'chemical_shift': peak['position_1'],
+                   'height': peak['height'],
+                   'width': 1.0,
+                   'multiplet_id': None}
+            signalDf.loc[peak['index']] = row
+        return signalDf
 
-    def getCouplingData(self):
-        pass
+    def getSsmData(self, fileData, spectrumName):
+        """Retrieves the ssm data and returns it in an array."""
+        specSf = fileData[spectrumName]
+        ssm = np.array([list(row.values()) for row in specSf['ccpn_spin_system_matrix'].data])
+        return ssm
 
-    def getSimulationData(self, spectrumId):
-        spectrumData = self.getSpectrumData(spectrumId)
-        peakData = self.getPeakData(spectrumId)
-        peakOnlyData = self.getPeakOnlyData(spectrumId)
-        couplingData, multipletData = self.getCouplingData(spectrumId)
-        simulationData = {'SpectrumData': spectrumData,
-                          'PeakData': peakData,
-                          'PeakOnlyData': peakOnlyData,
-                          'CouplingData': couplingData,
-                          'MultipletData': multipletData}
-        return simulationData
+    def getSimulationData(self, fileData, spectrumName):
+        """Gathers the data required to simulate a single spectrum and returns it in the form preferred by the simulated
+        spectrum.
+        multiplets and signals are pandas dataframes, ssm is a numpy array."""
+        signals = None
+        ssm = None
+        if 'ccpn_spin_system_matrix' not in fileData[spectrumName].keys():
+            multiplets = self.getMultipletData(fileData, spectrumName)
+            signals = self.getSignalData(fileData, spectrumName)
+            for row in fileData[spectrumName]['ccpn_multiplet_peaks'].data:
+                signals.loc[row['peak_serial'], 'multiplet_id'] = row['multiplet_serial']
+        else:
+            ssm = self.getSsmData(fileData, spectrumName)
+            multiplets = pd.DataFrame(data=None, columns=['center', 'scale', 'ssm_indices'])
+            for i, row in enumerate(ssm):
+                if ssm[i][i] in list(multiplets['center']):
+                    multiplets.loc[multiplets['center'] == ssm[i][i], 'ssm_indices'].iloc[0].append(i)
+                else:
+                    multiplets.loc[len(multiplets)] = {'center': ssm[i][i], 'scale': 1.0, 'ssm_indices': [i]}
+        return multiplets, signals, ssm
 
     def add_to_database(self, sample):
         pass

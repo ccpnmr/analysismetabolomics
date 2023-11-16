@@ -120,37 +120,54 @@ class Simulator:
     # Primary methods for external calling #
     ########################################
 
-    def spectrumFromDatabase(self, simulationData, points, limits, hzwidth):
-        """Creates a single SimulatedSpectrum object for a given spectrum entry from the database"""
-        frequency = round(float(simulationData['SpectrumData'].frequency.iloc[0])/10)*10
-        ppmWidth = hzwidth/frequency
-        type = simulationData['SpectrumData'].spectrum_type.iloc[0]
-        if type == 'peak_list':
-            if simulationData['PeakData'].empty:
-                peaklist = createPeaklist(peakData=simulationData['PeakOnlyData'], width=ppmWidth)
-            else:
-                peaklist = createPeaklist(peakData=simulationData['PeakData'], width=ppmWidth)
-            multipletIds = set([peak[-1] for peak in peaklist])
-            multiplets = {}
-            for id in multipletIds:
-                shifts = [float(peak[0]) for peak in peaklist if peak[-1] == id]
-                center = sum(shifts) / len(shifts)
-                multiplets[id] = {'center': center}
-            simulatedSpectrum = SimulatedSpectrum(peaklist, multiplets, None, frequency, points, limits)
-        elif type == 'spin_system':
-            spinSystemMatrix = createSpinSystemMatrix(simulationData['CouplingData'], simulationData['MultipletData'], frequency)
-            ssmCenters = [spinSystemMatrix[i][i] for i in range(len(spinSystemMatrix))]
-            centers = sorted(set(ssmCenters))
-            multiplets = {}
-            for i, center in enumerate(centers):
-                indices = []
-                for j, ssmCenter in enumerate(ssmCenters):
-                    if center == ssmCenter:
-                        indices.append(j)
-                multiplets[f'{i}'] = {'center': float(center), 'indices': indices, 'scale':1}
-            peaklist = peakListFromSpinSystemMatrix(spinSystemMatrix, frequency, ppmWidth)
-            simulatedSpectrum = SimulatedSpectrum(peaklist, multiplets, spinSystemMatrix, frequency, points, limits,)
-        return simulatedSpectrum
+    def spectrumFromDatabase(self, multiplets=None, signals=None, ssm=None, frequency=None, points=65536, limits=None):
+        if signals is None:
+            signals = peakListFromSpinSystemMatrix(ssm, frequency, 1.0)
+        peakList = [(float(peak['chemical_shift']), float(peak['height']), peak['width']) for index, peak in signals.iterrows()]
+        x, y = createLineshape(peaklist=peakList,
+                               points=points,
+                               limits=limits)
+        spectrum = self.project.newEmptySpectrum(['1H'],
+                                                 name=f'simspec',
+                                                 intensities=y,
+                                                 positions=x,
+                                                 pointCounts=[len(x)],
+                                                 spectrometerFrequencies=[frequency])
+        simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
+        return simspec
+
+    # Redundant now
+    # def _spectrumFromDatabase(self, simulationData, points, limits, hzwidth):
+    #     """Creates a single SimulatedSpectrum object for a given spectrum entry from the database"""
+    #     frequency = round(float(simulationData['SpectrumData'].frequency.iloc[0])/10)*10
+    #     ppmWidth = hzwidth/frequency
+    #     type = simulationData['SpectrumData'].spectrum_type.iloc[0]
+    #     if type == 'peak_list':
+    #         if simulationData['PeakData'].empty:
+    #             peaklist = createPeaklist(peakData=simulationData['PeakOnlyData'], width=ppmWidth)
+    #         else:
+    #             peaklist = createPeaklist(peakData=simulationData['PeakData'], width=ppmWidth)
+    #         multipletIds = set([peak[-1] for peak in peaklist])
+    #         multiplets = {}
+    #         for id in multipletIds:
+    #             shifts = [float(peak[0]) for peak in peaklist if peak[-1] == id]
+    #             center = sum(shifts) / len(shifts)
+    #             multiplets[id] = {'center': center}
+    #         simulatedSpectrum = SimulatedSpectrum(peaklist, multiplets, None, frequency, points, limits)
+    #     elif type == 'spin_system':
+    #         spinSystemMatrix = createSpinSystemMatrix(simulationData['CouplingData'], simulationData['MultipletData'], frequency)
+    #         ssmCenters = [spinSystemMatrix[i][i] for i in range(len(spinSystemMatrix))]
+    #         centers = sorted(set(ssmCenters))
+    #         multiplets = {}
+    #         for i, center in enumerate(centers):
+    #             indices = []
+    #             for j, ssmCenter in enumerate(ssmCenters):
+    #                 if center == ssmCenter:
+    #                     indices.append(j)
+    #             multiplets[f'{i}'] = {'center': float(center), 'indices': indices, 'scale':1}
+    #         peaklist = peakListFromSpinSystemMatrix(spinSystemMatrix, frequency, ppmWidth)
+    #         simulatedSpectrum = SimulatedSpectrum(peaklist, multiplets, spinSystemMatrix, frequency, points, limits,)
+    #     return simulatedSpectrum
 
     def spectrumFromFile(self, filePath):
         pass
@@ -163,23 +180,52 @@ class Simulator:
     # Functional methods, called internally #
     #########################################
 
-    def buildCcpnObjects(self, simulatedSpectrum, metaboliteName='Unknown_Substance', frequency=None, temperature=None,
-                         pH=None, smiles=None, inChi=None, empiricalFormula=None, molecularMass=None, synonyms=[],
-                         description=None):
-        """The final method called to produce the ccpn Analysis spectrum and associated objects"""
-        name = metaboliteName.replace(' ', '_')
+    # def buildCcpnObjects(self, simulatedSpectrum, metaboliteName='Unknown_Substance', frequency=None, temperature=None,
+    #                      pH=None, smiles=None, inChi=None, empiricalFormula=None, molecularMass=None, synonyms=[],
+    #                      description=None):
+    #     """The final method called to produce the ccpn Analysis spectrum and associated objects"""
+    #     name = metaboliteName.replace(' ', '_')
+    #
+    #     """Create the substance, sample and sample component objects and annotate"""
+    #     if pH:
+    #         try:
+    #             pH = float(pH)
+    #         except:
+    #             pH = None
+    #     sample = self.project.newSample(name=f'database_reference_{name}', pH=pH, ionicStrength=None, amount=None,
+    #                                     amountUnit=None, isVirtual=False, isHazardous=None, creationDate=None,
+    #                                     batchIdentifier=None, plateIdentifier=None, rowNumber=None,
+    #                                     columnNumber=None, comment=None, amountUnits='µL',
+    #                                     ionicStrengthUnits='mM')
+    #     substances = {substance.name: substance for substance in self.project.substances}
+    #     if name in substances:
+    #         substance = substances[name]
+    #     else:
+    #         if molecularMass:
+    #             molecularMass = float(molecularMass)
+    #         substance = self.project.newSubstance(name=name, labelling='metabolite',
+    #                                               substanceType='Molecule', userCode=None, smiles=smiles,
+    #                                               inChi=inChi, casNumber=None,
+    #                                               empiricalFormula=empiricalFormula,
+    #                                               molecularMass=molecularMass,
+    #                                               comment=description,
+    #                                               synonyms=synonyms, atomCount=0,
+    #                                               bondCount=0, ringCount=0, hBondDonorCount=0, hBondAcceptorCount=0,
+    #                                               polarSurfaceArea=None, logPartitionCoefficient=None)
+    #     sample_component = sample.newSampleComponent(name=name, labelling='metabolite', comment='Something',
+    #                                                  role='Compound', concentrationUnit='mol/mol',
+    #                                                  concentration=100.0)
+    #
+    #     spectrum = self.buildCcpnSpectrum(simulatedSpectrum, temperature, frequency, name)
+    #     simulatedSpectrum.spectrum = spectrum
+    #     substance.referenceSpectra = [spectrum]
+    #     sample.spectra = [spectrum]
+    #     return spectrum, sample, substance
 
-        """Create the substance, sample and sample component objects and annotate"""
-        if pH:
-            try:
-                pH = float(pH)
-            except:
-                pH = None
-        sample = self.project.newSample(name=f'database_reference_{name}', pH=pH, ionicStrength=None, amount=None,
-                                        amountUnit=None, isVirtual=False, isHazardous=None, creationDate=None,
-                                        batchIdentifier=None, plateIdentifier=None, rowNumber=None,
-                                        columnNumber=None, comment=None, amountUnits='µL',
-                                        ionicStrengthUnits='mM')
+    def buildCcpnSubstance(self, name='Unknown_Substance', smiles=None, inChi=None, empiricalFormula=None,
+                           molecularMass=None, synonyms=[], description=None, spectrum=None):
+        """The final method called to produce the ccpn Analysis spectrum and associated objects"""
+        name = name.replace(' ', '_')
         substances = {substance.name: substance for substance in self.project.substances}
         if name in substances:
             substance = substances[name]
@@ -195,15 +241,23 @@ class Simulator:
                                                   synonyms=synonyms, atomCount=0,
                                                   bondCount=0, ringCount=0, hBondDonorCount=0, hBondAcceptorCount=0,
                                                   polarSurfaceArea=None, logPartitionCoefficient=None)
-        sample_component = sample.newSampleComponent(name=name, labelling='metabolite', comment='Something',
-                                                     role='Compound', concentrationUnit='mol/mol',
-                                                     concentration=100.0)
 
-        spectrum = self.buildCcpnSpectrum(simulatedSpectrum, temperature, frequency, name)
-        simulatedSpectrum.spectrum = spectrum
-        substance.referenceSpectra = [spectrum]
-        sample.spectra = [spectrum]
-        return spectrum, sample, substance
+        return substance
+
+    def buildCcpnSample(self, name, pH=None, concentration=0, concentrationUnit='mol/mol'):
+        try:
+            pH = float(pH)
+        except:
+            pH = None
+        sample = self.project.newSample(name=name, pH=pH, ionicStrength=None, amount=None,
+                                        amountUnit=None, isVirtual=False, isHazardous=None, creationDate=None,
+                                        batchIdentifier=None, plateIdentifier=None, rowNumber=None,
+                                        columnNumber=None, comment=None, amountUnits='µL',
+                                        ionicStrengthUnits='mM')
+        sampleComponent = sample.newSampleComponent(name=name, labelling='metabolite', comment='Something',
+                                                     role='Compound', concentrationUnit=concentrationUnit,
+                                                     concentration=concentration)
+        return sample, sampleComponent
 
     def buildCcpnSpectrum(self, simulatedSpectrum, temperature, frequency, name):
         """Create the spectrum object and assign it to the sample and substance objects"""

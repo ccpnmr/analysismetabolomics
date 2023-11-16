@@ -56,6 +56,7 @@ from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
+from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -63,7 +64,8 @@ from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCallerSql import DatabaseCaller
+# from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCallerSql import DatabaseCaller
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget
@@ -133,11 +135,14 @@ class ProfileByReferenceModule(CcpnModule):
 
         #### Settings widgets
         self._setSettingsWidgets()
+        showInfo('Info', 'Select database directory location')
+        self._browseForDatabase()
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = DatabaseCaller()
-        metabolites = self.caller.execute_query('select * from metabolites')
+        self.caller = NefDatabaseCaller(self.project, self.databaseLocationLineEdit.text())
+        # metabolites = self.caller.execute_query('select * from metabolites')
+        metabolites = self.caller.getDatabaseMetaData()
 
         if 'DT:metabolites_table' not in [dataTable.pid for dataTable in self.project.dataTables]:
             self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
@@ -182,7 +187,7 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
 
         grid = _addColumn(grid)
-        df = self.metabolites.data.sort_values('name')[['name', 'hmdb_accession', 'bmrb_id', 'chemical_formula', 'average_molecular_weight', 'smiles', 'inchi', 'metabolite_id', 'description']]
+        df = self.metabolites.data
         self.metabolitesTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._selectMetabolite, borderWidth=4)
         _setWidgetProperties(self.metabolitesTableWidget, _setWidth([600], grid), 300)
         self.metabolitesTableWidget.setEditable(False)
@@ -198,9 +203,17 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
 
         grid = _addColumn(grid)
-        df = pd.DataFrame(columns=['pH', 'amount', 'reference', 'sample_id', 'metabolite_id', 'frequency',
-                                   'temperature', 'data_source', 'validation_scores', 'methods', 'spectrum_id',
-                                   'origin'])
+        df = pd.DataFrame(data=None, columns=['simulation_type',
+                                              'spectrometer_frequency',
+                                              'metabolite_concentration',
+                                              'concentration_units',
+                                              'sample_pH',
+                                              'temperature',
+                                              'original_database',
+                                              'ccpn_database_relative_path',
+                                              'spectrum_name',
+                                              'sample_name',
+                                              'simulation_origin'])
         self.simulationTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._setupSimulatedSpectrum, borderWidth=4)
         _setWidgetProperties(self.simulationTableWidget, _setWidth([600], grid), 300)
         self.simulationTableWidget.setEditable(False)
@@ -341,16 +354,16 @@ class ProfileByReferenceModule(CcpnModule):
     def _widthChange(self):
         # Sets the width of the peaks of the current simulation and updates the results table.
         width = self.widthSpinbox.value()
-        integration = self.simulatedSpectrum.scale * width
+        integration = self.simulatedSpectrum.heightScale * width
         resultsTableName = f"deconv_{self.experimentalSpectrumGroupId}"
         self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
-        self.simulatedSpectrum.setWidth(width)
+        self.simulatedSpectrum.setGlobalWidthScale(width)
         self._refreshSumAndSubSpectrum()
 
     def _scaleChange(self):
         # Sets the scale of the current simulation and updates the results table.
         scale = 10**self.scaleSpinbox.value()
-        integration = scale * self.simulatedSpectrum.width
+        integration = scale * self.simulatedSpectrum.widthScale
         resultsTableName = f"deconv_{self.experimentalSpectrumGroupId}"
         self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
         self.simulatedSpectrum.scaleSpectrum(scale)
@@ -451,21 +464,24 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
-        metaboliteName = selectedRow.name.iloc[0]
+        metaboliteName = selectedRow['name'].iloc[0]
         self.metaboliteName = metaboliteName
         self.metaboliteData = selectedRow
-        metabolite_id = selectedRow.metabolite_id.iloc[0]
+        # metabolite_id = selectedRow.metabolite_id.iloc[0]
         if not metaboliteName.startswith('Unknown'):
-            data = self.caller.getSpectra(metabolite_id)
+            fileData = self.caller.getFileData(f'{metaboliteName}.nef')
+            data = self.caller.getSpectraData(fileData)
+            self.spectrumData = data
+            # data = self.caller.getSpectra(metabolite_id)
         else:
             data = pd.DataFrame({'name': metaboliteName,
                              'metabolite_id': f"SU:Unknown{metaboliteName.split('_')[-1]}",
                              'spectrum_id': f"SP:Unknown{metaboliteName.split('_')[-1]}",
                              'origin': 'unknown_substance',
                              'spectrum_type': 'peak_list'}, index=[1])
-        cols = data.columns.tolist()
-        cols = cols[-1:] + cols[:-1]
-        data = data[cols]
+        # cols = data.columns.tolist()
+        # cols = cols[-1:] + cols[:-1]
+        # data = data[cols]
         self.simulationTableWidget.updateDf(data)
 
     def _addUnknownSignal(self):
@@ -495,16 +511,27 @@ class ProfileByReferenceModule(CcpnModule):
     def _setupSimulatedSpectrum(self, newRow, previousRow, selectedRow, lastRow):
         # Call back to create the simulation and all the necessary Analysis objects, including substances and samples.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
-        metaboliteData = self.metaboliteData
-        metaboliteID = selectedRow.metabolite_id.iloc[0]
-        spectrumId = selectedRow.spectrum_id.iloc[0]
-        origin = selectedRow.origin.iloc[0]
-        metaboliteName = metaboliteData.name.iloc[0]
-        spectrumType = selectedRow.spectrum_type.iloc[0]
+        fileData = self.caller.getFileData(f'{self.metaboliteName}.nef')
+        substSf = self.caller.getMetaboliteData(fileData)
+        self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{self.metaboliteName}.metabolite'])
+        self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{selectedRow["sample_name"].iloc[0]}'])
+        name = f'{self.metaboliteName}_{selectedRow["simulation_type"].iloc[0]}'
+
+
+        # spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, selectedRow['temperature'].iloc[0], selectedRow['spectrometer_frequency'], name)
+        # self.simulatedSpectrum.spectrum = spectrum
+        # self.substance.referenceSpectra = [spectrum]
+        # self.sample.spectra = [spectrum]
+
+
+        spectrumId = selectedRow['spectrum_name'].iloc[0]
+        origin = selectedRow['simulation_origin'].iloc[0]
+        metaboliteName = self.metaboliteData['name'].iloc[0]
+        simulationType = selectedRow['simulation_type'].iloc[0]
         self.widthSpinbox.setEnabled(True)
         self.scaleSpinbox.setEnabled(True)
         self.autoScaleButton.setEnabled(True)
-        self.frequencySpinbox.setEnabled(spectrumType == 'spin_system')
+        self.frequencySpinbox.setEnabled(simulationType == 'spin_system')
         self.globalShiftSpinbox.setEnabled(True)
         self.simulatedSpectrumId = spectrumId
         self.metaboliteName = metaboliteName
@@ -512,29 +539,56 @@ class ProfileByReferenceModule(CcpnModule):
             width = self.globalWidthWidget.value()
             scale = self.experimentalSpectrumScale
             globalShift = 0
-            if spectrumType == 'spin_system' or origin == 'unknown_substance':
+            if simulationType == 'spin_system' or origin == 'unknown_substance':
                 frequency = round(self.experimentalSpectrumFrequency / 10) * 10
             else:
-                frequency = round(float(selectedRow.frequency.iloc[0])/10)*10
+                frequency = round(float(selectedRow['spectrometer_frequency'].iloc[0])/10)*10
             # Todo: fix datatype problem if there is no recorded frequency
             if origin != 'unknown_substance':
-                simulationData = self.caller.getSimulationData(spectrumId)
-                sampleData = self.caller.getSampleData(simulationData['SpectrumData'].sample_id.iloc[0])
-                spectrumData = simulationData['SpectrumData']
-                synonyms = ([synonym for synonym in self.caller.getSynonymData(metaboliteID).synonym])
-                self.simulatedSpectrum = self.simulator.spectrumFromDatabase(simulationData, points=self.experimentalSpectrumPoints, limits=self.experimentalSpectrumLimits, hzwidth=width)
-                self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName=f"{metaboliteName}_{origin}_{simulationData['SpectrumData'].spectrum_type.iloc[0]}",
-                                                frequency=spectrumData.frequency.iloc[0],
-                                                temperature=spectrumData.temperature.iloc[0], pH=sampleData.pH.iloc[0],
-                                                smiles=metaboliteData.smiles.iloc[0],
-                                                inChi=metaboliteData.inchi.iloc[0],
-                                                empiricalFormula=metaboliteData.chemical_formula.iloc[0],
-                                                molecularMass=metaboliteData.average_molecular_weight.iloc[0],
-                                                synonyms=synonyms, description=metaboliteData.description.iloc[0])
-                if simulationData['SpectrumData'].spectrum_type.iloc[0] == 'spin_system':
+                # simulationData = self.caller.getSimulationData(fileData, spectrumId)
+                # sampleData = self.caller.getSampleData(simulationData['SpectrumData'].sample_id.iloc[0])
+                # spectrumData = simulationData['SpectrumData']
+                # synonyms = ([synonym for synonym in self.caller.getSynonymData(metaboliteID).synonym])
+                multiplets, signals, ssm = self.caller.getSimulationData(fileData, spectrumId)
+
+                synonyms = []
+                # self.simulatedSpectrum = self.simulator.spectrumFromDatabase(simulationData, points=self.experimentalSpectrumPoints, limits=self.experimentalSpectrumLimits, hzwidth=width)
+                self.simulatedSpectrum = self.simulator.spectrumFromDatabase(multiplets=multiplets,
+                                                                             signals=signals,
+                                                                             ssm=ssm,
+                                                                             frequency=frequency,
+                                                                             points=self.experimentalSpectrumPoints,
+                                                                             limits=self.experimentalSpectrumLimits)
+                # self.simulator.buildCcpnObjects(self.simulatedSpectrum,
+                #                                 metaboliteName=name,
+                #                                 frequency=frequency,
+                #                                 temperature=self.spectrumData['temperature'].iloc[0],
+                #                                 pH=None,
+                #                                 smiles=self.metaboliteData['smiles'].iloc[0],
+                #                                 inChi=self.metaboliteData['inchi'].iloc[0],
+                #                                 empiricalFormula=self.metaboliteData['empirical_formula'].iloc[0],
+                #                                 molecularMass=self.metaboliteData['molecular_mass'].iloc[0],
+                #                                 synonyms=synonyms,
+                #                                 description=self.metaboliteData['description'].iloc[0])
+                substance = self.simulator.buildCcpnSubstance(name=name,
+                                                              smiles=self.metaboliteData['smiles'].iloc[0],
+                                                              inChi=self.metaboliteData['inchi'].iloc[0],
+                                                              empiricalFormula=self.metaboliteData['empirical_formula'].iloc[0],
+                                                              molecularMass=self.metaboliteData['molecular_mass'].iloc[0],
+                                                              synonyms=synonyms,
+                                                              description=self.metaboliteData['description'].iloc[0])
+                substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
+                sample, sampleComponent = self.simulator.buildCcpnSample(name=name,
+                                                                         pH=None,
+                                                                         concentration=0,
+                                                                         concentrationUnit='mol/mol')
+                sample.spectra = (self.simulatedSpectrum.spectrum,)
+                if simulationType == 'spin_system':
                     self.simulatedSpectrum.setFrequency(frequency)
             else:
-                self.simulatedSpectrum = self.simulator.spectrumFromScratch(frequency=frequency, points=self.experimentalSpectrumPoints, limits=self.experimentalSpectrumLimits)
+                self.simulatedSpectrum = self.simulator.spectrumFromScratch(frequency=frequency,
+                                                                            points=self.experimentalSpectrumPoints,
+                                                                            limits=self.experimentalSpectrumLimits)
                 self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName, frequency)
             self.metaboliteSimulations[spectrumId] = self.simulatedSpectrum
             self._addSimSpectrumToList(self.simulatedSpectrum)
@@ -542,8 +596,8 @@ class ProfileByReferenceModule(CcpnModule):
             self._refreshSumAndSubSpectrum()
         else:
             self.simulatedSpectrum = self.metaboliteSimulations[spectrumId]
-            scale = log10(self.simulatedSpectrum.scale)
-            width = self.simulatedSpectrum.width
+            scale = log10(self.simulatedSpectrum.heightScale)
+            width = self.simulatedSpectrum.widthScale
             frequency = self.simulatedSpectrum.frequency
             globalShift = self.simulatedSpectrum.globalShift
         resultsTableName = f"deconv_{self.experimentalSpectrumGroupId}"
@@ -558,8 +612,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._clearSignalWidgets()
 
         # Decision to either generate multiplet widgets or unknown signal widgets.
-        if self.simulatedSpectrum.multiplets and origin != 'unknown_substance':
-            for index, multipletId in enumerate(self.simulatedSpectrum.multiplets):
+        if origin != 'unknown_substance' or origin != 'BMRB':
+            for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
                 self._createMultipletWidgets((9+index, 0), index, multipletId, 'database')
         else:
             grid = _addColumn(self.grid)
@@ -711,7 +765,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.temporaryLabels[f'{labelName.replace(" ", "")}{index+1}ChemicalShiftLabel'] = Label(self.scrollAreaLayout, text=f'{labelName} {index+1}', grid=grid)
         _setWidgetProperties(self.temporaryLabels[f'{labelName.replace(" ", "")}{index+1}ChemicalShiftLabel'], _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=self.simulatedSpectrum.multiplets[multipletId]['center'], decimals=4, step=0.0001, grid=grid,
+        doubleSpinboxWidget = DoubleSpinbox(self.scrollAreaLayout, value=self.simulatedSpectrum.multiplets.loc[multipletId, 'center'], decimals=4, step=0.0001, grid=grid,
                                             gridSpan=(1, 1), min=0, max=10, callback=valueChange)
         _setWidgetProperties(doubleSpinboxWidget, _setWidth(columnWidths, grid), hAlign='r')
         self.temporarySpinboxes[f'Multiplet{index+1}ChemicalShift'] = doubleSpinboxWidget

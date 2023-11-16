@@ -65,7 +65,7 @@ class SimulatedSpectrum:
         self.setSpectrumLineshape()
 
     def setFrequency(self, frequency):
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, self.width / frequency)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, self.widthScale)
         self.frequency = frequency
         self.setSpectrumLineshape()
 
