@@ -315,7 +315,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.displayPulldown.setIndex(len(displays) - 1)
 
         labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(2, 0))
-        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text='/Users/mh653/NEF_Experiments', grid=(2, 1),
+        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text=None, grid=(2, 1),
                                                  gridSpan=(1, 2))
         self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(2, 3),
                                                    gridSpan=(1, 1), callback=self._browseForDatabase)

@@ -115,7 +115,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._deletePeakNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Peak', onceOnly=True, callback=self._peakDeleted)
         self._changePeakNotifier = Notifier(self.project, [Notifier.CHANGE], targetName='Peak', onceOnly=True, callback=self._peakChanged)
 
-        showInfo('Disclaimer', 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAPE SIMULATOR.')
+        showInfo('Disclaimer',
+                 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAPE SIMULATOR.')
 
         # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
         # when refreshing the simulation type. The core widgets do not need a dictionary to store them.
@@ -124,9 +125,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.temporaryInfiniteLines = OD()
         self.temporaryButtons = OD()
 
+        #### Settings widgets
+        self._setSettingsWidgets()
+        showInfo('Info', 'Select database directory location')
+        self._browseForDatabase()
+
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = NefDatabaseCaller()
+        self.caller = NefDatabaseCaller(self.project, self.databaseLocationLineEdit.text())
         self.nefReader = CcpnNefReader(self.project.application)
         self.nefReader.project = self.project
         self.display = None
@@ -181,7 +187,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Add a widget for the simulated spectrum peak width
         grid = _addRow(grid)
-        widget = Label(self.scrollAreaLayout, text=f'Peak Width', grid=grid, gridSpan=(1, 2))
+        widget = Label(self.scrollAreaLayout, text=f'Peak Width Scale', grid=grid, gridSpan=(1, 2))
         _setWidgetProperties(widget, 200)
         grid = _addColumn(_addColumn(grid))
         self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=1, decimals=1, step=0.1, grid=grid, gridSpan=(1, 2), min=0.1, max=5, callback=self._widthChange)
@@ -205,16 +211,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
         widget = Label(self.scrollAreaLayout, text=f'Frequency', grid=grid, gridSpan=(1, 2))
         _setWidgetProperties(widget, 200)
         grid = _addColumn(_addColumn(grid))
-        frequency = round(self.referenceSpectrum.spectrometerFrequencies[0]/10)*10
+        frequency = round(self.referenceSpectrum.spectrometerFrequencies[0] / 10) * 10
         self.frequencySpinbox = DoubleSpinbox(self.scrollAreaLayout, value=frequency, step=10, grid=grid, gridSpan=(1, 2), min=10, max=1200, callback=self._frequencyChange)
         _setWidgetProperties(self.frequencySpinbox, 150)
         self.frequencySpinbox.setEnabled(False)
         grid = _addColumn(grid)
         widget = Label(self.scrollAreaLayout, text=f'MHz', grid=grid, gridSpan=(1, 2))
         _setWidgetProperties(widget, 200)
-
-        #### Settings widgets
-        self._setSettingsWidgets()
 
     def _setSettingsWidgets(self):
         """
@@ -230,10 +233,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # already open when the module is created, it will automatically pick the most recently created spectrum display
         labelWidget = Label(self.settingsWidget, 'Spectrum Display', grid=(1, 0))
         displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
-        self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays)-1, callback=self._setDisplay, clickToShowCallback=self._populatedDisplayPulldown)
+        self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays) - 1, callback=self._setDisplay, clickToShowCallback=self._populatedDisplayPulldown)
 
         labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(2, 0))
-        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text='/Users/mh653/NEF_Experiments', grid=(2, 1), gridSpan=(1, 2))
+        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text='', grid=(2, 1), gridSpan=(1, 2))
         self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(2, 3), gridSpan=(1, 1), callback=self._browseForDatabase)
 
     def _switchSsmStyle(self):
@@ -290,25 +293,44 @@ class CreateDatabaseReferenceModule(CcpnModule):
         points = len(self.referenceSpectrum.positions)
         limits = (max(self.referenceSpectrum.positions), min(self.referenceSpectrum.positions))
         temperature = self.referenceSpectrum.temperature
-        self.simulatedSpectrum = self.simulator.spectrumFromScratch(frequency, points, limits)
+        name = 'User_Defined_Metabolite'
+        if fileData is not None:
+            name = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
+        self.simulatedSpectrum = self.simulator.spectrumFromScratch(name, frequency, points, limits)
         if fileData is not None:
             # If loading from a nef file
-            name = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
-            self.substance = self.nefReader.load_ccpn_substance(self.project, fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]])
-            self.sample = self.nefReader.load_ccpn_sample(self.project, fileData[[key for key in fileData.keys() if key.startswith('ccpn_sample')][0]])
-            spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, temperature, frequency, name)
-            self.simulatedSpectrum.spectrum = spectrum
-            self.substance.referenceSpectra = [spectrum]
-            self.sample.spectra = [spectrum]
+            self.substance = self.nefReader.load_ccpn_substance(self.project, self.caller.getMetaboliteData(fileData))
+            self.sample = self.nefReader.load_ccpn_sample(self.project, self.caller.getSamplesSaveFrames(fileData))
+            # spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, temperature, frequency, name)
+            self.simulatedSpectrum.spectrum = self.simulatedSpectrum.spectrum
+            self.substance.referenceSpectra = [self.simulatedSpectrum.spectrum]
+            self.sample.spectra = [self.simulatedSpectrum.spectrum]
         else:
             # If creating from scratch
-            name = 'User_Defined_Metabolite'
-            spectrum, self.sample, self.substance = \
-                self.simulator.buildCcpnObjects(self.simulatedSpectrum, metaboliteName=name, frequency=frequency,
-                                                temperature=temperature)
-        self.simulatedSpectrum.spectrum = spectrum
+            self.substance = self.project.newSubstance(name=name,
+                                                       labelling='metabolite',
+                                                       substanceType='Molecule')
+            self.sample = self.project.newSample(name=f'database_reference_{name}',
+                                                 pH=7.0,
+                                                 ionicStrength=None,
+                                                 amount=None,
+                                                 amountUnit=None,
+                                                 isVirtual=False,
+                                                 isHazardous=None,
+                                                 creationDate=None,
+                                                 batchIdentifier=None,
+                                                 plateIdentifier=None,
+                                                 rowNumber=None,
+                                                 columnNumber=None,
+                                                 comment=None,
+                                                 amountUnits='µL',
+                                                 ionicStrengthUnits='mM')
+            sample_component = self.sample.newSampleComponent(name=name,
+                                                              labelling='metabolite',
+                                                              role='Compound',
+                                                              concentrationUnit='mol/mol',
+                                                              concentration=100.0)
         self.simulatedSpectrum.scaleSpectrum(max(self.referenceSpectrum.intensities))
-
         if self.simulationType == 'Spin System':
             self.protonCounts = [1] * 12
             self.ssmShifts = [0] * 12
@@ -318,11 +340,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             else:
                 self.ssmSize = 1
                 self.ssmValues = np.zeros((12, 12))
-                columns = [f'multiplet_{i+1}' for i in range(12)]
+                columns = [f'multiplet_{i + 1}' for i in range(12)]
                 self.ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(self.ssmValues, columns=columns))
             self.setupSsmGrid()
         elif self.simulationType == 'Peak List':
-            self.grid = (7,0)
+            self.grid = (7, 0)
             self.addMultipletButton = Button(parent=self.scrollAreaLayout, text='Add Multiplet', grid=(6, 0), gridSpan=(1, 2), callback=self._createNewMultiplet)
             _setWidgetProperties(self.addMultipletButton, 200)
             # self._buildPeakSimulationHeaders()
@@ -372,10 +394,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.simulatedSpectrum.spectrum.name = f'{name}_spectrum'
 
     def _widthChange(self, width):
-        self.simulatedSpectrum.setWidth(width)
+        self.simulatedSpectrum.setGlobalWidthScale(width)
 
     def _scaleChange(self, scale):
-        scale = 10 ** scale
+        scale = 10**scale
         self.simulatedSpectrum.scaleSpectrum(scale)
 
     def _frequencyChange(self, frequency):
@@ -414,7 +436,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.temporaryLabels['ProtonCountLabel'] = Label(self.scrollAreaLayout, text='Proton Counts', grid=grid)
         _setWidgetProperties(self.temporaryLabels['ProtonCountLabel'], 200)
         for i in range(self.ssmSize):
-            self.createProtonCountSpinbox(i, (7, i+2))
+            self.createProtonCountSpinbox(i, (7, i + 2))
             self.simulatedSpectrum.multiplets[str(i)] = {'center': float(0), 'indices': [i]}
             for j in range(self.ssmSize):
                 if i <= j:
@@ -430,11 +452,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.temporaryLabels['ChemicalShiftLabel'] = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=(7, 3))
         _setWidgetProperties(self.temporaryLabels['ChemicalShiftLabel'], 100)
         for i in range(self.ssmSize):
-            self.temporaryLabels[f'MultipletLabel_{i+1}'] = Label(self.scrollAreaLayout, text=f'Multiplet {i+1}', grid=(i+9, 0))
-            _setWidgetProperties(self.temporaryLabels[f'MultipletLabel_{i+1}'], 200)
+            self.temporaryLabels[f'MultipletLabel_{i + 1}'] = Label(self.scrollAreaLayout, text=f'Multiplet {i + 1}', grid=(i + 9, 0))
+            _setWidgetProperties(self.temporaryLabels[f'MultipletLabel_{i + 1}'], 200)
             self.createProtonCountSpinbox(i, (i + 9, 2))
             self.simulatedSpectrum.multiplets[str(i)] = {'center': float(0), 'indices': [i]}
-            self._createSsmGridSpinbox(i, i, (i+9, 3))
+            self._createSsmGridSpinbox(i, i, (i + 9, 3))
             grid = _addColumn(grid)
 
     def createProtonCountSpinbox(self, index, grid):
@@ -446,6 +468,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.protonCounts = protonCounts
             self._guiGridToRealSsm()
             self.simulatedSpectrum.updateLineshapeFromSpinSystem()
+
         widget = Spinbox(self.scrollAreaLayout, value=self.protonCounts[index], step=1, grid=grid, gridSpan=(1, 1))
         widget.setRange(1, 6)
         widget.valueChanged.connect(changeProtonCount)
@@ -484,7 +507,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 for strip in self.display.strips:
                     self._addNewInfiniteLine(strip, column, widget)
         else:
-            self.temporarySpinboxes[f'Signals_{column}_{row}_CouplingConstant']
+            self.temporarySpinboxes[f'Signals_{column}_{row}_CouplingConstant'] = widget
             widget.valueChanged.connect(changeCouplingConstant)
             widget.setRange(-20, 20)
             widget.setSingleStep(0.1)
@@ -514,8 +537,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             RealShifts += [shift] * protonCounts[i]
         for i, shift in enumerate(RealShifts):
             ss_matrix[i][i] = shift
-        self.simulatedSpectrum.spinSystemMatrix = ss_matrix
-        self.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i+1}' for i in range(len(ss_matrix))])
+        self.simulatedSpectrum.ssm = ss_matrix
+        self.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i + 1}' for i in range(len(ss_matrix))])
 
     ##########################################
     # Peak-list based simulation subroutines #
@@ -526,7 +549,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.grid = (7, 0)
         self.signalCount = 0
         for index, multiplet in enumerate(self.simulatedSpectrum.multiplets):
-            self._buildPeakListMultipletHeaders(index+1)
+            self._buildPeakListMultipletHeaders(index + 1)
             self.grid = _addRow(self.grid)
             self._addPeakListMultipletGuiRow(index, self.simulatedSpectrum.multiplets[multiplet]['center'])
             self.grid = _addRow(self.grid)
@@ -546,6 +569,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         def createNewPeak():
             self._addPeakListPeak(index, self.simulatedSpectrum.multiplets[str(index)]['center'], 1)
             self._refreshPeakListWidgets()
+
         grid = self.grid
         grid = _addColumn(grid)
         labelWidget = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid, gridSpan=(1, 2))
@@ -576,18 +600,18 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def _addPeakListMultipletGuiRow(self, multipletIndex, center):
         def centerChange():
             multipletCenter = self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
-            self.simulatedSpectrum.moveMultiplet(str(multipletIndex+1), multipletCenter)
+            self.simulatedSpectrum.moveMultiplet(str(multipletIndex + 1), multipletCenter)
             for spinboxKey in [key for key in self.temporarySpinboxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
                 self.temporarySpinboxes[spinboxKey].setValue(multipletCenter)
-            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex-1))]:
+            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex - 1))]:
                 lineWidget.setValue(multipletCenter)
 
         grid = self.grid
         grid = _addColumn(grid)
         self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(self.scrollAreaLayout, value=center,
-                                                                                 decimals=4, step=0.0001, grid=grid,
-                                                                                 gridSpan=(1, 1), min=0, max=100,
-                                                                                 callback=centerChange)
+                                                                                             decimals=4, step=0.0001, grid=grid,
+                                                                                             gridSpan=(1, 1), min=0, max=100,
+                                                                                             callback=centerChange)
         _setWidgetProperties(self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'], _setWidth(columnWidths, grid),
                              hAlign='r')
         if self.display is not None:
@@ -601,6 +625,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         def shiftChange():
             shift = self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'].value()
             self.simulatedSpectrum.movePeak(str(count), shift)
+
         def heightChange():
             height = self.temporarySpinboxes[f'Signal_{count}_Height'].value()
             self.simulatedSpectrum.scaleMultiplet(str(count), height)
@@ -614,9 +639,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.temporaryLabels[f'Signal_{count}_label'] = labelWidget
         grid = _addColumn(grid)
         self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(self.scrollAreaLayout, value=shift,
-                                                                                 decimals=4, step=0.0001, grid=grid,
-                                                                                 gridSpan=(1, 1), min=0, max=100,
-                                                                                 callback=shiftChange)
+                                                                                             decimals=4, step=0.0001, grid=grid,
+                                                                                             gridSpan=(1, 1), min=0, max=100,
+                                                                                             callback=shiftChange)
         _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'], _setWidth(columnWidths, grid),
                              hAlign='r')
         grid = _addColumn(grid)
@@ -633,7 +658,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             for i, multiplet in enumerate(self.referenceSpectrum.multiplets):
                 self._addPeakListMultiplet(multiplet.position[0])
                 for j, peak in enumerate(multiplet.peaks):
-                    self._addPeakListPeak(i+1, peak.position[0], peak.height/peakMax)
+                    self._addPeakListPeak(i + 1, peak.position[0], peak.height / peakMax)
         else:
             self._addPeakListMultiplet(0)
             for peak in self.referenceSpectrum.peaks:
@@ -645,7 +670,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         filepath = f'{databasePath}/{self.metaboliteName}.nef'
         spectrum = self.simulatedSpectrum.spectrum
         pdlist = [self.substance.pid, self.sample.pid, spectrum.pid, spectrum.peakLists[0].pid,
-                                     self.ssmTable.pid]
+                  self.ssmTable.pid]
         exportNef(self.project, path=filepath, pidList=pdlist, overwriteExisting=True)
         showInfo('Simulation Saved', f'Filepath: {filepath}')
 
@@ -765,10 +790,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             shift = newLineWidget.values
             if spinbox.value() != shift:
                 spinbox.setValue(shift)
+
         brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(
-            values=spinbox.value(), colour=brush, movable=True, lineStyle='dashed',
-            lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v')
+                values=spinbox.value(), colour=brush, movable=True, lineStyle='dashed',
+                lineWidth=2.0, obj=self.simulatedSpectrum.spectrum, orientation='v')
         newLineWidget.valuesChanged.connect(lineValueChange)
         self.temporaryInfiniteLines[f'Line-{strip.id}-{index}'] = newLineWidget
 

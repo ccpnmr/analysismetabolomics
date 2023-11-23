@@ -172,8 +172,17 @@ class Simulator:
     def spectrumFromFile(self, filePath):
         pass
 
-    def spectrumFromScratch(self, frequency, points, limits):
-        simulatedSpectrum = SimulatedSpectrum(frequency=frequency, points=points, limits=limits)
+    def spectrumFromScratch(self, name, frequency, points, limits):
+        x, y = createLineshape(peaklist=[],
+                               points=points,
+                               limits=limits)
+        spectrum = self.project.newEmptySpectrum(['1H'],
+                                                 name=name,
+                                                 intensities=y,
+                                                 positions=x,
+                                                 pointCounts=[len(x)],
+                                                 spectrometerFrequencies=[frequency])
+        simulatedSpectrum = SimulatedSpectrum(spectrum)
         return simulatedSpectrum
 
     #########################################

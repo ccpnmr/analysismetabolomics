@@ -17,23 +17,33 @@ class SimulatedSpectrum:
                 raise ValueError(f'SimulatedSpectrum requires a pandas dataframe for signals. Got {type(signals)}')
             if list(signals.columns) != signalColumns:
                 raise ValueError(f'Signals dataframe columns are incompatible. Need {signalColumns} Got {list(signals.columns)}')
+            self.signals = signals
+        else:
+            self.signals = pd.DataFrame(data=None, columns=signalColumns)
+        self.originalSignals = self.signals.copy()
+
         if multiplets is not None:
             if not isinstance(multiplets, pd.DataFrame):
                 raise ValueError(f'SimulatedSpectrum requires a pandas dataframe for multiplets. Got {type(multiplets)}')
             if list(multiplets.columns) != multipletColumns:
                 raise ValueError(f'Multiplets dataframe columns are incompatible. Need {multipletColumns} Got {list(multiplets.columns)}')
-        if ssm is not None and not isinstance(ssm, np.ndarray):
-            raise ValueError(f'SimulatedSpectrum requires a numpy ndarray for ssm. Got {type(ssm)}')
+            self.multiplets = multiplets
+        else:
+            self.multiplets = pd.DataFrame(data=None, columns=multipletColumns)
+        self.originalMultiplets = self.multiplets.copy()
+
+        self.ssm = None
+        self.originalSsm = None
+        if ssm is not None:
+            if not isinstance(ssm, np.ndarray):
+                raise ValueError(f'SimulatedSpectrum requires a numpy ndarray for ssm. Got {type(ssm)}')
+            self.ssm = ssm
+            self.originalSsm = np.copy(ssm)
+
         self.spectrum = spectrum
         self.points = len(spectrum.positions)
         self.limits = (max(spectrum.positions), min(spectrum.positions))
         self.frequency = spectrum.spectrometerFrequencies[0]
-        self.signals = signals
-        self.originalSignals = signals.copy()
-        self.multiplets = multiplets
-        self.originalMultiplets = multiplets.copy()
-        self.ssm = ssm
-        self.originalSsm = np.copy(ssm)
         self.function = function
         self.heightScale = 1
         self.widthScale = 1
