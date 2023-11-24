@@ -1,12 +1,53 @@
+"""
+Module Documentation here
+
+A wrapper-esque class for manipulating the intensity array of a spectrum object based on simulation data.
+    Parameters
+    ----------
+    spectrum : spectrum.
+        A 1D 1H ccpn spectrum object. Typically an empty spectrum or a new HDF5 spectrum.
+    signals : pandas array or None.
+        The data for generating the line shape. Must follow the signalColumns guides.
+    multiplets : pandas array or None.
+        The multiplet assignment data for the peak data in signals. Must follow the multipletColumns guides.
+    ssm : numpy array or None.
+        The spin system matrix of the simulation. A 2D array of floats. Diagonal elements refer to chemical shift. Other elements refer to J coupling constants.
+    function: string
+        Plotting function for the peak shape, either lorentzian or gaussian.
+"""
+#=========================================================================================
+# Licence, Reference and Credits
+#=========================================================================================
+_copyright_ = ""
+_credits_ = ""
+_licence_ = ("")
+_reference_ = ("")
+#=========================================================================================
+# Last code modification:
+#=========================================================================================
+_modifiedBy_ = "$modifiedBy: Morgan Hayward $"
+_dateModified_ = "$dateModified: 2023-11-24 11:31:38 +0000 (Fri, November, 24, 2023) $"
+_version_ = "$Revision: 3.2.0 $"
+#=========================================================================================
+# Created:
+#=========================================================================================
+_author_ = "$Author: Morgan Hayward $"
+_date_ = "$Date: 2023-11-08 11:59:00 +0000 (Wed, November, 08, 2023) $"
+#=========================================================================================
+# Start of code
+#=========================================================================================
+
+
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 import numpy as np
 import pandas as pd
 from ccpn.core.Spectrum import Spectrum
 
-"""Class file for a data object that holds the ccpn spectrum object for manipulating its shape after creation"""
+
 signalColumns = ['chemical_shift', 'height', 'width', 'multiplet_id']
 multipletColumns = ['center', 'scale', 'ssm_indices']
+
 
 class SimulatedSpectrum:
     def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian'):
@@ -122,7 +163,7 @@ class SimulatedSpectrum:
 
     def scaleMultiplet(self, multipletId, newScale):
         oldScale = self.multiplets.loc[multipletId]['scale']
-        scaleDiff = newScale/oldScale
+        scaleDiff = newScale / oldScale
         self.multiplets.loc[multipletId]['scale'] = newScale
         self.signals.loc[self.signals['multiplet_id'] == multipletId, 'height'] *= scaleDiff
         self.setSpectrumLineshape()
@@ -191,7 +232,7 @@ class SimulatedSpectrum:
 
     def setSpectrumLineshape(self):
         """Checks the classes stored data and sets the lineshape accordingly"""
-        signalList = [(row['chemical_shift'], row['height'], (row['width']/self.frequency)*self.widthScale) for index, row in self.signals.iterrows()]
+        signalList = [(row['chemical_shift'], row['height'], (row['width'] / self.frequency) * self.widthScale) for index, row in self.signals.iterrows()]
         x, y = createLineshape(signalList, points=self.points, limits=self.limits)
         y *= self.heightScale
         self.spectrum.intensities = y
@@ -206,4 +247,3 @@ class SimulatedSpectrum:
         Takes a CCPN Analysis spectrum object and an optional value for width.
         Returns a list of tuples containing (position, height, width) for each peak."""
         pass
-

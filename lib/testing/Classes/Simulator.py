@@ -1,3 +1,35 @@
+"""
+Module Documentation here
+
+Class to build simulations of 1D 1H NMR spectra in Analysis Metabolomics. Typically returns simulatedSpectrum objects for manipulation. A Simulator can generate a single simulated spectrum or a set of simulations to represent a biological sample.
+    Parameters
+    ----------
+    project : project.
+        A ccpn project.
+"""
+#=========================================================================================
+# Licence, Reference and Credits
+#=========================================================================================
+_copyright_ = ""
+_credits_ = ""
+_licence_ = ("")
+_reference_ = ("")
+#=========================================================================================
+# Last code modification:
+#=========================================================================================
+_modifiedBy_ = "$modifiedBy: Morgan Hayward $"
+_dateModified_ = "$dateModified: 2023-11-24 11:40:40 +0000 (Fri, November, 24, 2023) $"
+_version_ = "$Revision: 3.2.0 $"
+#=========================================================================================
+# Created:
+#=========================================================================================
+_author_ = "$Author: Morgan Hayward $"
+_date_ = "$Date: 2023-11-08 12:37:00 +0000 (Wed, November, 08, 2023) $"
+#=========================================================================================
+# Start of code
+#=========================================================================================
+
+
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import createSpinSystemMatrix, peakListFromSpinSystemMatrix
@@ -11,10 +43,6 @@ from pathlib import Path
 from scipy import spatial
 import pandas as pd
 from nmrsim import plt, qm
-
-"""
-Class to build the ccpn objects and simulated spectrum objects.
-"""
 
 
 class Simulator:
@@ -58,9 +86,9 @@ class Simulator:
         root = tree.getroot()
         coupling_matrices = {
             x.find('label').text: {'chemical_shifts_ppm': pd.DataFrame([[i.get('index'), i.get('ppm')] for i in list(x.find('chemical_shifts_ppm'))], columns=['index', 'ppm']).set_index('index'),
-                                   'couplings_Hz': pd.DataFrame([[i.get('from_index'), i.get('to_index'), i.get('value')] for i in list(x.find('couplings_Hz'))], columns=['from_index', 'to_index', 'value'])
+                                   'couplings_Hz'       : pd.DataFrame([[i.get('from_index'), i.get('to_index'), i.get('value')] for i in list(x.find('couplings_Hz'))], columns=['from_index', 'to_index', 'value'])
                                    } for x in root.findall('coupling_matrix')
-        }
+            }
 
         # Get the standard frequency if not given as an argument
         if frequency is None:
@@ -88,7 +116,7 @@ class Simulator:
         if len(peaklist) == 0:
             # todo sort out outputs so that this method can work if spin system matrices are too large
             return None, None
-        peaklist_out = [(peak[0]/frequency, peak[1], width, None) for peak in peaklist]
+        peaklist_out = [(peak[0] / frequency, peak[1], width, None) for peak in peaklist]
 
         # Manage outputs
         if output == 'peaklist':
@@ -105,13 +133,13 @@ class Simulator:
 
     def make_ss_matrix(self, matrix_data, frequency):
         """Builds a spin system matrix from dataframes of chemical shift and coupling data"""
-        shifts = [float(shift)*frequency for shift in matrix_data['chemical_shifts_ppm'].ppm]
+        shifts = [float(shift) * frequency for shift in matrix_data['chemical_shifts_ppm'].ppm]
         dimension = len(matrix_data['chemical_shifts_ppm'].index)
         ss_matrix = np.zeros((dimension, dimension))
         for cp_index, line in matrix_data['couplings_Hz'].iterrows():
             j = float(line.value)
-            x = int(line.from_index)-1
-            y = int(line.to_index)-1
+            x = int(line.from_index) - 1
+            y = int(line.to_index) - 1
             ss_matrix[x, y] = j
         ss_matrix = ss_matrix + ss_matrix.T
         return shifts, ss_matrix
@@ -264,8 +292,8 @@ class Simulator:
                                         columnNumber=None, comment=None, amountUnits='µL',
                                         ionicStrengthUnits='mM')
         sampleComponent = sample.newSampleComponent(name=name, labelling='metabolite', comment='Something',
-                                                     role='Compound', concentrationUnit=concentrationUnit,
-                                                     concentration=concentration)
+                                                    role='Compound', concentrationUnit=concentrationUnit,
+                                                    concentration=concentration)
         return sample, sampleComponent
 
     def buildCcpnSpectrum(self, simulatedSpectrum, temperature, frequency, name):
@@ -283,14 +311,14 @@ class Simulator:
         return spectrum
 
     def mixture_spectrum(self, metabolites=None, frequency=None, width=0.004, createCcpnSpectrum=True,
-                      points=65536, limits=None, global_shift=0, randomConcnetration=False, function='lorentzian', plotting='peaklist', output='spectrum'):
+                         points=65536, limits=None, global_shift=0, randomConcnetration=False, function='lorentzian', plotting='peaklist', output='spectrum'):
         """
         Creates a single spectrum containing a mixture of metabolites
         """
         if not metabolites:
             targets = ['SU:1', 'SU:2', 'SU:9', 'SU:70', 'SU:1', 'SU:72', 'SU:102', 'SU:119', 'SU:120', 'SU:138',
-                           'SU:149', 'SU:185', 'SU:215', 'SU:230', 'SU:234', 'SU:246', 'SU:320', 'SU:364', 'SU:365',
-                           'SU:426', 'SU:468', 'SU:475', 'SU:279', 'SU:405', 'SU:506', 'SU:456']
+                       'SU:149', 'SU:185', 'SU:215', 'SU:230', 'SU:234', 'SU:246', 'SU:320', 'SU:364', 'SU:365',
+                       'SU:426', 'SU:468', 'SU:475', 'SU:279', 'SU:405', 'SU:506', 'SU:456']
         total_peaks = []
         concentrations = []
         for target in targets:
@@ -301,7 +329,7 @@ class Simulator:
                 name = target
                 metabolite_id = None
             if randomConcnetration is True:
-                concentration = random.randint(0, 100)/100
+                concentration = random.randint(0, 100) / 100
                 concentrations.append(concentration)
             else:
                 concentration = 1
@@ -316,7 +344,7 @@ class Simulator:
                         spinSystemMatrix = createSpinSystemMatrix(splitting_data, multiplet_data, frequency)
                         peaklist = peakListFromSpinSystemMatrix(spinSystemMatrix, frequency, width)
                         if concentration != 1:
-                            peaklist = [(peak[0], peak[1]*concentration, peak[2], peak[3]) for peak in peaklist]
+                            peaklist = [(peak[0], peak[1] * concentration, peak[2], peak[3]) for peak in peaklist]
                         total_peaks += peaklist
         if output == 'peaklist':
             return total_peaks
@@ -331,11 +359,9 @@ class Simulator:
             spectrum.setSliceData(y)
             return spectrum
 
-
     def spectra_dataset(self):
         """Creates multiple spectra with the same mixture with different conditions"""
         pass
-
 
 
 def createPeaklist(peakData, scale_factor=1, width=None, shift=0):
@@ -351,5 +377,5 @@ def createPeaklist(peakData, scale_factor=1, width=None, shift=0):
             peakwidth = float(line['width'])
         else:
             peakwidth = width
-        peaklist.append((float(line['shift'])+shift, float(line['intensity']) / scale_factor, peakwidth, multiplet_id))
+        peaklist.append((float(line['shift']) + shift, float(line['intensity']) / scale_factor, peakwidth, multiplet_id))
     return peaklist

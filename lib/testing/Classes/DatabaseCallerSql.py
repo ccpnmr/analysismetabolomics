@@ -1,3 +1,32 @@
+"""
+Module Documentation here
+
+Legacy version of the database caller that worked with the SQL version of the database.
+Now redundant. See NefDatabaseCaller for the current working caller.
+"""
+#=========================================================================================
+# Licence, Reference and Credits
+#=========================================================================================
+_copyright_ = ""
+_credits_ = ""
+_licence_ = ("")
+_reference_ = ("")
+#=========================================================================================
+# Last code modification:
+#=========================================================================================
+_modifiedBy_ = "$modifiedBy: Morgan Hayward $"
+_dateModified_ = "$dateModified: 2023-11-24 11:41:44 +0000 (Fri, November, 24, 2023) $"
+_version_ = "$Revision: 3.2.0 $"
+#=========================================================================================
+# Created:
+#=========================================================================================
+_author_ = "$Author: Morgan Hayward $"
+_date_ = "$Date: 2023-11-15 10:46:00 +0000 (Wed, November, 15, 2023) $"
+#=========================================================================================
+# Start of code
+#=========================================================================================
+
+
 import sqlite3
 from sqlite3 import Error
 import pandas as pd
@@ -29,10 +58,10 @@ class DatabaseCaller:
         peakData = self.getPeakData(spectrumId)
         peakOnlyData = self.getPeakOnlyData(spectrumId)
         couplingData, multipletData = self.getCouplingData(spectrumId)
-        simulationData = {'SpectrumData': spectrumData,
-                          'PeakData': peakData,
-                          'PeakOnlyData': peakOnlyData,
-                          'CouplingData': couplingData,
+        simulationData = {'SpectrumData' : spectrumData,
+                          'PeakData'     : peakData,
+                          'PeakOnlyData' : peakOnlyData,
+                          'CouplingData' : couplingData,
                           'MultipletData': multipletData}
         return simulationData
 
@@ -129,45 +158,45 @@ class DatabaseCaller:
 
     def add_to_database(self, sample):
         """Automatically handles an Analysis Sample object to add a new entry into the database"""
-        tables = {'metabolites': {'metabolite_id': [],
-                                  'accession': [],
-                                  'name': [],
-                                  'description': [],
+        tables = {'metabolites': {'metabolite_id'   : [],
+                                  'accession'       : [],
+                                  'name'            : [],
+                                  'description'     : [],
                                   'chemical_formula': [],
                                   'molecular_weight': [],
-                                  'smiles': [],
-                                  'inChi': []},
-                  'samples': {'sample_id': [],
-                              'metabolite_id': [],
-                              'pH': [],
-                              'amount': [],
-                              'reference': []},
-                  'spectra': {'spectrum_id': [],
-                              'sample_id': [],
-                              'frequency': [],
-                              'temperature': []},
-                  'multiplets': {'multiplet_id': [],
-                                 'spectrum_id': [],
-                                 'center': [],
-                                 'atom_ref': [],
-                                 'multiplicity': []},
-                  'couplings': {'coupling_id': [],
-                                'multiplet_id1': [],
-                                'multiplet_id2': [],
-                                'j_constant': [],
-                                'spectrum_id': []},
-                  'peaks': {'peak_id': [],
-                            'spectrum_id': [],
-                            'multiplet_id': [],
-                            'shift': [],
-                            'intensity': [],
-                            'width': []},
-                  'synonyms': {'metabolite_id': [],
-                               'synonym': []},
-                  'isin': {'metabolite_id': [],
-                           'group': []},
-                  'ontology': {'group': [],
-                               'definition': []}}
+                                  'smiles'          : [],
+                                  'inChi'           : []},
+                  'samples'    : {'sample_id'    : [],
+                                  'metabolite_id': [],
+                                  'pH'           : [],
+                                  'amount'       : [],
+                                  'reference'    : []},
+                  'spectra'    : {'spectrum_id': [],
+                                  'sample_id'  : [],
+                                  'frequency'  : [],
+                                  'temperature': []},
+                  'multiplets' : {'multiplet_id': [],
+                                  'spectrum_id' : [],
+                                  'center'      : [],
+                                  'atom_ref'    : [],
+                                  'multiplicity': []},
+                  'couplings'  : {'coupling_id'  : [],
+                                  'multiplet_id1': [],
+                                  'multiplet_id2': [],
+                                  'j_constant'   : [],
+                                  'spectrum_id'  : []},
+                  'peaks'      : {'peak_id'     : [],
+                                  'spectrum_id' : [],
+                                  'multiplet_id': [],
+                                  'shift'       : [],
+                                  'intensity'   : [],
+                                  'width'       : []},
+                  'synonyms'   : {'metabolite_id': [],
+                                  'synonym'      : []},
+                  'isin'       : {'metabolite_id': [],
+                                  'group'        : []},
+                  'ontology'   : {'group'     : [],
+                                  'definition': []}}
         tables['samples']['sample_id'].append(sample.pid)
         tables['samples']['pH'].append(sample.pH)
         tables['samples']['amount'].append(None)
@@ -236,4 +265,3 @@ class DatabaseCaller:
             self.executeDeleteQuery(query)
         for sampleId in sampleIdsTable['sample_id']:
             self.removeSampleFromDatabase(sampleId)
-

@@ -1,5 +1,8 @@
 """
 Module Documentation here
+
+Home of the createLineshape function that is used to create the 1D 1H intensity arrays for simulated spectra. All simulation types eventually call this function.
+Adapted from nmrsim to allow control of the line function and overall peak width.
 """
 #=========================================================================================
 # Licence, Reference and Credits
@@ -12,13 +15,13 @@ _reference_ = ("")
 # Last code modification:
 #=========================================================================================
 _modifiedBy_ = "$modifiedBy:  $"
-_dateModified_ = "$dateModified: 2023-11-23 13:50:07 +0000 (Thu, November, 23, 2023) $"
+_dateModified_ = "$dateModified: 2023-11-24 11:01:07 +0000 (Fri, November, 24, 2023) $"
 _version_ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created:
 #=========================================================================================
 _author_ = "$Author:  $"
-_date_ = "$Date: 2023-11-23 13:50:07 +0000 (Thu, November, 23, 2023) $"
+_date_ = "$Date: 2023-11-08 14:40:00 +0000 (Wed, November, 08, 2023) $"
 #=========================================================================================
 # Start of code
 #=========================================================================================
@@ -27,11 +30,6 @@ _date_ = "$Date: 2023-11-23 13:50:07 +0000 (Thu, November, 23, 2023) $"
 import math
 import numbers
 import numpy as np
-
-"""
-File to store the method for creating a 1D NMR lineshape from a peaklist
-Adapted from nmrsim to allow control of the line function, peak width and to maintain multiplet assignment throughout
-"""
 
 
 def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
@@ -113,7 +111,7 @@ def lorentz(v, v0, I, w):
         the intensity (y coordinate) for the Lorentzian distribution
         evaluated at frequency `v`.
     """
-    return I * ((0.5 * w) ** 2 / ((0.5 * w) ** 2 + (v - v0) ** 2))
+    return I * ((0.5 * w)**2 / ((0.5 * w)**2 + (v - v0)**2))
 
 
 def add_lorentzians(linspace, peaklist):
@@ -144,7 +142,7 @@ def add_lorentzians(linspace, peaklist):
 
 def gauss(v, v0, I, w):
     wf = 0.4246609
-    return I * (math.e ** ((-(v - v0) ** 2) / (2 * ((w * wf) ** 2))))
+    return I * (math.e**((-(v - v0)**2) / (2 * ((w * wf)**2))))
 
 
 def add_gaussians(linspace, peaklist, w):

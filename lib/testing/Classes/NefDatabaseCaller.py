@@ -1,5 +1,34 @@
-import sqlite3
-from sqlite3 import Error
+"""
+Module Documentation here
+
+Class for managing the movement of data into and out of the database.
+This class operates on the database in NEF format.
+For the legacy class for SQL database reading, see DatabaseCallerSql.py
+
+"""
+#=========================================================================================
+# Licence, Reference and Credits
+#=========================================================================================
+_copyright_ = ""
+_credits_ = ""
+_licence_ = ("")
+_reference_ = ("")
+#=========================================================================================
+# Last code modification:
+#=========================================================================================
+_modifiedBy_ = "$modifiedBy: Morgan Hayward $"
+_dateModified_ = "$dateModified: 2023-11-24 11:01:07 +0000 (Fri, November, 24, 2023) $"
+_version_ = "$Revision: 3.2.0 $"
+#=========================================================================================
+# Created:
+#=========================================================================================
+_author_ = "$Author: Morgan Hayward $"
+_date_ = "$Date: 2023-11-15 10:46:00 +0000 (Wed, November, 15, 2023) $"
+#=========================================================================================
+# Start of code
+#=========================================================================================
+
+
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -11,11 +40,6 @@ from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
 
 
 class NefDatabaseCaller:
-    """
-    Class for managing the movement of data into and out of the database.
-    This class operates on the database in NEF format.
-    For the legacy class for SQL database reading, see DatabaseCallerSql.py
-    """
     def __init__(self, project, directoryPath):
         if not isinstance(directoryPath, str):
             raise ValueError(f'Database directory path is an improper type. Need: str. Got: {type(directoryPath)}')
@@ -51,12 +75,12 @@ class NefDatabaseCaller:
         for file in files:
             fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
             ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
-            jsonDict[ssf['name']] = {'smiles': ssf['smiles'],
-                                     'inchi': ssf['inchi'],
+            jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
+                                     'inchi'            : ssf['inchi'],
                                      'empirical_formula': ssf['empirical_formula'],
-                                     'molecular_mass': ssf['molecular_mass'],
-                                     'description': ssf['comment'],
-                                     'hmdb_accession': ssf['hmdb_accession']}
+                                     'molecular_mass'   : ssf['molecular_mass'],
+                                     'description'      : ssf['comment'],
+                                     'hmdb_accession'   : ssf['hmdb_accession']}
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
@@ -99,20 +123,19 @@ class NefDatabaseCaller:
             elif spectrumSf['ccpn_origin'] == 'BMRB':
                 ogDbId = substSf['bmrb_accession']
             sampleSf = [sf for sf in sampSfs if sf.name == spectrumSf['ccpn_sample']][0]
-            row = {'simulation_type': spectrumSf['ccpn_spectrum_type'],
-                   'spectrometer_frequency': spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency'],
-                   'metabolite_concentration': sampleSf['ccpn_sample_component'].data[0]['concentration'],
-                   'concentration_units': sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
-                   'sample_pH': None,
-                   'temperature': None,
-                   'original_database_id': ogDbId,
+            row = {'simulation_type'            : spectrumSf['ccpn_spectrum_type'],
+                   'spectrometer_frequency'     : spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency'],
+                   'metabolite_concentration'   : sampleSf['ccpn_sample_component'].data[0]['concentration'],
+                   'concentration_units'        : sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
+                   'sample_pH'                  : None,
+                   'temperature'                : None,
+                   'original_database_id'       : ogDbId,
                    'ccpn_database_relative_path': spectrumSf['ccpn_spectrum_file_path'],
-                   'spectrum_name': spectrumSf['sf_framecode'],
-                   'sample_name': sampleSf['name'],
-                   'simulation_origin': spectrumSf['ccpn_origin']}
+                   'spectrum_name'              : spectrumSf['sf_framecode'],
+                   'sample_name'                : sampleSf['name'],
+                   'simulation_origin'          : spectrumSf['ccpn_origin']}
             data.loc[len(data)] = row
         return data
-
 
     def getSpectrumData(self, fileData, spectrumName):
         """Returns a data frame of the spectrum of interest"""
@@ -125,8 +148,8 @@ class NefDatabaseCaller:
         specSf = fileData[spectrumName]
         multipletDf = pd.DataFrame(data=None, columns=['center', 'scale', 'ssm_indices'])
         for multiplet in specSf['ccpn_multiplet'].data:
-            row = {'center': float(multiplet['position'].split(',')[0].lstrip('(')),
-                   'scale': 1,
+            row = {'center'     : float(multiplet['position'].split(',')[0].lstrip('(')),
+                   'scale'      : 1,
                    'ssm_indices': []}
             multipletDf.loc[multiplet['multiplet_serial']] = row
         return multipletDf
@@ -137,9 +160,9 @@ class NefDatabaseCaller:
         signalDf = pd.DataFrame(data=None, columns=['chemical_shift', 'height', 'width', 'multiplet_id'])
         for peak in specSf['nef_peak'].data:
             row = {'chemical_shift': peak['position_1'],
-                   'height': peak['height'],
-                   'width': 1.0,
-                   'multiplet_id': None}
+                   'height'        : peak['height'],
+                   'width'         : 1.0,
+                   'multiplet_id'  : None}
             signalDf.loc[peak['index']] = row
         return signalDf
 
