@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-11-24 12:36:06 +0000 (Fri, November 24, 2023) $"
+__dateModified__ = "$dateModified: 2023-11-29 17:21:50 +0000 (Wed, November 29, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -114,7 +114,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.scrollArea.setWidget(self.scrollAreaLayout)
         self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
 
-        showInfo('Disclaimer', 'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING THE PROJECT DOES NOT YET SAVE METABOLITE PROFILING. IF YOU WANT TO USE PROFILING RESULTS FROM Profile By Reference MAKE SURE YOU EXPORT THE deconv_ DATA TABLE BEFORE CLOSING THE PROJECT.')
+        showInfo('Disclaimer',
+                 'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING THE PROJECT DOES NOT YET SAVE METABOLITE PROFILING. IF YOU WANT TO USE PROFILING RESULTS FROM Profile By Reference MAKE SURE YOU EXPORT THE deconv_ DATA TABLE BEFORE CLOSING THE PROJECT.')
 
         # Create ORDERED dictionary to store all parameters for the run
         # deepcopy doesn't work on dictionaries with the qt widgets, so to get a separation of gui widgets and values for storage
@@ -198,7 +199,7 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(self.metabolitesTableWidget, _setWidth([600], grid), 300)
         self.metabolitesTableWidget.setEditable(False)
 
-        grid = (grid[0], grid[-1]+4)
+        grid = (grid[0], grid[-1] + 4)
         self.addUnknownSignalButton = Button(parent=self.scrollAreaLayout, text='Add Unknown Signal', grid=grid, callback=self._addUnknownSignal)
         _setWidgetProperties(self.addUnknownSignalButton, _setWidth([300], grid), heightType='Minimum')
         self.unknownSignalCount = 0
@@ -380,7 +381,7 @@ class ProfileByReferenceModule(CcpnModule):
         bestScale = 0
         scores = []
         for i in range(701):
-            scale = i/100
+            scale = i / 100
             self.scaleSpinbox.setValue(scale)
             score = self._scoreAllMultiplets()
             scores.append(score)
@@ -408,11 +409,11 @@ class ProfileByReferenceModule(CcpnModule):
         if len(multipletWidgetList) > 0:
             self.multipletUpdateStatus = False
             for widgetNum, widget in enumerate(multipletWidgetList):
-                if widgetNum+1 == len(multipletWidgetList):
+                if widgetNum + 1 == len(multipletWidgetList):
                     self.multipletUpdateStatus = True
                 self.temporarySpinboxes[widget].setValue(self.temporarySpinboxes[widget].value() + difference)
         else:
-            self.simulatedSpectrum.peakList = [(peak[0]+difference, peak[1], peak[2], peak[3]) for peak in self.simulatedSpectrum.peakList]
+            self.simulatedSpectrum.peakList = [(peak[0] + difference, peak[1], peak[2], peak[3]) for peak in self.simulatedSpectrum.peakList]
             self.simulatedSpectrum.setSpectrumLineshape()
         self.simulatedSpectrum.globalShift = shift
         self._refreshSumAndSubSpectrum()
@@ -430,8 +431,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.resultsTables[tableName] = resultsTable
         # create the simulated spectrum group
         if 'Reference_Spectra' not in self.project.spectrumGroups:
-            self.spectra['experimentalSpectrumGroup'] = self.project.newSpectrumGroup(
-                name='Reference_Spectra')
+            self.spectra['experimentalSpectrumGroup'] = self.project.newSpectrumGroup(name='Reference_Spectra')
         for spectrumId in spectra:
             self.simulatedSpectra[spectrumId] = []
             spectrum = self.project.getByPid('SP:' + spectrumId)
@@ -441,15 +441,19 @@ class ProfileByReferenceModule(CcpnModule):
             x = numpy.linspace(limits[0], limits[1], points)
             y = numpy.zeros(points)
             if spectrumId not in self.sumSpectra:
-                self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'], name=f"Sum_Reference_{spectrumId}",
-                                                                            intensities=y, positions=x,
-                                                                            spectrometerFrequencies=[frequency])
+                self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
+                                                                           name=f"Sum_Reference_{spectrumId}",
+                                                                           intensities=y,
+                                                                           positions=x,
+                                                                           spectrometerFrequencies=[frequency])
                 self.sumSpectra[spectrumId].positions = x
                 self.sumSpectra[spectrumId].intensities = y
             if spectrumId not in self.subSpectra:
-                self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'], name=f"Subtraction_Reference_{spectrumId}",
-                                                                            intensities=y, positions=x,
-                                                                            spectrometerFrequencies=[frequency])
+                self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
+                                                                           name=f"Subtraction_Reference_{spectrumId}",
+                                                                           intensities=y,
+                                                                           positions=x,
+                                                                           spectrometerFrequencies=[frequency])
                 self.subSpectra[spectrumId].positions = x
                 self.subSpectra[spectrumId].intensities = y
 
@@ -478,17 +482,31 @@ class ProfileByReferenceModule(CcpnModule):
             fileData = self.caller.getFileData(f'{metaboliteName}.nef')
             data = self.caller.getSpectraData(fileData)
             self.spectrumData = data
-            # data = self.caller.getSpectra(metabolite_id)
+            tableData = data
+            # tableData = data[['simulation_type',
+            #                   'simulation_origin',
+            #                   'spectrometer_frequency',
+            #                   'metabolite_concentration',
+            #                   'concentration_units',
+            #                   'sample_pH',
+            #                   'temperature',
+            #                   'original_database_id',
+            #                   'ccpn_database_relative_path']]
         else:
-            data = pd.DataFrame({'name': metaboliteName,
-                             'metabolite_id': f"SU:Unknown{metaboliteName.split('_')[-1]}",
-                             'spectrum_id': f"SP:Unknown{metaboliteName.split('_')[-1]}",
-                             'origin': 'unknown_substance',
-                             'spectrum_type': 'peak_list'}, index=[1])
-        # cols = data.columns.tolist()
-        # cols = cols[-1:] + cols[:-1]
-        # data = data[cols]
-        self.simulationTableWidget.updateDf(data)
+            tableData = pd.DataFrame({'simulation_type'            : 'peak_list',
+                                      'simulation_origin'          : 'unknown_substance',
+                                      'spectrometer_frequency'     : self.experimentalSpectrumFrequency,
+                                      'metabolite_concentration'   : None,
+                                      'concentration_units'        : None,
+                                      'sample_pH'                  : None,
+                                      'temperature'                : self.experimentalSpectrum.temperature,
+                                      'original_database_id'       : None,
+                                      'ccpn_database_relative_path': None,
+                                      'spectrum_name'              : 'pure_unknown_substance',
+                                      'sample_name'                : 'pure_unknown_substance'
+                                      })
+
+        self.simulationTableWidget.updateDf(tableData)
 
     def _addUnknownSignal(self):
         # Call back for creating a simulation object to represent an unknown signal.
@@ -496,11 +514,18 @@ class ProfileByReferenceModule(CcpnModule):
         # Adds a row to the database table so the user can reselect the unknown signal later.
         self.unknownSignalCount += 1
         self.metaboliteName = f"Unknown_Substance_{self.unknownSignalCount}"
-        data = pd.DataFrame({'name': self.metaboliteName,
-                             'metabolite_id': f"SU:Unknown{self.unknownSignalCount}",
-                             'spectrum_id': f"SP:Unknown{self.unknownSignalCount}",
-                             'origin': 'unknown_substance',
-                             'spectrum_type': 'peak_list'}, index=[len(self.metabolites.data)])
+        data = pd.DataFrame({'simulation_type'            : 'peak_list',
+                                  'simulation_origin'          : 'unknown_substance',
+                                  'spectrometer_frequency'     : self.experimentalSpectrumFrequency,
+                                  'metabolite_concentration'   : None,
+                                  'concentration_units'        : None,
+                                  'sample_pH'                  : None,
+                                  'temperature'                : self.experimentalSpectrum.temperature,
+                                  'original_database_id'       : None,
+                                  'ccpn_database_relative_path': None,
+                                  'spectrum_name'              : 'pure_unknown_substance',
+                                  'sample_name'                : 'pure_unknown_substance'
+                                  })
         self.simulationTableWidget.updateDf(data)
         data = {value: None for value in
                 ['name', 'hmdb_accession', 'bmrb_id', 'chemical_formula', 'average_molecular_weight', 'smiles', 'inchi',
