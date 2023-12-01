@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-01 14:32:37 +0000 (Fri, December 01, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-01 15:57:45 +0000 (Fri, December 01, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -88,6 +88,7 @@ columnWidths = [200, 150]
 
 # Set some tooltip texts
 help = {'SpectrumGroup' : 'Select spectrum group',
+        'ResultsTable':   'Select the results table to read from and save to.',
         'Spectrum'      : 'Select spectrum',
         'MetaboliteList': 'Select the database to reference from',
         'Metabolite'    : 'Select the metabolite to add to the overlay',
@@ -168,6 +169,20 @@ class ProfileByReferenceModule(CcpnModule):
         self.selectSpectrumGroupPulldown.setData(self.spectrumGroups)
         if self.spectrumGroups:
             self._selectSpectrumGroup(self.spectrumGroups[0])
+
+        # Pull down list for choosing the results table to save to
+        grid = _addRow(grid)
+        labelWidget = Label(self.scrollAreaLayout, text='Results Table', grid=grid)
+        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+
+        grid = _addColumn(grid)
+        tables = [None] + [table.pid for table in self.project.dataTables]
+        self.selectResultsTablePulldown = PulldownList(self.scrollAreaLayout, grid=grid, gridSpan=(1, 2),
+                                                       callback=self._selectResultsTable, tipText=help['ResultsTable'])
+        _setWidgetProperties(self.selectResultsTablePulldown, _setWidth(columnWidths, grid))
+        self.selectResultsTablePulldown.setData(tables)
+        self.selectResultsTablePulldown.setCurrentText(self.resultsTable.pid)
+
 
         # Pull down list for selecting the spectrum to overlay on
         grid = _addRow(grid)
@@ -281,6 +296,7 @@ class ProfileByReferenceModule(CcpnModule):
         grid = _addColumn(grid)
         labelWidget = Label(self.scrollAreaLayout, text='ppm', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
+        grid = _addRow(grid)
         self.grid = grid
 
         #### Setup notifiers
@@ -362,8 +378,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Sets the width of the peaks of the current simulation and updates the results table.
         width = self.widthSpinbox.value()
         integration = self.simulatedSpectrum.heightScale * width
-        resultsTableName = f"deconv_{self.expSpecGroup.id}"
-        self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
+        resultsTableName = f"deconv_{self.expSpecGroup.pid}"
+        self.resultsTable.data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
         self.simulatedSpectrum.setGlobalWidthScale(width)
         self._refreshSumAndSubSpectrum()
 
@@ -371,8 +387,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Sets the scale of the current simulation and updates the results table.
         scale = 10**self.scaleSpinbox.value()
         integration = scale * self.simulatedSpectrum.widthScale
-        resultsTableName = f"deconv_{self.expSpecGroup.id}"
-        self.resultsTables[resultsTableName].data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
+        resultsTableName = f"deconv_{self.expSpecGroup.pid}"
+        self.resultsTable.data.at[self._getValue(self.selectSpectrumPulldown), self.metaboliteName] = integration
         self.simulatedSpectrum.scaleSpectrum(scale)
         self._refreshSumAndSubSpectrum()
 
@@ -422,7 +438,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Call back for selecting the spectrum group to work with.
         # Is called upon plugin launch.
         self.expSpecGroup = self.project.getByPid(spectrumGroupID)
-        tableName = f'{self.expSpecGroup.id}_profile'
+        tableName = f'{self.expSpecGroup.pid}_profile'
         spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
         if tableName not in self.resultsTables:
             tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
@@ -455,6 +471,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                                            spectrometerFrequencies=[frequency])
                 self.subSpectra[spectrumId].positions = x
                 self.subSpectra[spectrumId].intensities = y
+
+    def _selectResultsTable(self, resultsTablePid):
+        pass
 
     def _selectSpectrum(self, spectrumId):
         # Callback for choosing which spectrum to overlay onto.
@@ -627,20 +646,20 @@ class ProfileByReferenceModule(CcpnModule):
             frequency = self.simulatedSpectrum.frequency
             globalShift = self.simulatedSpectrum.globalShift
         resultsTableName = f"deconv_{self.expSpecGroup.id}"
-        if metaboliteName not in self.resultsTables[resultsTableName].data.columns.to_list():
-            column = [None] * len(self.resultsTables[resultsTableName].data)
-            self.resultsTables[resultsTableName].data[metaboliteName] = column
-            self.resultsTables[resultsTableName].data.at[self.expSpec.id, metaboliteName] = 1
+        if metaboliteName not in self.resultsTable.data.columns.to_list():
+            column = [None] * len(self.resultsTable.data)
+            self.resultsTable.data[metaboliteName] = column
+            self.resultsTable.data.at[self.expSpec.pid, metaboliteName] = 1
         else:
             integration = scale * width
-            self.resultsTables[resultsTableName].data.at[self.expSpec.id, metaboliteName] = integration
+            self.resultsTable.data.at[self.expSpec.pid, metaboliteName] = integration
 
         self._clearSignalWidgets()
 
         # Decision to either generate multiplet widgets or unknown signal widgets.
         if origin != 'unknown_substance' or origin != 'BMRB':
             for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
-                self._createMultipletWidgets((9+index, 0), index, multipletId, 'database')
+                self._createMultipletWidgets((self.grid[0]+index, 0), index, multipletId, 'database')
         else:
             grid = _addColumn(self.grid)
             self.grid = grid
@@ -674,7 +693,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.simulatedSpectrum.multiplets[f'{self.signalCount}'] = {'center': 0, 'indices': [self.signalCount]}
         self.simulatedSpectrum.peakList.append(
             (0, 1, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
-        self._createMultipletWidgets((10 + self.signalCount, 0), self.signalCount, f'{self.signalCount}', 'UnknownSignal')
+        grid = (self.grid[0]+self.signalCount, 0)
+        self._createMultipletWidgets(grid, self.signalCount, f'{self.signalCount}', 'UnknownSignal')
         self.signalCount += 1
         self.simulatedSpectrum.setSpectrumLineshape()
         self._refreshSumAndSubSpectrum()
@@ -685,15 +705,17 @@ class ProfileByReferenceModule(CcpnModule):
         if len(self.expSpec.multiplets) > 0:
             for i, multiplet in enumerate(self.expSpec.multiplets):
                 for peak in multiplet.peaks:
+                    grid = (self.grid[0]+i, 0)
                     self.simulatedSpectrum.multiplets[f'{i}'] = {'center': peak.position[0], 'indices': [i]}
                     self.simulatedSpectrum.peakList.append((peak.position[0], peak.height/peakMax, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
-                    self._createMultipletWidgets((10+i, 0), i, f'{i}', 'UnknownSignal', peak.height/peakMax)
+                    self._createMultipletWidgets(grid, i, f'{i}', 'UnknownSignal', peak.height/peakMax)
                     self.signalCount += 1
         else:
             for i, peak in enumerate(self.expSpec.peaks):
+                grid = (self.grid[0]+i, 0)
                 self.simulatedSpectrum.multiplets[f'{i}'] = {'center': peak.position[0], 'indices': [i]}
                 self.simulatedSpectrum.peakList.append((peak.position[0], peak.height/peakMax, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(self.signalCount)))
-                self._createMultipletWidgets((10+i, 0), i, f'{i}', 'UnknownSignal', peak.height/peakMax)
+                self._createMultipletWidgets(grid, i, f'{i}', 'UnknownSignal', peak.height/peakMax)
                 self.signalCount += 1
         if len(self.expSpec.peaks) < 1:
             raise Exception(f"Please pick at least one peak in spectrum {self.expSpec.pid}")
@@ -835,8 +857,8 @@ class ProfileByReferenceModule(CcpnModule):
         sumIntensities = numpy.zeros(self.expSpecPoints)
         for simulatedSpectrum in self.simulatedSpectra:
             sumIntensities += simulatedSpectrum.spectrum.intensities
-        self.sumSpectra[self.expSpec.id].intensities = sumIntensities
-        self.subSpectra[self.expSpec.id].intensities = self.expSpec.intensities - sumIntensities
+        self.sumSpectra[self.expSpec.pid].intensities = sumIntensities
+        self.subSpectra[self.expSpec.pid].intensities = self.expSpec.intensities - sumIntensities
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.experimentalSpectrumId
