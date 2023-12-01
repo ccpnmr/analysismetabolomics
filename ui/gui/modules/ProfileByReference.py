@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-01 15:57:45 +0000 (Fri, December 01, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-01 16:33:38 +0000 (Fri, December 01, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -473,7 +473,19 @@ class ProfileByReferenceModule(CcpnModule):
                 self.subSpectra[spectrumId].intensities = y
 
     def _selectResultsTable(self, resultsTablePid):
-        pass
+        if resultsTablePid is None:
+            self.resultsTable = None
+            return
+        resultsTable = self.project.getByPid(resultsTablePid)
+        data = resultsTable.data
+        resultsSpectra = list(data.index)
+        resultsSpectra.sort()
+        expSpectraPids = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
+        expSpectraPids.sort()
+        if resultsSpectra == expSpectraPids:
+            self.resultsTable = self.project.getByPid(resultsTablePid)
+        else:
+            raise Exception(f'Results table index does not match the spectrum group spectra.\nGot {resultsSpectra}\nNeed{expSpectraPids}')
 
     def _selectSpectrum(self, spectrumId):
         # Callback for choosing which spectrum to overlay onto.
