@@ -164,7 +164,7 @@ class SimulatedSpectrum:
     def scaleMultiplet(self, multipletId, newScale):
         oldScale = self.multiplets.loc[multipletId]['scale']
         scaleDiff = newScale / oldScale
-        self.multiplets.loc[multipletId]['scale'] = newScale
+        self.multiplets.loc[multipletId, 'scale'] = newScale
         self.signals.loc[self.signals['multiplet_id'] == multipletId, 'height'] *= scaleDiff
         self.setSpectrumLineshape()
 

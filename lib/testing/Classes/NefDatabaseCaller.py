@@ -46,6 +46,8 @@ class NefDatabaseCaller:
         self.directoryPath = Path(directoryPath)
         self.nefReader = CcpnNefReader(project.application)
         self.nefReader.project = project
+        if not any([file.endswith('.nef') for file in os.listdir(self.directoryPath)]):
+            raise Exception('No NEF files were found in the chosen directory.')
         if 'metabolites.json' not in os.listdir(self.directoryPath):
             print(self.directoryPath.joinpath('metabolites.json'))
             print('No metabolites.json file')
