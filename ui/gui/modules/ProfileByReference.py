@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-05 13:42:22 +0000 (Tue, December 05, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-05 17:07:52 +0000 (Tue, December 05, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -454,7 +454,7 @@ class ProfileByReferenceModule(CcpnModule):
         spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
         if tableName not in self.resultsTables:
             # tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
-            tableData = pd.DataFrame(data=None, columns=['spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+            tableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
             resultsTable = self.project.newDataTable(name=tableName, data=tableData)
             self.resultsTables[tableName] = resultsTable
             self.resultsTable = resultsTable
@@ -629,7 +629,13 @@ class ProfileByReferenceModule(CcpnModule):
             self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
             self._refreshSumAndSubSpectrum()
         else:
+            # Reconstruct the simulated spectrum based off the old record.
             self.simulatedSpectrum = self.metaboliteSimulations[spectrumId]
+            index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
+            self.simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
+            self.simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
+            self.simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
+            self.simulatedSpectrum.setSpectrumLineshape()
         self._clearSignalWidgets()
         if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
             for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
@@ -699,11 +705,17 @@ class ProfileByReferenceModule(CcpnModule):
         self._refreshSumAndSubSpectrum()
 
     def _confirmSimulation(self):
-        self.resultsTable.data.loc[self.simulatedSpectrum.spectrum.pid] = {'spectrum'        : self.expSpec.pid,
-                                                                           'substance'       : self.substance.pid,
-                                                                           'intensity'       : log10(self.simulatedSpectrum.heightScale),
-                                                                           'reference_offset': self.simulatedSpectrum.globalShift,
-                                                                           'line_width'      : self.simulatedSpectrum.widthScale}
+        # Check if the record already exists in the table.
+        if len(self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)]) > 0:
+            index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
+        else:
+            index = len(self.resultsTable.data)
+        self.resultsTable.data.loc[index] = {'simulated_spectrum': self.simulatedSpectrumId,
+                                             'spectrum'        : self.expSpec.pid,
+                                             'substance'       : self.substance.pid,
+                                             'intensity'       : log10(self.simulatedSpectrum.heightScale),
+                                             'reference_offset': self.simulatedSpectrum.globalShift,
+                                             'line_width'      : self.simulatedSpectrum.widthScale}
         if self.substance.name not in self.metabolites.data['name']:
             data = {value: None for value in self.metabolites.data.columns}
             data['name'] = self.metaboliteName
