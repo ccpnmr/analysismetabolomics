@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-04 17:05:23 +0000 (Mon, December 04, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-05 13:42:22 +0000 (Tue, December 05, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -851,13 +851,13 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.experimentalSpectrumId
-        realSpectrumArray = self.project.getByPid('SP:' + spectrumId).intensities[maxIndex:minIndex]
+        realSpectrumArray = self.project.getByPid(spectrumId).intensities[maxIndex:minIndex]
         sumSpectrumArray = self.sumSpectra[spectrumId].intensities[maxIndex:minIndex]
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
         return score
 
     def _scoreAllMultiplets(self):
-        centers = [multiplet['center'] for multiplet in self.simulatedSpectrum.multiplets.values()]
+        centers = [multiplet for multiplet in self.simulatedSpectrum.multiplets['center']]
         scores = []
         for center in centers:
             minShift, maxShift = (center - 0.05, center + 0.05)
