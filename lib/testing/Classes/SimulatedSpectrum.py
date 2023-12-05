@@ -116,7 +116,7 @@ class SimulatedSpectrum:
         self.setSpectrumLineshape()
 
     def setFrequency(self, frequency):
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, self.widthScale)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, 1)
         self.frequency = frequency
         self.setSpectrumLineshape()
 
@@ -150,7 +150,7 @@ class SimulatedSpectrum:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
             if update:
-                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, self.widthScale)
+                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
         else:
             oldShift = self.multiplets.loc[multipletId]['center']
             diff = newShift - oldShift
