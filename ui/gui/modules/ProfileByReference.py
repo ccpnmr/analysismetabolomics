@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-05 17:07:52 +0000 (Tue, December 05, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-06 11:48:23 +0000 (Wed, December 06, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -258,7 +258,7 @@ class ProfileByReferenceModule(CcpnModule):
         labelWidget = Label(self.scrollAreaLayout, text='Width', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.globalWidthWidget.value(), decimals=1, step=0.1, grid=grid,
+        self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.defaultWidthWidget.value(), decimals=1, step=0.1, grid=grid,
                                           gridSpan=(1, 1), min=0.1, max=5, callback=self._widthChange)
         _setWidgetProperties(self.widthSpinbox, _setWidth(columnWidths, grid), hAlign='r')
         self.widthSpinbox.setEnabled(False)
@@ -338,9 +338,8 @@ class ProfileByReferenceModule(CcpnModule):
         Creates all the settings widgets
         """
         si = 0
-        l = Label(self.settingsWidget, 'Global Width:', grid=(si, 0))
-        self.globalWidthWidget = DoubleSpinbox(self.settingsWidget, value=1, decimals=1, step=0.1, grid=(si, 1), min=0.1, max=5)
-        # _setWidgetProperties(globalWidthWidget, _setWidth(columnWidths, (si, 0)), hAlign='r')
+        l = Label(self.settingsWidget, 'Default Line Width:', grid=(si, 0))
+        self.defaultWidthWidget = DoubleSpinbox(self.settingsWidget, value=1, decimals=1, step=0.1, grid=(si, 1), min=0.1, max=5)
 
         # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
         # already open when the module is created, it will automatically pick the most recently created spectrum display
@@ -450,7 +449,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Call back for selecting the spectrum group to work with.
         # Is called upon plugin launch.
         self.expSpecGroup = self.project.getByPid(spectrumGroupID)
-        tableName = f'{self.expSpecGroup.pid}_profile'
+        tableName = f'{self.expSpecGroup.id}_profile'
         spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
         if tableName not in self.resultsTables:
             # tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
