@@ -148,19 +148,19 @@ class Simulator:
     # Primary methods for external calling #
     ########################################
 
-    def spectrumFromDatabase(self, multiplets=None, signals=None, ssm=None, frequency=None, points=65536, limits=None):
+    def createSimulatedSpectrum(self, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None, points=65536, limits=None):
         if signals is None:
             signals = peakListFromSpinSystemMatrix(ssm, frequency, 1.0)
         peakList = [(float(peak['chemical_shift']), float(peak['height']), peak['width']) for index, peak in signals.iterrows()]
         x, y = createLineshape(peaklist=peakList,
                                points=points,
                                limits=limits)
-        spectrum = self.project.newEmptySpectrum(['1H'],
-                                                 name=f'simspec',
-                                                 intensities=y,
-                                                 positions=x,
-                                                 pointCounts=[len(x)],
-                                                 spectrometerFrequencies=[frequency])
+        spectrum = self.project.newHdf5Spectrum(['1H'],
+                                                name=name,
+                                                intensities=y,
+                                                positions=x,
+                                                pointCounts=[len(x)],
+                                                spectrometerFrequencies=[frequency])
         simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
         return simspec
 

@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-06 11:48:23 +0000 (Wed, December 06, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-06 17:00:00 +0000 (Wed, December 06, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -599,21 +599,24 @@ class ProfileByReferenceModule(CcpnModule):
                 self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{self.metaboliteName}.metabolite'])
                 self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{selectedRow["sample_name"].iloc[0]}'])
                 multiplets, signals, ssm = self.caller.getSimulationData(fileData, spectrumId)
-                self.simulatedSpectrum = self.simulator.spectrumFromDatabase(multiplets=multiplets,
-                                                                             signals=signals,
-                                                                             ssm=ssm,
-                                                                             frequency=frequency,
-                                                                             points=self.expSpecPoints,
-                                                                             limits=self.expSpecLimits)
+                self.simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
+                                                                                multiplets=multiplets,
+                                                                                signals=signals,
+                                                                                ssm=ssm,
+                                                                                frequency=frequency,
+                                                                                points=self.expSpecPoints,
+                                                                                limits=self.expSpecLimits)
                 self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
                 self.sample.spectra = (self.simulatedSpectrum.spectrum,)
-                sampleComponent = self.sample.newSampleComponent(name=name,
-                                                                 labelling='metabolite',
-                                                                 role='Compound',
-                                                                 concentrationUnit=None,
-                                                                 concentration=None)
+                # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
+                # sampleComponent = self.sample.newSampleComponent(name=name,
+                #                                                  labelling='metabolite',
+                #                                                  role='Compound',
+                #                                                  concentrationUnit=None,
+                #                                                  concentration=None)
                 if simulationType == 'spin_system':
                     self.simulatedSpectrum.setFrequency(frequency)
+
             else:  # Generate a new simulation from scratch for an unknown substance.
                 self.simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
                                                                             frequency=frequency,
