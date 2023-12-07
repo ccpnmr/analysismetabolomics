@@ -139,10 +139,9 @@ class NefDatabaseCaller:
             data.loc[len(data)] = row
         return data
 
-    def getSpectrumData(self, fileData, spectrumName):
+    def getSpectrumData(self, fileData, spectrumId):
         """Returns a data frame of the spectrum of interest"""
-        specSf = fileData[spectrumName]
-
+        specSf = fileData[spectrumId]
         pass
 
     def getMultipletData(self, fileData, spectrumName):
