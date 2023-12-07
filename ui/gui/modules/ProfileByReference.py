@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-06 17:00:00 +0000 (Wed, December 06, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-07 16:11:20 +0000 (Thu, December 07, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -712,12 +712,19 @@ class ProfileByReferenceModule(CcpnModule):
             index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
         else:
             index = len(self.resultsTable.data)
-        self.resultsTable.data.loc[index] = {'simulated_spectrum': self.simulatedSpectrumId,
+        data = {'simulated_spectrum': self.simulatedSpectrumId,
                                              'spectrum'        : self.expSpec.pid,
                                              'substance'       : self.substance.pid,
                                              'intensity'       : log10(self.simulatedSpectrum.heightScale),
                                              'reference_offset': self.simulatedSpectrum.globalShift,
                                              'line_width'      : self.simulatedSpectrum.widthScale}
+        for i, multiplet in self.simulatedSpectrum.multiplets.iterrows():
+            if f'multiplet_{i + 1}_center' not in self.resultsTable.data.columns:
+                self.resultsTable.data[f'multiplet_{i + 1}_center'] = None
+            if f'multiplet_{i + 1}_width'not in self.resultsTable.data.columns:
+                self.resultsTable.data[f'multiplet_{i + 1}_width'] = None
+            data[f'multiplet_{i + 1}_center'] = multiplet['center']
+        self.resultsTable.data.loc[index] = data
         if self.substance.name not in self.metabolites.data['name']:
             data = {value: None for value in self.metabolites.data.columns}
             data['name'] = self.metaboliteName
