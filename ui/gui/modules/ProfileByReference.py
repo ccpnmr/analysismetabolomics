@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-08 16:17:40 +0000 (Fri, December 08, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-08 16:28:40 +0000 (Fri, December 08, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -409,7 +409,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
         # already open when the module is created, it will automatically pick the most recently created spectrum display
         labelWidget = Label(self.settingsWidget, 'Spectrum Display', grid=(1, 0))
-        displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
+        displays = ['None'] + [display.pid for display in self.mainWindow.spectrumDisplays]
         self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays) - 1,
                                             callback=self._setDisplay,
                                             clickToShowCallback=self._populatedDisplayPulldown)
@@ -436,9 +436,9 @@ class ProfileByReferenceModule(CcpnModule):
             self.display = None
 
     def _populatedDisplayPulldown(self):
-        displays = ['None'] + [spectrumDisplay.id for spectrumDisplay in self.mainWindow.spectrumDisplays]
+        displays = ['None'] + [spectrumDisplay.pid for spectrumDisplay in self.mainWindow.spectrumDisplays]
         if self.display is not None:
-            index = displays.index(self.display.id)
+            index = displays.index(self.display.pid)
         else:
             index = 0
         self.displayPulldown.setData(displays, index=index)
@@ -550,7 +550,11 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _populateSpectruGroupPulldown(self):
         spectrumGroupList = [None] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
-        self.selectSpectrumGroupPulldown.setData(spectrumGroupList)
+        if self.expSpecGroup is not None:
+            index = spectrumGroupList.index(self.expSpecGroup.pid)
+        else:
+            index = 0
+        self.selectSpectrumGroupPulldown.setData(spectrumGroupList, index=index)
 
     def _selectResultsTable(self, resultsTablePid):
         if resultsTablePid is None:
@@ -569,7 +573,11 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _populateResultsTablePulldown(self):
         tableList = [None] + [dataTable.pid for dataTable in self.project.dataTables]
-        self.selectResultsTablePulldown.setData(tableList)
+        if self.resultsTable is not None:
+            index = tableList.index(self.resultsTable.pid)
+        else:
+            index = 0
+        self.selectResultsTablePulldown.setData(tableList, index=index)
 
     def _selectSpectrum(self, spectrumId):
         # Callback for choosing which spectrum to overlay onto.
@@ -583,8 +591,12 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpecFreq = self.expSpec.spectrometerFrequencies[0]
 
     def _populateSpectrumPulldown(self):
-        spectrumList = [None] + [spectrum.pid for spectrum in self.project.spectra]
-        self.selectSpectrumPulldown.setData(spectrumList)
+        spectrumList = [None] + [spectrum.pid for spectrum in self.expSpecGroup.spectra]
+        if self.expSpec is not None:
+            index = spectrumList.index(self.expSpec.pid)
+        else:
+            index = 0
+        self.selectSpectrumPulldown.setData(spectrumList, index=index)
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
