@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-08 16:28:40 +0000 (Fri, December 08, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-08 17:33:10 +0000 (Fri, December 08, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -139,6 +139,10 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectra = OD()
         self.subSpectra = OD()
         self.expSpecGroup = None
+        self.resultsTable = None
+        self.expSpec = None
+        self.expSpecMeanIntensity = 0
+        self.expSpecFreq = 0
         self.refSpecGroup = None
         self.notifiers = []
 
@@ -183,18 +187,15 @@ class ProfileByReferenceModule(CcpnModule):
                                                         clickToShowCallback=self._populateSpectruGroupPulldown,
                                                         tipText=help['SpectrumGroup'])
         _setWidgetProperties(self.selectSpectrumGroupPulldown, _setWidth(columnWidths, grid))
-        self.spectrumGroups = [spectrumGroup.pid for spectrumGroup in sorted(self.project.spectrumGroups)]
-        self.selectSpectrumGroupPulldown.setData(self.spectrumGroups)
-        if self.spectrumGroups:
-            self._selectSpectrumGroup(self.spectrumGroups[0])
+        self._populateSpectruGroupPulldown()
 
         # Pull down list for choosing the results table to save to
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Results Table', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Results Table',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-
         grid = _addColumn(grid)
-        tables = [None] + [table.pid for table in self.project.dataTables]
         self.selectResultsTablePulldown = PulldownList(self.scrollAreaLayout,
                                                        grid=grid,
                                                        gridSpan=(1, 2),
@@ -202,9 +203,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                        clickToShowCallback=self._populateResultsTablePulldown,
                                                        tipText=help['ResultsTable'])
         _setWidgetProperties(self.selectResultsTablePulldown, _setWidth(columnWidths, grid))
-        self.selectResultsTablePulldown.setData(tables)
-        self.selectResultsTablePulldown.setCurrentText(self.resultsTable.pid)
-
+        self.selectResultsTablePulldown.setData(['None'])
 
         # Pull down list for selecting the spectrum to overlay on
         grid = _addRow(grid)
@@ -220,13 +219,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                    clickToShowCallback=self._populateSpectrumPulldown,
                                                    tipText=help['Spectrum'])
         _setWidgetProperties(self.selectSpectrumPulldown, _setWidth(columnWidths, grid))
-        try:
-            spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
-        except:
-            raise Exception("Please create a spectrum group first.")
-        self.selectSpectrumPulldown.setData(spectra)
-        if spectra:
-            self._selectSpectrum(spectra[0])
+        self.selectSpectrumPulldown.setData(['None'])
+        # self.selectSpectrumPulldown.setEnabled(False)
+        self._selectSpectrumGroup('None')
 
         # Table widget for selecting the current metabolite by name.
         grid = _addRow(grid)
@@ -512,6 +507,13 @@ class ProfileByReferenceModule(CcpnModule):
     def _selectSpectrumGroup(self, spectrumGroupID):
         # Call back for selecting the spectrum group to work with.
         # Is called upon plugin launch.
+        if spectrumGroupID == 'None':
+            self.expSpecGroup = None
+            self.selectResultsTablePulldown.setData(['None'])
+            self.selectResultsTablePulldown.setEnabled(False)
+            self.selectSpectrumPulldown.setData(['None'])
+            self.selectSpectrumPulldown.setEnabled(False)
+            return
         self.expSpecGroup = self.project.getByPid(spectrumGroupID)
         tableName = f'{self.expSpecGroup.id}_profile'
         spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
@@ -521,6 +523,10 @@ class ProfileByReferenceModule(CcpnModule):
             resultsTable = self.project.newDataTable(name=tableName, data=tableData)
             self.resultsTables[tableName] = resultsTable
             self.resultsTable = resultsTable
+        else:
+            self.resultsTable = self.resultsTables[tableName]
+        self.selectResultsTablePulldown.setEnabled(True)
+        self._populateResultsTablePulldown()
         # create the simulated spectrum group
         if self.refSpecGroup is None:
             self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
@@ -547,9 +553,10 @@ class ProfileByReferenceModule(CcpnModule):
                                                                            spectrometerFrequencies=[frequency])
                 self.subSpectra[spectrumId].positions = x
                 self.subSpectra[spectrumId].intensities = y
+        self.selectSpectrumPulldown.setEnabled(True)
 
     def _populateSpectruGroupPulldown(self):
-        spectrumGroupList = [None] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
+        spectrumGroupList = ['None'] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
         if self.expSpecGroup is not None:
             index = spectrumGroupList.index(self.expSpecGroup.pid)
         else:
@@ -557,7 +564,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.selectSpectrumGroupPulldown.setData(spectrumGroupList, index=index)
 
     def _selectResultsTable(self, resultsTablePid):
-        if resultsTablePid is None:
+        if resultsTablePid == 'None':
             self.resultsTable = None
             return
         resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
@@ -572,7 +579,7 @@ class ProfileByReferenceModule(CcpnModule):
             self._regenerateSpectraFromResultsTable()
 
     def _populateResultsTablePulldown(self):
-        tableList = [None] + [dataTable.pid for dataTable in self.project.dataTables]
+        tableList = ['None'] + [dataTable.pid for dataTable in self.project.dataTables]
         if self.resultsTable is not None:
             index = tableList.index(self.resultsTable.pid)
         else:
@@ -583,15 +590,21 @@ class ProfileByReferenceModule(CcpnModule):
         # Callback for choosing which spectrum to overlay onto.
         # Stores some useful variables for simulation creation.
         # Is called upon plugin launch.
+        if spectrumId == 'None':
+            self.expSpec = None
+            self.addUnknownSignalButton.setEnabled(False)
+            self._resetControlPanel()
+            return
         self.experimentalSpectrumId = spectrumId
         self.expSpec = self.project.getByPid(spectrumId)
         self.expSpecMeanIntensity = log10(numpy.mean(self.expSpec.intensities[self.expSpec.intensities > 1]))
         self.expSpecLimits = (max(self.expSpec.positions), min(self.expSpec.positions))
         self.expSpecPoints = len(self.expSpec.positions)
         self.expSpecFreq = self.expSpec.spectrometerFrequencies[0]
+        self.addUnknownSignalButton.setEnabled(True)
 
     def _populateSpectrumPulldown(self):
-        spectrumList = [None] + [spectrum.pid for spectrum in self.expSpecGroup.spectra]
+        spectrumList = ['None'] + [spectrum.pid for spectrum in self.expSpecGroup.spectra]
         if self.expSpec is not None:
             index = spectrumList.index(self.expSpec.pid)
         else:
@@ -600,6 +613,8 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
+        if self.expSpec is None:
+            return
         metaboliteName = selectedRow['name'].iloc[0]
         self.metaboliteName = metaboliteName
         self.metaboliteData = selectedRow
@@ -751,7 +766,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
         self._refreshSumAndSubSpectrum()
 
-
     ###############################
     # Temporary Widgets Callbacks #
     ###############################
@@ -826,6 +840,7 @@ class ProfileByReferenceModule(CcpnModule):
         oldPid = data['oldPid']
         self.renameData = data
         pid = data[Notifier.OBJECT].pid
+
     def _displayCreated(self, data):
         # empty callback method reserved for an instance where creating a display needs to notify
         pass
