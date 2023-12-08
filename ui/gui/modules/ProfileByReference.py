@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-07 16:11:20 +0000 (Thu, December 07, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-08 16:17:40 +0000 (Fri, December 08, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -94,6 +94,17 @@ help = {'SpectrumGroup' : 'Select spectrum group',
         'MetaboliteList': 'Select the database to reference from',
         'Metabolite'    : 'Select the metabolite to add to the overlay',
         }
+simulationColumns = ('simulation_type',
+                     'spectrometer_frequency',
+                     'metabolite_concentration',
+                     'concentration_units',
+                     'sample_pH',
+                     'temperature',
+                     'original_database',
+                     'ccpn_database_relative_path',
+                     'spectrum_name',
+                     'sample_name',
+                     'simulation_origin')
 
 
 class ProfileByReferenceModule(CcpnModule):
@@ -129,6 +140,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.subSpectra = OD()
         self.expSpecGroup = None
         self.refSpecGroup = None
+        self.notifiers = []
 
         # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
         # when refreshing the simulation type. The core widgets do not need a dictionary to store them.
@@ -196,9 +208,10 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Pull down list for selecting the spectrum to overlay on
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Spectrum', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Spectrum',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-
         grid = _addColumn(grid)
         self.selectSpectrumPulldown = PulldownList(self.scrollAreaLayout,
                                                    grid=grid,
@@ -217,53 +230,70 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Table widget for selecting the current metabolite by name.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Substance', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Substance',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
 
         grid = _addColumn(grid)
         df = self.metabolites.data
-        self.metabolitesTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._selectMetabolite, borderWidth=4)
+        self.metabolitesTableWidget = Table(self.scrollAreaLayout,
+                                            df=df,
+                                            grid=grid,
+                                            gridSpan=(1, 4),
+                                            selectionCallback=self._selectMetabolite,
+                                            borderWidth=4)
         _setWidgetProperties(self.metabolitesTableWidget, _setWidth([600], grid), 300)
         self.metabolitesTableWidget.setEditable(False)
 
+        # Button widget for creating an unknown signal simulation.
         grid = _addColumn(_addRow(grid))
-        self.addUnknownSignalButton = Button(parent=self.scrollAreaLayout, text='Add Unknown Signal', grid=grid, callback=self._addUnknownSignal)
+        self.addUnknownSignalButton = Button(parent=self.scrollAreaLayout,
+                                             text='Add Unknown Signal',
+                                             grid=grid,
+                                             callback=self._addUnknownSignal)
         _setWidgetProperties(self.addUnknownSignalButton, _setWidth([300], grid), heightType='Minimum')
         self.unknownSignalCount = 0
 
         # Table widget for selecting the simulation of the metabolite.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Simulation', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Simulation',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-
         grid = _addColumn(grid)
-        df = pd.DataFrame(data=None, columns=['simulation_type',
-                                              'spectrometer_frequency',
-                                              'metabolite_concentration',
-                                              'concentration_units',
-                                              'sample_pH',
-                                              'temperature',
-                                              'original_database',
-                                              'ccpn_database_relative_path',
-                                              'spectrum_name',
-                                              'sample_name',
-                                              'simulation_origin'])
-        self.simulationTableWidget = Table(self.scrollAreaLayout, df=df, grid=grid, gridSpan=(1, 4), selectionCallback=self._setupSimulatedSpectrum, borderWidth=4)
+        self.simulationTableWidget = Table(self.scrollAreaLayout,
+                                           df=pd.DataFrame(data=None, columns=simulationColumns),
+                                           grid=grid,
+                                           gridSpan=(1, 4),
+                                           selectionCallback=self._simulationTableSelection,
+                                           borderWidth=4)
         _setWidgetProperties(self.simulationTableWidget, _setWidth([600], grid), 300)
         self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
 
         # Adds widgets for the simulated spectrum peak width.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Width', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Width',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.defaultWidthWidget.value(), decimals=1, step=0.1, grid=grid,
-                                          gridSpan=(1, 1), min=0.1, max=5, callback=self._widthChange)
+        self.widthSpinbox = DoubleSpinbox(self.scrollAreaLayout,
+                                          value=self.defaultWidthWidget.value(),
+                                          decimals=1,
+                                          step=0.1,
+                                          grid=grid,
+                                          gridSpan=(1, 1),
+                                          min=0.1,
+                                          max=5,
+                                          callback=self._widthChange)
         _setWidgetProperties(self.widthSpinbox, _setWidth(columnWidths, grid), hAlign='r')
         self.widthSpinbox.setEnabled(False)
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Hz', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Hz',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
 
         # Adds widgets for the simulated spectrum scale.
@@ -271,14 +301,21 @@ class ProfileByReferenceModule(CcpnModule):
         labelWidget = Label(self.scrollAreaLayout, text='Scale (10^n)', grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        self.scaleSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=self.expSpecMeanIntensity, decimals=3, step=0.001, grid=grid,
-                                          gridSpan=(1, 1), min=-7, max=7, callback=self._scaleChange)
+        self.scaleSpinbox = DoubleSpinbox(self.scrollAreaLayout,
+                                          value=self.expSpecMeanIntensity,
+                                          decimals=3,
+                                          step=0.001,
+                                          grid=grid,
+                                          gridSpan=(1, 1),
+                                          min=-7,
+                                          max=7,
+                                          callback=self._scaleChange)
         _setWidgetProperties(self.scaleSpinbox, _setWidth(columnWidths, grid), hAlign='r')
-        # self._scaleChange()
         self.scaleSpinbox.setEnabled(False)
-
         grid = _addColumn(_addColumn(grid))
-        self.autoScaleButton = Button(parent=self.scrollAreaLayout, text='Auto-Scale', grid=grid,
+        self.autoScaleButton = Button(parent=self.scrollAreaLayout,
+                                      text='Auto-Scale',
+                                      grid=grid,
                                       callback=self._autoScale)
         _setWidgetProperties(self.autoScaleButton, heightType='Minimum')
         self.autoScaleButton.setEnabled(False)
@@ -286,35 +323,56 @@ class ProfileByReferenceModule(CcpnModule):
         # Adds widgets for the simulated spectrum frequency.
         # This widget is disabled unless the simulation is spin-system-based.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Frequency', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Frequency',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        self.frequencySpinbox = DoubleSpinbox(self.scrollAreaLayout, value=round(self.expSpecFreq / 10) * 10, decimals=1, step=10, grid=grid,
-                                              gridSpan=(1, 1), min=10, max=1200, callback=self._frequencyChange,
+        self.frequencySpinbox = DoubleSpinbox(self.scrollAreaLayout,
+                                              value=round(self.expSpecFreq / 10) * 10,
+                                              decimals=1,
+                                              step=10,
+                                              grid=grid,
+                                              gridSpan=(1, 1),
+                                              min=10,
+                                              max=1200,
+                                              callback=self._frequencyChange,
                                               width=200)
         self.frequencySpinbox.setEnabled(False)
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='MHz', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='MHz',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
 
         # Adds widgets for the simulated spectrum global shift.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Global Shift', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='Global Shift',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
-        self.globalShiftSpinbox = DoubleSpinbox(self.scrollAreaLayout, value=0, decimals=4, step=0.0001,
+        self.globalShiftSpinbox = DoubleSpinbox(self.scrollAreaLayout,
+                                                value=0,
+                                                decimals=4,
+                                                step=0.0001,
                                                 grid=grid,
-                                                gridSpan=(1, 1), min=-10, max=10, callback=self._globalShiftChange)
+                                                gridSpan=(1, 1),
+                                                min=-10,
+                                                max=10,
+                                                callback=self._globalShiftChange)
         _setWidgetProperties(self.globalShiftSpinbox, _setWidth(columnWidths, grid), hAlign='r')
         self.globalShiftSpinbox.setEnabled(False)
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='ppm', grid=grid)
+        labelWidget = Label(self.scrollAreaLayout,
+                            text='ppm',
+                            grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addRow(grid)
         self.grid = grid
 
         #### Setup notifiers
-        self.specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
+        self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
                                                onceOnly=True, callback=self._specNameChange)
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
                                                onceOnly=True, callback=self._displayCreated)
@@ -328,6 +386,13 @@ class ProfileByReferenceModule(CcpnModule):
                                              callback=self._stripDeleted)
         self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView',
                                                     onceOnly=True, callback=self._spectrumViewDeleted)
+        self.notifiers = [self._specNameChangeNotifier,
+                          self._createDisplayNotifier,
+                          self._createStripNotifier,
+                          self._createSpectrumViewNotifier,
+                          self._deleteDisplayNotifier,
+                          self._deleteStripNotifier,
+                          self._deleteSpectrumViewNotifier]
 
         Spacer(self.scrollAreaLayout, 5, 5, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding,
                grid=(grid[0] + 1, 10),
@@ -399,7 +464,6 @@ class ProfileByReferenceModule(CcpnModule):
         # Sets the scale of the current simulation and updates the results table.
         scale = 10**self.scaleSpinbox.value()
         integration = scale * self.simulatedSpectrum.widthScale
-        # self.resultsTable.data.at[self.simulatedSpectrum.spectrum.pid, 'intensity'] = integration
         self.simulatedSpectrum.scaleSpectrum(scale)
         self._refreshSumAndSubSpectrum()
 
@@ -492,16 +556,16 @@ class ProfileByReferenceModule(CcpnModule):
         if resultsTablePid is None:
             self.resultsTable = None
             return
-        resultsTable = self.project.getByPid(resultsTablePid)
-        data = resultsTable.data
-        resultsSpectra = list(set(data['spectrum']))
+        resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
         resultsSpectra.sort()
         expSpectraPids = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
         expSpectraPids.sort()
-        if resultsSpectra == expSpectraPids or resultsSpectra == []:
-            self.resultsTable = self.project.getByPid(resultsTablePid)
+        if any([item not in expSpectraPids for item in resultsSpectra]) and resultsSpectra != []:
+            raise Exception(f'Some spectra are missing from the spectrum group provided.\nMissing spectra are: {[item for item in resultsSpectra if item not in expSpectraPids]}')
         else:
-            raise Exception(f'Spectra in the results table do not match the spectrum group spectra.\nGot {resultsSpectra}\nNeed{expSpectraPids}')
+            self.resultsTable = self.project.getByPid(resultsTablePid)
+        if len(resultsSpectra) > 0:
+            self._regenerateSpectraFromResultsTable()
 
     def _populateResultsTablePulldown(self):
         tableList = [None] + [dataTable.pid for dataTable in self.project.dataTables]
@@ -573,63 +637,20 @@ class ProfileByReferenceModule(CcpnModule):
         data['name'] = self.metaboliteName
         self.metaboliteData = pd.DataFrame(data, columns=self.metabolites.data.columns, index=[len(self.metabolites.data)])
 
-    def _setupSimulatedSpectrum(self, newRow, previousRow, selectedRow, lastRow):
-        # Call back to create the simulation and all the necessary Analysis objects, including substances and samples.
+    def _simulationTableSelection(self, newRow, previousRow, selectedRow, lastRow):
+        # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
-        name = f'{self.metaboliteName}_{selectedRow["simulation_type"].iloc[0]}'
         spectrumId = selectedRow['spectrum_name'].iloc[0]
         origin = selectedRow['simulation_origin'].iloc[0]
-        metaboliteName = self.metaboliteData['name'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
+        sampleId = selectedRow["sample_name"].iloc[0]
         self.widthSpinbox.setEnabled(True)
         self.scaleSpinbox.setEnabled(True)
         self.autoScaleButton.setEnabled(True)
         self.frequencySpinbox.setEnabled(simulationType == 'spin_system')
         self.globalShiftSpinbox.setEnabled(True)
-        self.simulatedSpectrumId = spectrumId
-        self.metaboliteName = metaboliteName
         if spectrumId not in self.metaboliteSimulations:  # Generate a new simulation, along with the substance and sample objects.
-            if simulationType == 'spin_system' or origin == 'unknown_substance':
-                frequency = round(self.expSpecFreq / 10) * 10
-            else:
-                frequency = round(float(selectedRow['spectrometer_frequency'].iloc[0])/10)*10
-            # Todo: fix datatype problem if there is no recorded frequency
-            if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
-                fileData = self.caller.getFileData(f'{self.metaboliteName}.nef')
-                self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{self.metaboliteName}.metabolite'])
-                self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{selectedRow["sample_name"].iloc[0]}'])
-                multiplets, signals, ssm = self.caller.getSimulationData(fileData, spectrumId)
-                self.simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
-                                                                                multiplets=multiplets,
-                                                                                signals=signals,
-                                                                                ssm=ssm,
-                                                                                frequency=frequency,
-                                                                                points=self.expSpecPoints,
-                                                                                limits=self.expSpecLimits)
-                self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
-                self.sample.spectra = (self.simulatedSpectrum.spectrum,)
-                # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
-                # sampleComponent = self.sample.newSampleComponent(name=name,
-                #                                                  labelling='metabolite',
-                #                                                  role='Compound',
-                #                                                  concentrationUnit=None,
-                #                                                  concentration=None)
-                if simulationType == 'spin_system':
-                    self.simulatedSpectrum.setFrequency(frequency)
-
-            else:  # Generate a new simulation from scratch for an unknown substance.
-                self.simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
-                                                                            frequency=frequency,
-                                                                            points=self.expSpecPoints,
-                                                                            limits=self.expSpecLimits)
-                self.substance = self.simulator.buildCcpnSubstance(name=name)
-                self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
-                self.sample, sampleComponent = self.simulator.buildCcpnSample(name=name)
-                self.sample.spectra = (self.simulatedSpectrum.spectrum,)
-            self.metaboliteSimulations[spectrumId] = self.simulatedSpectrum
-            self.simulatedSpectra.append(self.simulatedSpectrum)
-            self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
-            self._refreshSumAndSubSpectrum()
+            self._setupSimulatedSpectrum(spectrumId)
         else:
             # Reconstruct the simulated spectrum based off the old record.
             self.simulatedSpectrum = self.metaboliteSimulations[spectrumId]
@@ -667,6 +688,57 @@ class ProfileByReferenceModule(CcpnModule):
         self.grid = _addRow(self.grid)
         self.temporaryButtons['confirmSimulationButton'] = Button(parent=self.scrollAreaLayout, text='Confirm Simulation', grid=self.grid, gridspan=(2, 2), callback=self._confirmSimulation)
         _setWidgetProperties(self.temporaryButtons['confirmSimulationButton'], heightType='Minimum', width=300, height=50)
+
+    def _setupSimulatedSpectrum(self, simId):
+        # Call back to create the simulation and all the necessary Analysis objects, including substances and samples.
+        self.simulatedSpectrumId = simId
+        if simId.startswith('pure_unknown'):
+            origin = 'unknown_substance'
+        else:
+            origin = 'database'
+            sampleId = f'pure_{self.metaboliteName}'
+        frequency = round(self.expSpecFreq / 10) * 10
+        # Todo: fix datatype problem if there is no recorded frequency
+        if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
+            fileData = self.caller.getFileData(f'{self.metaboliteName}.nef')
+            simulationType = fileData[simId]['ccpn_spectrum_type']
+            if simulationType != 'spin_system' and origin != 'unknown_substance':
+                frequency = round(float(fileData[simId]['nef_spectrum_dimension'].data[0]['spectrometer_frequency']) / 10) * 10
+            self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{self.metaboliteName}.metabolite'])
+            self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
+            multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
+            self.simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
+                                                                            multiplets=multiplets,
+                                                                            signals=signals,
+                                                                            ssm=ssm,
+                                                                            frequency=frequency,
+                                                                            points=self.expSpecPoints,
+                                                                            limits=self.expSpecLimits)
+            self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
+            self.sample.spectra = (self.simulatedSpectrum.spectrum,)
+            # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
+            # sampleComponent = self.sample.newSampleComponent(name=name,
+            #                                                  labelling='metabolite',
+            #                                                  role='Compound',
+            #                                                  concentrationUnit=None,
+            #                                                  concentration=None)
+            if simulationType == 'spin_system':
+                self.simulatedSpectrum.setFrequency(frequency)
+        else:  # Generate a new simulation from scratch for an unknown substance.
+            self.simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
+                                                                        frequency=frequency,
+                                                                        points=self.expSpecPoints,
+                                                                        limits=self.expSpecLimits)
+            self.substance = self.simulator.buildCcpnSubstance(name='unknown_substance')
+            self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
+            self.sample, sampleComponent = self.simulator.buildCcpnSample(name='unknown_substance')
+            self.sample.spectra = (self.simulatedSpectrum.spectrum,)
+        self._scaleChange()
+        self.metaboliteSimulations[simId] = self.simulatedSpectrum
+        self.simulatedSpectra.append(self.simulatedSpectrum)
+        self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
+        self._refreshSumAndSubSpectrum()
+
 
     ###############################
     # Temporary Widgets Callbacks #
@@ -924,6 +996,12 @@ class ProfileByReferenceModule(CcpnModule):
                 value = widget.value()
         return value
 
+    def _resetControlPanel(self):
+        self._clearSignalWidgets()
+        self.simulationTableWidget.updateDf(pd.DataFrame(data=None, columns=simulationColumns))
+        for widget in [self.widthSpinbox, self.scaleSpinbox, self.frequencySpinbox, self.globalShiftSpinbox]:
+            widget.setEnabled(False)
+
     def _clearSignalWidgets(self):
         # Properly deletes all temporary widgets that control multiplet location and removes them from their respective
         # ODs
@@ -939,6 +1017,30 @@ class ProfileByReferenceModule(CcpnModule):
             line = self.temporaryInfiniteLines.pop(key)
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
+
+    def _regenerateSpectraFromResultsTable(self):
+        """
+        This method regenerates the simulation state from a dataTable.
+        """
+        # for spectrum in self.simulatedSpectra:
+        #     spectrum.delete()
+        self.simulatedSpectra = []
+        self.metaboliteSimulations = OD()
+        self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
+        self._resetControlPanel()
+        for index, row in self.resultsTable.data.iterrows():
+            self.metaboliteName = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
+            self._selectSpectrum(row['spectrum'])
+            specId = row['simulated_spectrum']
+            self._setupSimulatedSpectrum(specId)
+            pass
+
+    def _closeModule(self):
+        """Re-implementation of closeModule function from CcpnModule to unregister notification """
+        for notifier in self.notifiers:
+            if notifier is not None:
+                notifier.unRegister()
+        super(ProfileByReferenceModule, self)._closeModule()
 
 
 if __name__ == '__main__':
