@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-08 17:33:10 +0000 (Fri, December 08, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-12 15:16:27 +0000 (Tue, December 12, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -144,6 +144,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpecMeanIntensity = 0
         self.expSpecFreq = 0
         self.refSpecGroup = None
+        self.simulatedSpectrum = None
         self.notifiers = []
 
         # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
@@ -423,7 +424,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _setDisplay(self, displayId):
         self._clearInfiniteLines()
         if displayId != 'None':
-            self.display = self.project.getByPid(f'GD:{displayId}')
+            self.display = self.project.getByPid(displayId)
             if self.isSimulation:
                 if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
                     self._addInfiniteLinesToDisplay(self.display)
@@ -457,10 +458,11 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _scaleChange(self):
         # Sets the scale of the current simulation and updates the results table.
-        scale = 10**self.scaleSpinbox.value()
-        integration = scale * self.simulatedSpectrum.widthScale
-        self.simulatedSpectrum.scaleSpectrum(scale)
-        self._refreshSumAndSubSpectrum()
+        if self.simulatedSpectrum is not None:
+            scale = 10**self.scaleSpinbox.value()
+            integration = scale * self.simulatedSpectrum.widthScale
+            self.simulatedSpectrum.scaleSpectrum(scale)
+            self._refreshSumAndSubSpectrum()
 
     def _autoScale(self):
         maxScore = 0
@@ -480,9 +482,10 @@ class ProfileByReferenceModule(CcpnModule):
     def _frequencyChange(self):
         # Sets the frequency of the current simulation.
         # Is not used unless the simulation is spin-system-based.
-        frequency = self.frequencySpinbox.value()
-        self.simulatedSpectrum.setFrequency(frequency)
-        self._refreshSumAndSubSpectrum()
+        if self.simulatedSpectrum is not None:
+            frequency = self.frequencySpinbox.value()
+            self.simulatedSpectrum.setFrequency(frequency)
+            self._refreshSumAndSubSpectrum()
 
     def _globalShiftChange(self):
         # Moves all multiplet signals simultaneously.
@@ -598,9 +601,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.experimentalSpectrumId = spectrumId
         self.expSpec = self.project.getByPid(spectrumId)
         self.expSpecMeanIntensity = log10(numpy.mean(self.expSpec.intensities[self.expSpec.intensities > 1]))
+        self.scaleSpinbox.setValue(self.expSpecMeanIntensity)
         self.expSpecLimits = (max(self.expSpec.positions), min(self.expSpec.positions))
         self.expSpecPoints = len(self.expSpec.positions)
         self.expSpecFreq = self.expSpec.spectrometerFrequencies[0]
+        self.frequencySpinbox.setValue(round(self.expSpecFreq / 10) * 10)
         self.addUnknownSignalButton.setEnabled(True)
 
     def _populateSpectrumPulldown(self):
