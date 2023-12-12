@@ -18,7 +18,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-12 15:16:27 +0000 (Tue, December 12, 2023) $"
+__dateModified__ = "$dateModified: 2023-12-12 17:06:49 +0000 (Tue, December 12, 2023) $"
 __version__ = "$Revision: 3.2.0 $"
 #=========================================================================================
 # Created
@@ -86,6 +86,11 @@ from scipy import spatial
 # Widths in pixels for nice widget alignments, length depends on the number of fixed columns in the plugin.
 # Variable number of columns will take the last value in the list
 columnWidths = [200, 150]
+ALL = '<Use all>'
+UseCurrent = '<Use active>'
+IncludeCurrent = '<Current Strip>'
+UseLastOpened = '<Use last opened>'  # used for last opened display
+NO_STRIP = 'noStrip'
 
 # Set some tooltip texts
 help = {'SpectrumGroup' : 'Select spectrum group',
@@ -154,7 +159,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.temporaryInfiniteLines = OD()
         self.temporaryButtons = OD()
 
-        self.display = None
         self.isSimulation = False
 
         #### Settings widgets
@@ -402,42 +406,37 @@ class ProfileByReferenceModule(CcpnModule):
         l = Label(self.settingsWidget, 'Default Line Width:', grid=(si, 0))
         self.defaultWidthWidget = DoubleSpinbox(self.settingsWidget, value=1, decimals=1, step=0.1, grid=(si, 1), min=0.1, max=5)
 
-        # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
-        # already open when the module is created, it will automatically pick the most recently created spectrum display
-        labelWidget = Label(self.settingsWidget, 'Spectrum Display', grid=(1, 0))
-        displays = ['None'] + [display.pid for display in self.mainWindow.spectrumDisplays]
-        self.displayPulldown = PulldownList(self.settingsWidget, grid=(1, 1), texts=displays, index=len(displays) - 1,
-                                            callback=self._setDisplay,
-                                            clickToShowCallback=self._populatedDisplayPulldown)
-        self.displayPulldown.setIndex(len(displays) - 1)
+        si += 1
+        displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
+        # texts = [defaultSpectrum.pid] if (defaultSpectrum and defaultSpectrum is not NO_STRIP) else ([ALL] + displayText)
+        self.displaysWidget = SpectrumDisplaySelectionWidget(self.settingsWidget,
+                                                             self.mainWindow,
+                                                             grid=(si, 0),
+                                                             gridSpan=(1, 1),
+                                                             texts=([ALL] + displayText),
+                                                             displayText=[],
+                                                             objectWidgetChangedCallback=self._displayWidgetChanged,
+                                                             labelText='Display(s) ')
 
-        labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(2, 0))
-        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text=None, grid=(2, 1),
+        si += 1
+        labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(si, 0))
+        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text=None, grid=(si, 1),
                                                  gridSpan=(1, 2))
-        self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(2, 3),
+        self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(si, 3),
                                                    gridSpan=(1, 1), callback=self._browseForDatabase)
 
     ##############################
     # Settings Widgets callbacks #
     ##############################
 
-    def _setDisplay(self, displayId):
+    def _displayWidgetChanged(self):
+        """Handle adding/removing items from display selection
+        """
         self._clearInfiniteLines()
-        if displayId != 'None':
-            self.display = self.project.getByPid(displayId)
+        for display in self.displaysWidget.getDisplays():
             if self.isSimulation:
-                if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
-                    self._addInfiniteLinesToDisplay(self.display)
-        else:
-            self.display = None
-
-    def _populatedDisplayPulldown(self):
-        displays = ['None'] + [spectrumDisplay.pid for spectrumDisplay in self.mainWindow.spectrumDisplays]
-        if self.display is not None:
-            index = displays.index(self.display.pid)
-        else:
-            index = 0
-        self.displayPulldown.setData(displays, index=index)
+                if self.simulatedSpectrum.spectrum in display.strips[0].spectra:
+                    self._addInfiniteLinesToDisplay(display)
 
     def _browseForDatabase(self):
         dialog = NefFileDialog(_useDirectoryOnly=True)
@@ -857,7 +856,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
         if self.isSimulation:
-            if spectrumView.spectrum == self.simulatedSpectrum.spectrum and spectrumView.strip.spectrumDisplay == self.display:
+            if spectrumView.spectrum == self.simulatedSpectrum.spectrum and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
                 # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a
                 #  display when a spectrum is added to a display with multiple strips.
                 if spectrumView.strip.id.endswith('1'):
@@ -867,9 +866,7 @@ class ProfileByReferenceModule(CcpnModule):
                     self._addInfiniteLinesToStrip(spectrumView.strip)
 
     def _displayDeleted(self, data):
-        display = data[Notifier.OBJECT]
-        if display == self.display:
-            self.displayPulldown.setIndex(0)
+        pass
 
     def _stripDeleted(self, data):
         # empty callback method reserved for an instance where deleting a strip a display needs to notify
@@ -959,10 +956,11 @@ class ProfileByReferenceModule(CcpnModule):
             self.temporaryButtons[f'Multiplet{index}AutoFit'] = Button(parent=self.scrollAreaLayout, text='Auto-Fit', grid=grid, callback=autoFitMultiplet)
             _setWidgetProperties(self.temporaryButtons[f'Multiplet{index}AutoFit'], heightType='Minimum')
 
-        if origin == 'UnknownSignal' and self.display is not None:
-            if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
-                for strip in self.display.strips:
-                    self._addNewInfiniteLine(strip, index, doubleSpinboxWidget)
+        if origin == 'UnknownSignal':
+            for display in self.displaysWidget.getDisplays():
+                if self.simulatedSpectrum.spectrum in display.strips[0].spectra:
+                    for strip in display.strips:
+                        self._addNewInfiniteLine(strip, index, doubleSpinboxWidget)
         return doubleSpinboxWidget
 
     def _refreshSumAndSubSpectrum(self):
