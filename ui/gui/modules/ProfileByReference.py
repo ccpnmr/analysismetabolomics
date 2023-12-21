@@ -1044,8 +1044,8 @@ class ProfileByReferenceModule(CcpnModule):
         scores = []
         for center in centers:
             minShift, maxShift = (center - 0.05, center + 0.05)
-            minIndex = (numpy.abs(self.expSpec.positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.expSpec.positions - maxShift)).argmin()
+            minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
             scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
         return sum(scores)/len(scores)
 
