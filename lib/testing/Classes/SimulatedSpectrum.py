@@ -92,22 +92,6 @@ class SimulatedSpectrum:
         self.storedLineshape = storedLineshape
         self.setSpectrumLineshape()
 
-    # def __init__(self, peakList=[], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
-    #     from copy import deepcopy
-    #     self.signals = peakList
-    #     self.originalMultiplets = multiplets
-    #     self.multiplets = deepcopy(multiplets)
-    #     self.ssm = spinSystemMatrix
-    #     if spinSystemMatrix is not None:
-    #         self.originalSpinSystemMatrix = spinSystemMatrix.copy()
-    #     self.heightScale = 1
-    #     self.frequency = frequency
-    #     self.width = 1
-    #     self.globalShift = 0
-    #     self.points = points
-    #     self.limits = limits
-    #     self.function = function
-
     #####################################
     # Global simulated spectrum methods #
     #####################################

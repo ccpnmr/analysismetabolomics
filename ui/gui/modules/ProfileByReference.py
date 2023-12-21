@@ -202,17 +202,16 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         resultsTables = []
-        self.selectResultsTablePulldown = PulldownList(self.scrollAreaLayout,
+        self.profileTableWidget = PulldownList(self.scrollAreaLayout,
                                                        grid=grid,
                                                        gridSpan=(1, 2),
-                                                       callback=self._selectResultsTable,
+                                                       callback=self._selectProfileTable,
                                                        texts=resultsTables,
                                                        headerText='> select-to-choose <',
                                                        headerEnabled=True,
-                                                       clickToShowCallback=self._populateResultsTablePulldown,
+                                                       clickToShowCallback=self._populateProfileTableWidget,
                                                        tipText=help['ResultsTable'])
-        _setWidgetProperties(self.selectResultsTablePulldown, _setWidth(columnWidths, grid))
-        # self.selectResultsTablePulldown.setData(['None'])
+        _setWidgetProperties(self.profileTableWidget, _setWidth(columnWidths, grid))
 
         # Widget for selecting the spectra to overlay on
         grid = _addRow(grid)
@@ -515,12 +514,12 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
 
-    def _selectResultsTable(self, resultsTablePid):
-        if resultsTablePid == 'None':
-            self.resultsTable = None
+    def _selectProfileTable(self, profileTablePid):
+        if profileTablePid == 'None':
+            self.profileTable = None
             return
-        self.resultsTable = self.project.getByPid(resultsTablePid)
-        resultsSpectra = list(set(self.resultsTable.data['spectrum']))
+        self.profileTable = self.project.getByPid(profileTablePid)
+        resultsSpectra = list(set(self.profileTable.data['spectrum']))
         if len(resultsSpectra) > 0:
             self._regenerateSpectraFromResultsTable()
         # resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
@@ -534,16 +533,11 @@ class ProfileByReferenceModule(CcpnModule):
         # if len(resultsSpectra) > 0:
         #     self._regenerateSpectraFromResultsTable()
 
-    def _populateResultsTablePulldown(self):
+    def _populateProfileTableWidget(self):
         tableList = [dataTable.pid for dataTable in self.project.dataTables]
-        self.selectResultsTablePulldown.setData(tableList,
+        self.profileTableWidget.setData(tableList,
                                                 headerText='> select-to-choose <',
                                                 headerEnabled=True,)
-        # if self.resultsTable is not None:
-        #     index = tableList.index(self.resultsTable.pid)
-        # else:
-        #     index = 0
-        # self.selectResultsTablePulldown.setData(tableList, index=index)
 
     def _spectrumWidgetChanged(self):
         self.expSpectra = self.spectrumWidget.getSpectra()
@@ -1054,12 +1048,20 @@ class ProfileByReferenceModule(CcpnModule):
         self.metaboliteSimulations = OD()
         self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
         self._resetControlPanel()
-        for index, row in self.resultsTable.data.iterrows():
+        for index, row in self.profileTable.data.iterrows():
             self.metaboliteName = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
-            self._selectSpectrum(row['spectrum'])
-            specId = row['simulated_spectrum']
-            self._setupSimulatedSpectrum(specId)
-            pass
+            if row['spectrum'] in [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]:
+                specId = row['simulated_spectrum']
+                expSpec = self.project.getByPid(row['spectrum'])
+                if expSpec not in self.expSpectra:
+                    self.expSpectra.append(expSpec)
+                self._generateSubAndSumSpectra(expSpec)
+                self._setupSimulatedSpectrum(specId)
+                self.widthSpinbox.setValue(row['line_width'])
+                self.scaleSpinbox.setValue(row['intensity'])
+                for key in [key for key in self.temporarySpinboxes if key.endswith('ChemicalShift')]:
+                    self.temporarySpinboxes[key].setValue(row[f"multiplet_{key.removeprefix('Multiplet').removesuffix('ChemicalShift')}_center"])
+                self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].spectrum.intensities
 
     def _closeModule(self):
         """Re-implementation of closeModule function from CcpnModule to unregister notification """

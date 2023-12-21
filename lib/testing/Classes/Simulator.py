@@ -161,6 +161,7 @@ class Simulator:
                                                 positions=x,
                                                 pointCounts=[len(x)],
                                                 spectrometerFrequencies=[frequency])
+        spectrum.setSliceData(y)
         simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
         return simspec
 
@@ -204,12 +205,13 @@ class Simulator:
         x, y = createLineshape(peaklist=[],
                                points=points,
                                limits=limits)
-        spectrum = self.project.newEmptySpectrum(['1H'],
-                                                 name=name,
-                                                 intensities=y,
-                                                 positions=x,
-                                                 pointCounts=[len(x)],
-                                                 spectrometerFrequencies=[frequency])
+        spectrum = self.project.newHdf5Spectrum(['1H'],
+                                                name=name,
+                                                intensities=y,
+                                                positions=x,
+                                                pointCounts=[len(x)],
+                                                spectrometerFrequencies=[frequency])
+        spectrum.setSliceData(y)
         simulatedSpectrum = SimulatedSpectrum(spectrum)
         return simulatedSpectrum
 
