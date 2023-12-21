@@ -61,7 +61,6 @@ from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
-from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.util.nef import GenericStarParser, StarIo
@@ -71,11 +70,14 @@ from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
-# from ccpn.AnalysisMetabolomics.lib.testing.Classes.DatabaseCallerSql import DatabaseCaller
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
+from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
-from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget
+from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
+from ccpn.core.SpectrumGroup import SpectrumGroup
+from ccpn.core.Spectrum import Spectrum
+from ccpn.core.DataTable import DataTable
 from scipy import spatial
 
 
@@ -91,6 +93,7 @@ UseCurrent = '<Use active>'
 IncludeCurrent = '<Current Strip>'
 UseLastOpened = '<Use last opened>'  # used for last opened display
 NO_STRIP = 'noStrip'
+SelectToAdd = '> select-to-add <'
 
 # Set some tooltip texts
 help = {'SpectrumGroup' : 'Select spectrum group',
@@ -135,21 +138,20 @@ class ProfileByReferenceModule(CcpnModule):
         showInfo('Disclaimer',
                  'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING THE PROJECT DOES NOT YET SAVE METABOLITE PROFILING. IF YOU WANT TO USE PROFILING RESULTS FROM Profile By Reference MAKE SURE YOU EXPORT THE deconv_ DATA TABLE BEFORE CLOSING THE PROJECT.')
 
-        # Create ORDERED dictionary to store all parameters for the run
-        # deepcopy doesn't work on dictionaries with the qt widgets, so to get a separation of gui widgets and values for storage
-        # it is needed to create the two dictionaries alongside each other
-        self.resultsTables = OD()
+        # self.resultsTables = OD()
+        self.resultsTable = None
+        self.profileTable = None
         self.metaboliteSimulations = OD()
-        self.simulatedSpectra = []
+        self.simulatedSpectrum = None
         self.sumSpectra = OD()
         self.subSpectra = OD()
+        self.expSpectrumGroups = []
         self.expSpecGroup = None
-        self.resultsTable = None
-        self.expSpec = None
-        self.expSpecMeanIntensity = 0
-        self.expSpecFreq = 0
+        self.expSpectra = []
+        # self.expSpec = None
+        # self.expSpecMeanIntensity = 0
+        # self.expSpecFreq = 0
         self.refSpecGroup = None
-        self.simulatedSpectrum = None
         self.notifiers = []
 
         # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
@@ -179,54 +181,51 @@ class ProfileByReferenceModule(CcpnModule):
 
         grid = (0, 4)
 
-        # Pull down list for selecting the spectrum group to overlay on.
+        # Widget for selecting the spectrum groups to overlay on.
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Spectrum Group', grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-
-        grid = _addColumn(grid)
-        self.selectSpectrumGroupPulldown = PulldownList(self.scrollAreaLayout,
-                                                        grid=grid,
-                                                        gridSpan=(1, 2),
-                                                        callback=self._selectSpectrumGroup,
-                                                        clickToShowCallback=self._populateSpectruGroupPulldown,
-                                                        tipText=help['SpectrumGroup'])
-        _setWidgetProperties(self.selectSpectrumGroupPulldown, _setWidth(columnWidths, grid))
-        self._populateSpectruGroupPulldown()
+        sgText = [sg.pid for sg in self.project.spectrumDisplays]
+        # texts = [defaultSpectrum.pid] if (defaultSpectrum and defaultSpectrum is not NO_STRIP) else ([ALL] + displayText)
+        self.spectrumGroupWidget = Proton1DSpectrumGroupSelectionWidget(self.scrollAreaLayout,
+                                                                        self.mainWindow,
+                                                                        grid=grid,
+                                                                        gridSpan=(1, 2),
+                                                                        standardListItems=[],
+                                                                        displayText=[],
+                                                                        objectWidgetChangedCallback=self._spectrumGroupWidgetChanged,
+                                                                        labelText='Spectrum Group(s) ')
 
         # Pull down list for choosing the results table to save to
         grid = _addRow(grid)
         labelWidget = Label(self.scrollAreaLayout,
-                            text='Results Table',
+                            text='Profile Table',
                             grid=grid)
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
+        resultsTables = []
         self.selectResultsTablePulldown = PulldownList(self.scrollAreaLayout,
                                                        grid=grid,
                                                        gridSpan=(1, 2),
                                                        callback=self._selectResultsTable,
+                                                       texts=resultsTables,
+                                                       headerText='> select-to-choose <',
+                                                       headerEnabled=True,
                                                        clickToShowCallback=self._populateResultsTablePulldown,
                                                        tipText=help['ResultsTable'])
         _setWidgetProperties(self.selectResultsTablePulldown, _setWidth(columnWidths, grid))
-        self.selectResultsTablePulldown.setData(['None'])
+        # self.selectResultsTablePulldown.setData(['None'])
 
-        # Pull down list for selecting the spectrum to overlay on
+        # Widget for selecting the spectra to overlay on
         grid = _addRow(grid)
-        labelWidget = Label(self.scrollAreaLayout,
-                            text='Spectrum',
-                            grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        grid = _addColumn(grid)
-        self.selectSpectrumPulldown = PulldownList(self.scrollAreaLayout,
-                                                   grid=grid,
-                                                   gridSpan=(1, 2),
-                                                   callback=self._selectSpectrum,
-                                                   clickToShowCallback=self._populateSpectrumPulldown,
-                                                   tipText=help['Spectrum'])
-        _setWidgetProperties(self.selectSpectrumPulldown, _setWidth(columnWidths, grid))
-        self.selectSpectrumPulldown.setData(['None'])
-        # self.selectSpectrumPulldown.setEnabled(False)
-        self._selectSpectrumGroup('None')
+        spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
+        self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
+                                                               self.scrollAreaLayout,
+                                                               self.mainWindow,
+                                                               grid=grid,
+                                                               gridSpan=(1, 2),
+                                                               texts=([ALL] + spText),
+                                                               displayText=[],
+                                                               objectWidgetChangedCallback=self._spectrumWidgetChanged,
+                                                               labelText='Spectra ')
 
         # Table widget for selecting the current metabolite by name.
         grid = _addRow(grid)
@@ -302,7 +301,7 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         self.scaleSpinbox = DoubleSpinbox(self.scrollAreaLayout,
-                                          value=self.expSpecMeanIntensity,
+                                          value=0,
                                           decimals=3,
                                           step=0.001,
                                           grid=grid,
@@ -329,7 +328,7 @@ class ProfileByReferenceModule(CcpnModule):
         _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
         grid = _addColumn(grid)
         self.frequencySpinbox = DoubleSpinbox(self.scrollAreaLayout,
-                                              value=round(self.expSpecFreq / 10) * 10,
+                                              value=500,
                                               decimals=1,
                                               step=10,
                                               grid=grid,
@@ -371,7 +370,7 @@ class ProfileByReferenceModule(CcpnModule):
         grid = _addRow(grid)
         self.grid = grid
 
-        #### Setup notifiers
+        # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
                                                onceOnly=True, callback=self._specNameChange)
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
@@ -417,6 +416,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                              displayText=[],
                                                              objectWidgetChangedCallback=self._displayWidgetChanged,
                                                              labelText='Display(s) ')
+        self.displaysWidget.listWidget.addItem(ALL)
 
         si += 1
         labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(si, 0))
@@ -487,137 +487,131 @@ class ProfileByReferenceModule(CcpnModule):
             self._refreshSumAndSubSpectrum()
 
     def _globalShiftChange(self):
-        # Moves all multiplet signals simultaneously.
-        # Works by changing the values of each multiplet spinbox.
-        # Has the multipletUpdateStatus variable to prevent multiple recreations of the same simulation, thus speeding
-        # up the process.
+        """Moves all multiplet signals simultaneously.
+        Works by changing the values of each multiplet spinbox.
+        Has the multipletUpdateStatus variable to prevent multiple recreations of the same simulation, thus speeding
+        up the process."""
         shift = self.globalShiftSpinbox.value()
         difference = shift - self.simulatedSpectrum.globalShift
-        multipletWidgetList = [widget for widget in self.temporarySpinboxes if widget.endswith('ChemicalShift')]
-        if len(multipletWidgetList) > 0:
+        multipletWidgetIdList = [widget for widget in self.temporarySpinboxes if widget.endswith('ChemicalShift')]
+        if len(multipletWidgetIdList) > 0:
             self.multipletUpdateStatus = False
-            for widgetNum, widget in enumerate(multipletWidgetList):
-                if widgetNum + 1 == len(multipletWidgetList):
-                    self.multipletUpdateStatus = True
-                self.temporarySpinboxes[widget].setValue(self.temporarySpinboxes[widget].value() + difference)
+            for widgetNum, widgetId in enumerate(multipletWidgetIdList):
+                # if widgetNum + 1 == len(multipletWidgetList):
+                #     self.multipletUpdateStatus = True
+                self.temporarySpinboxes[widgetId].setValue(self.temporarySpinboxes[widgetId].value() + difference)
+            self.multipletUpdateStatus = True
         else:
             self.simulatedSpectrum.peakList = [(peak[0] + difference, peak[1], peak[2], peak[3]) for peak in self.simulatedSpectrum.peakList]
+        if self.simulatedSpectrum.ssm is not None:
+            self.simulatedSpectrum.updateLineshapeFromSpinSystem()
+        else:
             self.simulatedSpectrum.setSpectrumLineshape()
         self.simulatedSpectrum.globalShift = shift
         self._refreshSumAndSubSpectrum()
 
-    def _selectSpectrumGroup(self, spectrumGroupID):
-        # Call back for selecting the spectrum group to work with.
-        # Is called upon plugin launch.
-        if spectrumGroupID == 'None':
-            self.expSpecGroup = None
-            self.selectResultsTablePulldown.setData(['None'])
-            self.selectResultsTablePulldown.setEnabled(False)
-            self.selectSpectrumPulldown.setData(['None'])
-            self.selectSpectrumPulldown.setEnabled(False)
-            return
-        self.expSpecGroup = self.project.getByPid(spectrumGroupID)
-        tableName = f'{self.expSpecGroup.id}_profile'
-        spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
-        if tableName not in self.resultsTables:
-            # tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
-            tableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
-            resultsTable = self.project.newDataTable(name=tableName, data=tableData)
-            self.resultsTables[tableName] = resultsTable
-            self.resultsTable = resultsTable
-        else:
-            self.resultsTable = self.resultsTables[tableName]
-        self.selectResultsTablePulldown.setEnabled(True)
-        self._populateResultsTablePulldown()
-        # create the simulated spectrum group
-        if self.refSpecGroup is None:
-            self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
-        for spectrumId in spectra:
-            spectrum = self.project.getByPid(spectrumId)
-            limits = (max(spectrum.positions), min(spectrum.positions))
-            points = len(spectrum.positions)
-            frequency = spectrum.spectrometerFrequencies[0]
-            x = numpy.linspace(limits[0], limits[1], points)
-            y = numpy.zeros(points)
-            if spectrumId not in self.sumSpectra:
-                self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
-                                                                           name=f"Sum_Reference_{spectrumId}",
-                                                                           intensities=y,
-                                                                           positions=x,
-                                                                           spectrometerFrequencies=[frequency])
-                self.sumSpectra[spectrumId].positions = x
-                self.sumSpectra[spectrumId].intensities = y
-            if spectrumId not in self.subSpectra:
-                self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
-                                                                           name=f"Subtraction_Reference_{spectrumId}",
-                                                                           intensities=y,
-                                                                           positions=x,
-                                                                           spectrometerFrequencies=[frequency])
-                self.subSpectra[spectrumId].positions = x
-                self.subSpectra[spectrumId].intensities = y
-        self.selectSpectrumPulldown.setEnabled(True)
+    # def _selectSpectrumGroup(self, spectrumGroupID):
+    #     # Call back for selecting the spectrum group to work with.
+    #     # Is called upon plugin launch.
+    #     if spectrumGroupID == 'None':
+    #         self.expSpecGroup = None
+    #         self.selectResultsTablePulldown.setData(['None'])
+    #         self.selectResultsTablePulldown.setEnabled(False)
+    #         self.selectSpectrumPulldown.setData(['None'])
+    #         self.selectSpectrumPulldown.setEnabled(False)
+    #         return
+    #     self.expSpecGroup = self.project.getByPid(spectrumGroupID)
+    #     tableName = f'{self.expSpecGroup.id}_profile'
+    #     spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
+    #     if tableName not in self.resultsTables:
+    #         # tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
+    #         tableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+    #         resultsTable = self.project.newDataTable(name=tableName, data=tableData)
+    #         self.resultsTables[tableName] = resultsTable
+    #         self.resultsTable = resultsTable
+    #     else:
+    #         self.resultsTable = self.resultsTables[tableName]
+    #     self.selectResultsTablePulldown.setEnabled(True)
+    #     self._populateResultsTablePulldown()
+    #     # create the simulated spectrum group
+    #     if self.refSpecGroup is None:
+    #         self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
+    #     for spectrumId in spectra:
+    #         spectrum = self.project.getByPid(spectrumId)
+    #         limits = (max(spectrum.positions), min(spectrum.positions))
+    #         points = len(spectrum.positions)
+    #         frequency = spectrum.spectrometerFrequencies[0]
+    #         x = numpy.linspace(limits[0], limits[1], points)
+    #         y = numpy.zeros(points)
+    #         if spectrumId not in self.sumSpectra:
+    #             self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
+    #                                                                        name=f"Sum_Reference_{spectrumId}",
+    #                                                                        intensities=y,
+    #                                                                        positions=x,
+    #                                                                        spectrometerFrequencies=[frequency])
+    #             self.sumSpectra[spectrumId].positions = x
+    #             self.sumSpectra[spectrumId].intensities = y
+    #         if spectrumId not in self.subSpectra:
+    #             self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
+    #                                                                        name=f"Subtraction_Reference_{spectrumId}",
+    #                                                                        intensities=y,
+    #                                                                        positions=x,
+    #                                                                        spectrometerFrequencies=[frequency])
+    #             self.subSpectra[spectrumId].positions = x
+    #             self.subSpectra[spectrumId].intensities = y
+    #     self.selectSpectrumPulldown.setEnabled(True)
 
-    def _populateSpectruGroupPulldown(self):
-        spectrumGroupList = ['None'] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
-        if self.expSpecGroup is not None:
-            index = spectrumGroupList.index(self.expSpecGroup.pid)
-        else:
-            index = 0
-        self.selectSpectrumGroupPulldown.setData(spectrumGroupList, index=index)
+    # def _populateSpectruGroupPulldown(self):
+    #     spectrumGroupList = ['None'] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
+    #     if self.expSpecGroup is not None:
+    #         index = spectrumGroupList.index(self.expSpecGroup.pid)
+    #     else:
+    #         index = 0
+    #     self.selectSpectrumGroupPulldown.setData(spectrumGroupList, index=index)
+
+    def _spectrumGroupWidgetChanged(self):
+        self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
+        spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
+        self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
 
     def _selectResultsTable(self, resultsTablePid):
         if resultsTablePid == 'None':
             self.resultsTable = None
             return
-        resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
-        resultsSpectra.sort()
-        expSpectraPids = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
-        expSpectraPids.sort()
-        if any([item not in expSpectraPids for item in resultsSpectra]) and resultsSpectra != []:
-            raise Exception(f'Some spectra are missing from the spectrum group provided.\nMissing spectra are: {[item for item in resultsSpectra if item not in expSpectraPids]}')
-        else:
-            self.resultsTable = self.project.getByPid(resultsTablePid)
+        self.resultsTable = self.project.getByPid(resultsTablePid)
+        resultsSpectra = list(set(self.resultsTable.data['spectrum']))
         if len(resultsSpectra) > 0:
             self._regenerateSpectraFromResultsTable()
+        # resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
+        # resultsSpectra.sort()
+        # expSpectraPids = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
+        # expSpectraPids.sort()
+        # if any([item not in expSpectraPids for item in resultsSpectra]) and resultsSpectra != []:
+        #     raise Exception(f'Some spectra are missing from the spectrum group provided.\nMissing spectra are: {[item for item in resultsSpectra if item not in expSpectraPids]}')
+        # else:
+        #     self.resultsTable = self.project.getByPid(resultsTablePid)
+        # if len(resultsSpectra) > 0:
+        #     self._regenerateSpectraFromResultsTable()
 
     def _populateResultsTablePulldown(self):
-        tableList = ['None'] + [dataTable.pid for dataTable in self.project.dataTables]
-        if self.resultsTable is not None:
-            index = tableList.index(self.resultsTable.pid)
-        else:
-            index = 0
-        self.selectResultsTablePulldown.setData(tableList, index=index)
+        tableList = [dataTable.pid for dataTable in self.project.dataTables]
+        self.selectResultsTablePulldown.setData(tableList,
+                                                headerText='> select-to-choose <',
+                                                headerEnabled=True,)
+        # if self.resultsTable is not None:
+        #     index = tableList.index(self.resultsTable.pid)
+        # else:
+        #     index = 0
+        # self.selectResultsTablePulldown.setData(tableList, index=index)
 
-    def _selectSpectrum(self, spectrumId):
-        # Callback for choosing which spectrum to overlay onto.
-        # Stores some useful variables for simulation creation.
-        # Is called upon plugin launch.
-        if spectrumId == 'None':
-            self.expSpec = None
-            self.addUnknownSignalButton.setEnabled(False)
-            self._resetControlPanel()
-            return
-        self.experimentalSpectrumId = spectrumId
-        self.expSpec = self.project.getByPid(spectrumId)
-        self.expSpecMeanIntensity = log10(numpy.mean(self.expSpec.intensities[self.expSpec.intensities > 1]))
-        self.scaleSpinbox.setValue(self.expSpecMeanIntensity)
-        self.expSpecLimits = (max(self.expSpec.positions), min(self.expSpec.positions))
-        self.expSpecPoints = len(self.expSpec.positions)
-        self.expSpecFreq = self.expSpec.spectrometerFrequencies[0]
-        self.frequencySpinbox.setValue(round(self.expSpecFreq / 10) * 10)
-        self.addUnknownSignalButton.setEnabled(True)
-
-    def _populateSpectrumPulldown(self):
-        spectrumList = ['None'] + [spectrum.pid for spectrum in self.expSpecGroup.spectra]
-        if self.expSpec is not None:
-            index = spectrumList.index(self.expSpec.pid)
-        else:
-            index = 0
-        self.selectSpectrumPulldown.setData(spectrumList, index=index)
+    def _spectrumWidgetChanged(self):
+        self.expSpectra = self.spectrumWidget.getSpectra()
+        if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
+            showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
-        if self.expSpec is None:
+        if len(self.expSpectra) == 0:
             return
         metaboliteName = selectedRow['name'].iloc[0]
         self.metaboliteName = metaboliteName
@@ -680,6 +674,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.autoScaleButton.setEnabled(True)
         self.frequencySpinbox.setEnabled(simulationType == 'spin_system')
         self.globalShiftSpinbox.setEnabled(True)
+        for expSpec in self.expSpectra:
+            if expSpec.pid not in self.sumSpectra.keys():
+                self._generateSubAndSumSpectra(expSpec)
+        if self.resultsTable is None:
+            self._createNewResultsTable()
         if spectrumId not in self.metaboliteSimulations:  # Generate a new simulation, along with the substance and sample objects.
             self._setupSimulatedSpectrum(spectrumId)
         else:
@@ -717,18 +716,24 @@ class ProfileByReferenceModule(CcpnModule):
 
         self.isSimulation = True
         self.grid = _addRow(self.grid)
-        self.temporaryButtons['confirmSimulationButton'] = Button(parent=self.scrollAreaLayout, text='Confirm Simulation', grid=self.grid, gridspan=(2, 2), callback=self._confirmSimulation)
+        self.temporaryButtons['confirmSimulationButton'] = Button(parent=self.scrollAreaLayout,
+                                                                  text='Confirm Simulation',
+                                                                  grid=self.grid,
+                                                                  gridspan=(2, 2),
+                                                                  callback=self._confirmSimulation)
         _setWidgetProperties(self.temporaryButtons['confirmSimulationButton'], heightType='Minimum', width=300, height=50)
 
     def _setupSimulatedSpectrum(self, simId):
-        # Call back to create the simulation and all the necessary Analysis objects, including substances and samples.
+        """Call back to create the simulation and all the necessary Analysis objects, including substances and samples."""
+        if self.refSpecGroup is None:
+            self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
         self.simulatedSpectrumId = simId
         if simId.startswith('pure_unknown'):
             origin = 'unknown_substance'
         else:
             origin = 'database'
             sampleId = f'pure_{self.metaboliteName}'
-        frequency = round(self.expSpecFreq / 10) * 10
+        frequency = round(self.expSpectra[0].spectrometerFrequencies[0] / 10) * 10
         # Todo: fix datatype problem if there is no recorded frequency
         if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
             fileData = self.caller.getFileData(f'{self.metaboliteName}.nef')
@@ -738,13 +743,15 @@ class ProfileByReferenceModule(CcpnModule):
             self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{self.metaboliteName}.metabolite'])
             self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
             multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
+            points = len(self.expSpectra[0].positions)
+            limits = (max(self.expSpectra[0].positions), min(self.expSpectra[0].positions))
             self.simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
                                                                             multiplets=multiplets,
                                                                             signals=signals,
                                                                             ssm=ssm,
                                                                             frequency=frequency,
-                                                                            points=self.expSpecPoints,
-                                                                            limits=self.expSpecLimits)
+                                                                            points=points,
+                                                                            limits=limits)
             self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
             self.sample.spectra = (self.simulatedSpectrum.spectrum,)
             # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
@@ -766,7 +773,6 @@ class ProfileByReferenceModule(CcpnModule):
             self.sample.spectra = (self.simulatedSpectrum.spectrum,)
         self._scaleChange()
         self.metaboliteSimulations[simId] = self.simulatedSpectrum
-        self.simulatedSpectra.append(self.simulatedSpectrum)
         self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
         self._refreshSumAndSubSpectrum()
 
@@ -786,7 +792,7 @@ class ProfileByReferenceModule(CcpnModule):
         self._refreshSumAndSubSpectrum()
 
     def _addSignalFromPeaks(self):
-        # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
+        """Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum."""
         peakMax = max([peak.height for peak in self.expSpec.peaks])
         if len(self.expSpec.multiplets) > 0:
             for i, multiplet in enumerate(self.expSpec.multiplets):
@@ -810,47 +816,57 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _confirmSimulation(self):
         # Check if the record already exists in the table.
-        if len(self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)]) > 0:
-            index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
-        else:
-            index = len(self.resultsTable.data)
-        data = {'simulated_spectrum': self.simulatedSpectrumId,
-                                             'spectrum'        : self.expSpec.pid,
-                                             'substance'       : self.substance.pid,
-                                             'intensity'       : log10(self.simulatedSpectrum.heightScale),
-                                             'reference_offset': self.simulatedSpectrum.globalShift,
-                                             'line_width'      : self.simulatedSpectrum.widthScale}
-        for i, multiplet in self.simulatedSpectrum.multiplets.iterrows():
-            if f'multiplet_{i + 1}_center' not in self.resultsTable.data.columns:
-                self.resultsTable.data[f'multiplet_{i + 1}_center'] = None
-            if f'multiplet_{i + 1}_width'not in self.resultsTable.data.columns:
-                self.resultsTable.data[f'multiplet_{i + 1}_width'] = None
-            data[f'multiplet_{i + 1}_center'] = multiplet['center']
-        self.resultsTable.data.loc[index] = data
+        for expSpec in self.expSpectra:
+            if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == self.simulatedSpectrumId)]) > 0:
+                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == self.experimentalSpectrumId) & (self.profileTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
+            else:
+                index = len(self.profileTable.data)
+            # Add data to the profile table.
+            data = {'simulated_spectrum': self.simulatedSpectrumId,
+                                                 'spectrum'        : expSpec.pid,
+                                                 'substance'       : self.substance.pid,
+                                                 'intensity'       : log10(self.simulatedSpectrum.heightScale),
+                                                 'reference_offset': self.simulatedSpectrum.globalShift,
+                                                 'line_width'      : self.simulatedSpectrum.widthScale}
+            for i, multiplet in self.simulatedSpectrum.multiplets.iterrows():
+                if f'multiplet_{i + 1}_center' not in self.profileTable.data.columns:
+                    self.profileTable.data[f'multiplet_{i + 1}_center'] = None
+                if f'multiplet_{i + 1}_width'not in self.profileTable.data.columns:
+                    self.profileTable.data[f'multiplet_{i + 1}_width'] = None
+                data[f'multiplet_{i + 1}_center'] = multiplet['center']
+            self.profileTable.data.loc[index] = data
+            # Save the changes in the sum and sub spectra.
+            self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].spectrum.intensities
+        # Add a row to the metabolites table data to allow recovery of unknown signals.
         if self.substance.name not in self.metabolites.data['name']:
             data = {value: None for value in self.metabolites.data.columns}
             data['name'] = self.metaboliteName
             self.metabolites.data = pd.concat([self.metabolites.data, self.metaboliteData])
             df = self.metabolites.data.sort_values('name')[self.metabolites.data.columns]
             self.metabolitesTableWidget.updateDf(df)
+        self._updateResultsTable()
 
     ######################
     # Notifier Callbacks #
     ######################
 
     def _specNameChange(self, data):
-        print('got here')
-        print(f'data is: {data}')
+        """This callback adapts any objects that are stored in relation to the pid of the spectrum they are associated with."""
         oldPid = data['oldPid']
-        self.renameData = data
-        pid = data[Notifier.OBJECT].pid
+        expSpecPid = data[Notifier.OBJECT].pid
+        if expSpecPid in self.sumSpectra.keys():
+            self.sumSpectra[expSpecPid] = self.sumSpectra.pop(oldPid)
+            self.subSpectra[expSpecPid] = self.subSpectra.pop(oldPid)
+        if expSpecPid in self.resultsTable.data.columns:
+            self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
+            self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = expSpecPid
 
     def _displayCreated(self, data):
-        # empty callback method reserved for an instance where creating a display needs to notify
+        """Empty callback method reserved for an instance where creating a display needs to notify"""
         pass
 
     def _stripCreated(self, data):
-        # empty callback method reserved for an instance where creating a strip needs to notify
+        """Empty callback method reserved for an instance where creating a strip needs to notify"""
         pass
 
     def _spectrumViewCreated(self, data):
@@ -885,8 +901,8 @@ class ProfileByReferenceModule(CcpnModule):
     ###############
 
     def _createMultipletWidgets(self, grid, index, multipletId, origin, height=1):
-        # Method for creating the widgets required to manipulate a simulated multiplet.
-        # Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
+        """Method for creating the widgets required to manipulate a simulated multiplet.
+        Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button."""
         # Todo: make this method universal for all simulation types
         def valueChange():
             shift = doubleSpinboxWidget.value()
@@ -902,7 +918,7 @@ class ProfileByReferenceModule(CcpnModule):
             self._refreshSumAndSubSpectrum()
 
         def resetMultiplet():
-            doubleSpinboxWidget.setValue(self.simulatedSpectrum.originalMultiplets[multipletId]['center'] + self.simulatedSpectrum.globalShift)
+            doubleSpinboxWidget.setValue(self.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + self.simulatedSpectrum.globalShift)
 
         def navigateToMultiplet():
             target = doubleSpinboxWidget.value()
@@ -911,8 +927,8 @@ class ProfileByReferenceModule(CcpnModule):
         def autoFitMultiplet():
             multipletCenter = doubleSpinboxWidget.value()
             minShift, maxShift = (multipletCenter-0.05, multipletCenter+0.05)
-            minIndex = (numpy.abs(self.expSpec.positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.expSpec.positions - maxShift)).argmin()
+            minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
             bestShift = multipletCenter
             bestScore = self._scoreSumSpectrumToReal(minIndex, maxIndex)
             for value in numpy.arange(minShift, maxShift, 0.001):
@@ -963,19 +979,63 @@ class ProfileByReferenceModule(CcpnModule):
                         self._addNewInfiniteLine(strip, index, doubleSpinboxWidget)
         return doubleSpinboxWidget
 
+    def _createNewResultsTable(self):
+        """Creates data tables for storing the profiling information.
+        This makes 2 data tables, one for the background data and one for the output results"""
+        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
+        self.profileTable = profileTable
+        resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
+        resultsTable = self.project.newDataTable(name='Results_Table', data=resultsTableData)
+        self.resultsTable = resultsTable
+
+    def _updateResultsTable(self):
+        for index, row in self.profileTable.data.iterrows():
+            expSpec = row['spectrum'].id
+            metabolite = row['substance'].id
+            if expSpec not in self.resultsTable.data['spectrum'].to_list():
+                self.resultsTable.data.loc[len(self.resultsTable.data)] = {'spectrum': expSpec}
+            if metabolite not in self.resultsTable.data.columns:
+                self.resultsTable.data[metabolite] = np.nan
+            self.resultsTable.data.loc[self.resultsTable.data['spectrum'] == expSpec, metabolite] = row['intensity']
+
+    def _generateSubAndSumSpectra(self, expSpec):
+        """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
+        sumSpec = self.simulator.spectrumFromScratch(name=f'{expSpec.id}_profile_sum',
+                                                     frequency=expSpec.spectrometerFrequencies[0],
+                                                     points=len(expSpec.positions),
+                                                     limits=(max(expSpec.positions), min(expSpec.positions)))
+        sumSpec.expSpec = expSpec
+        sumSpec.storedLineshape = sumSpec.spectrum.intensities
+        self.sumSpectra[expSpec.pid] = sumSpec
+        subSpec = self.simulator.spectrumFromScratch(name=f'{expSpec.id}_profile_subtraction',
+                                                     frequency=expSpec.spectrometerFrequencies[0],
+                                                     points=len(expSpec.positions),
+                                                     limits=(max(expSpec.positions), min(expSpec.positions)))
+        subSpec.expSpec = expSpec
+        subSpec.storedLineshape = subSpec.spectrum.intensities
+        self.subSpectra[expSpec.pid] = subSpec
+
     def _refreshSumAndSubSpectrum(self):
-        # Collects the intensity arrays of all the simulated spectra and regenerates the sum and subtraction spectra.
-        # Allows real-time updates of the sum and subtraction spectra.
-        sumIntensities = numpy.zeros(self.expSpecPoints)
-        for simulatedSpectrum in self.simulatedSpectra:
-            sumIntensities += simulatedSpectrum.spectrum.intensities
-        self.sumSpectra[self.expSpec.pid].intensities = sumIntensities
-        self.subSpectra[self.expSpec.pid].intensities = self.expSpec.intensities - sumIntensities
+        """Collects the intensity arrays of all the simulated spectra and regenerates the sum and subtraction spectra.
+        Allows real-time updates of the sum and subtraction spectra."""
+        # sumIntensities = numpy.zeros(self.expSpecPoints)
+        # for simulatedSpectrum in self.metaboliteSimulations.values():
+        #     sumIntensities += simulatedSpectrum.spectrum.intensities
+        # self.sumSpectra[self.expSpec.pid].intensities = sumIntensities
+        # self.subSpectra[self.expSpec.pid].intensities = self.expSpec.intensities - sumIntensities
+        for expSpec in self.expSpectra:
+            points = len(expSpec.positions)
+            limits = (max(expSpec.positions), min(expSpec.positions))
+            signalList = [(row['chemical_shift'], row['height']*self.simulatedSpectrum.heightScale, (row['width'] / self.simulatedSpectrum.frequency) * self.simulatedSpectrum.widthScale) for index, row in self.simulatedSpectrum.signals.iterrows()]
+            x, y = createLineshape(signalList, points=points, limits=limits)
+            self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + y
+            self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
-        spectrumId = self.experimentalSpectrumId
+        spectrumId = self.expSpectra[0].pid
         realSpectrumArray = self.project.getByPid(spectrumId).intensities[maxIndex:minIndex]
-        sumSpectrumArray = self.sumSpectra[spectrumId].intensities[maxIndex:minIndex]
+        sumSpectrumArray = self.sumSpectra[spectrumId].spectrum.intensities[maxIndex:minIndex]
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
         return score
 
@@ -990,18 +1050,18 @@ class ProfileByReferenceModule(CcpnModule):
         return sum(scores)/len(scores)
 
     def _addInfiniteLinesToDisplay(self, display):
-        # Adds all the infinite lines to all strips in a display.
+        """Adds all the infinite lines to all strips in a display."""
         for strip in display.strips:
             self._addInfiniteLinesToStrip(strip)
 
     def _addInfiniteLinesToStrip(self, strip):
-        # Adds all the infinite lines to a strip.
+        """Adds all the infinite lines to a strip."""
         for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('ChemicalShift')]):
             self._addNewInfiniteLine(strip, index + 1, spinbox)
 
     def _addNewInfiniteLine(self, strip, index, spinbox):
-        # Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
-        # which multiplet it manipulates and allows the spinbox to find it.
+        """Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
+        which multiplet it manipulates and allows the spinbox to find it."""
         def lineValueChange():
             shift = newLineWidget.values
             if spinbox.value() != shift:
@@ -1014,7 +1074,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.temporaryInfiniteLines[f'Line-{strip.id}-{index}'] = newLineWidget
 
     def _getValue(self, widget):
-        # Get the current value of the widget:
+        """Get the current value of the widget."""
         if isinstance(widget, str):
             value = widget
         if not isinstance(widget, Button) and not isinstance(widget, ButtonList):
@@ -1033,8 +1093,8 @@ class ProfileByReferenceModule(CcpnModule):
             widget.setEnabled(False)
 
     def _clearSignalWidgets(self):
-        # Properly deletes all temporary widgets that control multiplet location and removes them from their respective
-        # ODs
+        """Properly deletes all temporary widgets that control multiplet location and removes them from their respective
+        ODs"""
         for dict in [self.temporaryLabels, self.temporarySpinboxes, self.temporaryButtons]:
             for key in list(dict.keys()):
                 widget = dict.pop(key)
@@ -1042,19 +1102,14 @@ class ProfileByReferenceModule(CcpnModule):
         self._clearInfiniteLines()
 
     def _clearInfiniteLines(self):
-        # Properly deletes all infinite line widgets and removes them from the OD
+        """Properly deletes all infinite line widgets and removes them from the OD."""
         for key in list(self.temporaryInfiniteLines.keys()):
             line = self.temporaryInfiniteLines.pop(key)
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
 
     def _regenerateSpectraFromResultsTable(self):
-        """
-        This method regenerates the simulation state from a dataTable.
-        """
-        # for spectrum in self.simulatedSpectra:
-        #     spectrum.delete()
-        self.simulatedSpectra = []
+        """This method regenerates the simulation state from a dataTable."""
         self.metaboliteSimulations = OD()
         self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
         self._resetControlPanel()
@@ -1071,6 +1126,104 @@ class ProfileByReferenceModule(CcpnModule):
             if notifier is not None:
                 notifier.unRegister()
         super(ProfileByReferenceModule, self)._closeModule()
+
+
+class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
+    def getSpectrumGroups(self):
+        """Return list of selected spectrum groups"""
+        if not self.application:
+            return []
+
+        spectrumGroups = []
+        gids = self.getTexts()
+        if len(gids) == 0:
+            return spectrumGroups
+        if ALL in gids:
+            return [group for group in self.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
+        if UseCurrent in gids:
+            spectrumGroup = self.application.current.spectrumGroup
+            if spectrumGroup:
+                return [spectrumGroup]
+        if UseLastOpened in gids:
+            pass
+        else:
+            spectrumGroups = self._getObjects()
+            if IncludeCurrent in gids:
+                if (spectrumGroup := self.application.current.spectrumGroup):
+                    spectrumGroups += [spectrumGroup]  # fix for the minute - must check return type
+        return spectrumGroups
+
+    def _fillPulldownListWidget(self):
+        """Fill the pulldownList with the currently available objects
+        """
+        ll = [SelectToAdd] + self.standardListItems
+        pulldownObjs = [None] * len(ll)
+        if self.project:
+            objects = [group for group in list(getattr(self.project, self.KLASS._pluralLinkName, [])) if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
+            ll += [obj.pid for obj in objects]
+            pulldownObjs += objects
+        self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
+
+    # def _objRenamedCallback(self, data):
+    #     self._spectrumDisplayRenamed(data)
+    #
+    # def _spectrumDisplayRenamed(self, dataDict, **kwargs):
+    #     # This method has been implemented only because
+    #     # oldPid argument in data is not yet available for SpectrumDisplay
+    #     obj = dataDict.get(Notifier.OBJECT)
+    #     currentTexts = self.getTexts()
+    #     toRemoveTexts = []
+    #     for i in currentTexts:
+    #         if i not in self.standardListItems and not self.application.getByGid(i):
+    #             toRemoveTexts.append(i)
+    #     self.removeTexts(toRemoveTexts)
+    #     self.addText(obj.pid)
+
+
+class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
+    KLASS = Spectrum
+
+    def __init__(self, pbr, parent=None, mainWindow=None, vAlign='top', stretch=(0, 0), hAlign='left',
+                 vPolicy='minimal', fixedWidths=(None, None, None), orientation='left',
+                 labelText=None, tipText=None,
+                 texts=None, callback=None, objectWidgetChangedCallback=None,
+                 defaultListItem=None, displayText=None,
+                 standardListItems=None,
+                 **kwds):
+        super().__init__(parent=parent, mainWindow=mainWindow, vAlign=vAlign, stretch=stretch, hAlign=hAlign,
+                 vPolicy=vPolicy, fixedWidths=fixedWidths, orientation=orientation,
+                 labelText=labelText, tipText=tipText,
+                 texts=texts, callback=callback, objectWidgetChangedCallback=objectWidgetChangedCallback,
+                 defaultListItem=defaultListItem, displayText=displayText,
+                 standardListItems=standardListItems,
+                 **kwds)
+        self.pbr = pbr
+
+    def getSpectra(self):
+        """Return list of selected spectra."""
+        if not self.application:
+            return []
+        spectra = []
+        gids = self.getTexts()
+        if len(gids) == 0:
+            return spectra
+        if ALL in gids:
+            return [sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
+            # return sum([list(i.spectra) for i in self.pbr.spectrumGroupWidget.getSpectrumGroups()], [])
+        else:
+            spectra = self._getObjects()
+        return spectra
+
+    def _fillPulldownListWidget(self):
+        """Fill the pulldownList with the currently available objects
+        """
+        ll = [SelectToAdd] + self.standardListItems
+        pulldownObjs = [None] * len(ll)
+        if self.project:
+            objects = [sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
+            ll += [obj.pid for obj in objects]
+            pulldownObjs += objects
+        self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
 
 
 if __name__ == '__main__':

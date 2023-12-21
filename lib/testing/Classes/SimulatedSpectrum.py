@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian'):
+    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -89,6 +89,7 @@ class SimulatedSpectrum:
         self.heightScale = 1
         self.widthScale = 1
         self.globalShift = 0
+        self.storedLineshape = storedLineshape
         self.setSpectrumLineshape()
 
     # def __init__(self, peakList=[], multiplets={}, spinSystemMatrix=None, frequency=None, points=65536, limits=(12, -2), function='lorentzian'):
@@ -139,7 +140,8 @@ class SimulatedSpectrum:
         self.globalShift = shift
         for multipletId in self.multiplets.index:
             newShift = self.originalMultiplets.loc[multipletId, 'center'] + totalShift
-            self.moveMultiplet(multipletId, newShift)
+            self.moveMultiplet(multipletId, newShift, update=False)
+        self.setSpectrumLineshape()
 
     ##################################
     # Multiplet manipulation methods #
@@ -156,7 +158,8 @@ class SimulatedSpectrum:
             diff = newShift - oldShift
             self.signals.loc[self.signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
         self.multiplets.loc[multipletId, 'center'] = newShift
-        self.setSpectrumLineshape()
+        if update:
+            self.setSpectrumLineshape()
 
     def resetMultipletPosition(self, multipletId):
         self.moveMultiplet(multipletId, self.originalMultiplets.loc[multipletId]['center'])
