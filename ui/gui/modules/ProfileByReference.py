@@ -510,65 +510,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.simulatedSpectrum.globalShift = shift
         self._refreshSumAndSubSpectrum()
 
-    # def _selectSpectrumGroup(self, spectrumGroupID):
-    #     # Call back for selecting the spectrum group to work with.
-    #     # Is called upon plugin launch.
-    #     if spectrumGroupID == 'None':
-    #         self.expSpecGroup = None
-    #         self.selectResultsTablePulldown.setData(['None'])
-    #         self.selectResultsTablePulldown.setEnabled(False)
-    #         self.selectSpectrumPulldown.setData(['None'])
-    #         self.selectSpectrumPulldown.setEnabled(False)
-    #         return
-    #     self.expSpecGroup = self.project.getByPid(spectrumGroupID)
-    #     tableName = f'{self.expSpecGroup.id}_profile'
-    #     spectra = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
-    #     if tableName not in self.resultsTables:
-    #         # tableData = pd.DataFrame(spectra, columns=['spectrum'], index=spectra)
-    #         tableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
-    #         resultsTable = self.project.newDataTable(name=tableName, data=tableData)
-    #         self.resultsTables[tableName] = resultsTable
-    #         self.resultsTable = resultsTable
-    #     else:
-    #         self.resultsTable = self.resultsTables[tableName]
-    #     self.selectResultsTablePulldown.setEnabled(True)
-    #     self._populateResultsTablePulldown()
-    #     # create the simulated spectrum group
-    #     if self.refSpecGroup is None:
-    #         self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
-    #     for spectrumId in spectra:
-    #         spectrum = self.project.getByPid(spectrumId)
-    #         limits = (max(spectrum.positions), min(spectrum.positions))
-    #         points = len(spectrum.positions)
-    #         frequency = spectrum.spectrometerFrequencies[0]
-    #         x = numpy.linspace(limits[0], limits[1], points)
-    #         y = numpy.zeros(points)
-    #         if spectrumId not in self.sumSpectra:
-    #             self.sumSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
-    #                                                                        name=f"Sum_Reference_{spectrumId}",
-    #                                                                        intensities=y,
-    #                                                                        positions=x,
-    #                                                                        spectrometerFrequencies=[frequency])
-    #             self.sumSpectra[spectrumId].positions = x
-    #             self.sumSpectra[spectrumId].intensities = y
-    #         if spectrumId not in self.subSpectra:
-    #             self.subSpectra[spectrumId] = self.project.newHdf5Spectrum(['1H'],
-    #                                                                        name=f"Subtraction_Reference_{spectrumId}",
-    #                                                                        intensities=y,
-    #                                                                        positions=x,
-    #                                                                        spectrometerFrequencies=[frequency])
-    #             self.subSpectra[spectrumId].positions = x
-    #             self.subSpectra[spectrumId].intensities = y
-    #     self.selectSpectrumPulldown.setEnabled(True)
-
-    # def _populateSpectruGroupPulldown(self):
-    #     spectrumGroupList = ['None'] + [spectrumGroup.pid for spectrumGroup in self.project.spectrumGroups]
-    #     if self.expSpecGroup is not None:
-    #         index = spectrumGroupList.index(self.expSpecGroup.pid)
-    #     else:
-    #         index = 0
-    #     self.selectSpectrumGroupPulldown.setData(spectrumGroupList, index=index)
-
     def _spectrumGroupWidgetChanged(self):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
