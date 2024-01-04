@@ -1056,10 +1056,14 @@ class ProfileByReferenceModule(CcpnModule):
                 expSpec = self.project.getByPid(row['spectrum'])
                 if expSpec not in self.expSpectra:
                     self.expSpectra.append(expSpec)
-                self._generateSubAndSumSpectra(expSpec)
+                if expSpec.pid not in self.sumSpectra.keys():
+                    self._generateSubAndSumSpectra(expSpec)
                 self._setupSimulatedSpectrum(specId)
                 self.widthSpinbox.setValue(row['line_width'])
                 self.scaleSpinbox.setValue(row['intensity'])
+                for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
+                    self.grid = (self.grid[0] + index, 0)
+                    self._createMultipletWidgets(self.grid, index + 1, multipletId, 'database')
                 for key in [key for key in self.temporarySpinboxes if key.endswith('ChemicalShift')]:
                     self.temporarySpinboxes[key].setValue(row[f"multiplet_{key.removeprefix('Multiplet').removesuffix('ChemicalShift')}_center"])
                 self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].spectrum.intensities
