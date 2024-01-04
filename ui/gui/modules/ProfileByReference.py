@@ -669,6 +669,7 @@ class ProfileByReferenceModule(CcpnModule):
             origin = 'database'
             sampleId = f'pure_{self.metaboliteName}'
         frequency = round(self.expSpectra[0].spectrometerFrequencies[0] / 10) * 10
+        self.frequencySpinbox.setValue(int(frequency))
         # Todo: fix datatype problem if there is no recorded frequency
         if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
             fileData = self.caller.getFileData(f'{self.metaboliteName}.nef')
