@@ -334,8 +334,7 @@ class ProfileByReferenceModule(CcpnModule):
                                               gridSpan=(1, 1),
                                               min=10,
                                               max=1200,
-                                              callback=self._frequencyChange,
-                                              width=200)
+                                              callback=self._frequencyChange)
         self.frequencySpinbox.setEnabled(False)
         grid = _addColumn(grid)
         labelWidget = Label(self.scrollAreaLayout,
@@ -459,7 +458,7 @@ class ProfileByReferenceModule(CcpnModule):
         if self.simulatedSpectrum is not None:
             scale = 10**self.scaleSpinbox.value()
             integration = scale * self.simulatedSpectrum.widthScale
-            self.simulatedSpectrum.scaleSpectrum(scale)
+            self.simulatedSpectrum.spectrum.scale = scale
             self._refreshSumAndSubSpectrum()
 
     def _autoScale(self):
@@ -761,7 +760,7 @@ class ProfileByReferenceModule(CcpnModule):
             data = {'simulated_spectrum': self.simulatedSpectrumId,
                                                  'spectrum'        : expSpec.pid,
                                                  'substance'       : self.substance.pid,
-                                                 'intensity'       : log10(self.simulatedSpectrum.heightScale),
+                                                 'intensity'       : log10(self.simulatedSpectrum.spectrum.scale),
                                                  'reference_offset': self.simulatedSpectrum.globalShift,
                                                  'line_width'      : self.simulatedSpectrum.widthScale}
             for i, multiplet in self.simulatedSpectrum.multiplets.iterrows():
