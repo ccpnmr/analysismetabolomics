@@ -754,7 +754,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Check if the record already exists in the table.
         for expSpec in self.expSpectra:
             if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == self.simulatedSpectrumId)]) > 0:
-                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.id) & (self.profileTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
+                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
             else:
                 index = len(self.profileTable.data)
             # Add data to the profile table.

@@ -211,7 +211,9 @@ class Simulator:
                                                 positions=x,
                                                 pointCounts=[len(x)],
                                                 spectrometerFrequencies=[frequency])
+        # Set the spectrum slice data and positions to unsure the simulation is the correct shape and size.
         spectrum.setSliceData(y)
+        spectrum.positions = x
         simulatedSpectrum = SimulatedSpectrum(spectrum)
         return simulatedSpectrum
 
