@@ -70,11 +70,25 @@ class Metabolomics(Assign):
 
     @logCommand('application.')
     def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
-        """Display the Profile By Reference module
         """
-        from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule
+        Display the Profile By Reference module.
+        Only opens if the project is not a temporary project.
+        """
+        from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo
+        from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
+        import os
+        from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
 
-        profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
+        if self.ui.mainWindow.project.isTemporary:
+            showWarning('Save Project', 'Profile By Reference requires a saved project to function.\nPlease save the project before using Profile By Reference.')
+            return
+
+        showInfo('Info', 'Select database directory location')
+        databaseDirectoryPath = getNefDatabase()
+        if databaseDirectoryPath is None:
+            return
+
+        profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow, databaseDirectoryPath=databaseDirectoryPath)
         self.ui.mainWindow.moduleArea.addModule(profileByReferenceModule, position='bottom')
 
     @logCommand('application.')

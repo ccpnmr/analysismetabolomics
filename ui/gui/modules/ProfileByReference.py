@@ -122,7 +122,7 @@ class ProfileByReferenceModule(CcpnModule):
     className = 'ProfileByReferenceModule'
     _includeInLastSeen = False
 
-    def __init__(self, mainWindow, plugin=None, application=None, **kwds):
+    def __init__(self, mainWindow, databaseDirectoryPath, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='ProfileByReference', )
 
         # Import some functionality for placing widgets on the grid and setting their properties
@@ -165,9 +165,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.isSimulation = False
 
         #### Settings widgets
-        self._setSettingsWidgets()
-        showInfo('Info', 'Select database directory location')
-        self._browseForDatabase()
+        self._setSettingsWidgets(databaseDirectoryPath)
+        # showInfo('Info', 'Select database directory location')
+        # self._browseForDatabase()
+        # if self.databaseLocationLineEdit.text() == '':
+        #     self._closeModule()
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
@@ -396,7 +398,7 @@ class ProfileByReferenceModule(CcpnModule):
                grid=(grid[0] + 1, 10),
                gridSpan=(1, 1))
 
-    def _setSettingsWidgets(self):
+    def _setSettingsWidgets(self, databaseDirectoryPath):
         """
         Creates all the settings widgets
         """
@@ -419,7 +421,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         si += 1
         labelWidget = Label(self.settingsWidget, 'Database Filepath', grid=(si, 0))
-        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text=None, grid=(si, 1),
+        self.databaseLocationLineEdit = LineEdit(self.settingsWidget, text=databaseDirectoryPath, grid=(si, 1),
                                                  gridSpan=(1, 2))
         self.databaseLocationBrowseButton = Button(parent=self.settingsWidget, text='Browse', grid=(si, 3),
                                                    gridSpan=(1, 1), callback=self._browseForDatabase)
@@ -438,9 +440,10 @@ class ProfileByReferenceModule(CcpnModule):
                     self._addInfiniteLinesToDisplay(display)
 
     def _browseForDatabase(self):
-        dialog = NefFileDialog(_useDirectoryOnly=True)
-        dialog.exec_()
-        self.databaseLocationLineEdit.setText(dialog.selectedFile())
+        databaseDirectoryPath = getNefDatabase()
+        if databaseDirectoryPath is None:
+            return
+        self.databaseLocationLineEdit.setText(databaseDirectoryPath)
 
     ##########################
     # Core Widgets Callbacks #
@@ -1201,3 +1204,12 @@ if __name__ == '__main__':
     moduleArea = CcpnModuleArea(mainWindow=None)
     module = ProfileByReferenceModule(mainWindow=None, name='My Module')
     moduleArea.addModule(module)
+
+def getNefDatabase():
+    dialog = NefFileDialog(_useDirectoryOnly=True)
+    dialog.exec_()
+    while dialog.selectedFile() is not None and not any([file.endswith('.nef') for file in os.listdir(dialog.selectedFile())]):
+        showWarning('Incompatible Directory',
+                    'No NEF files were found in the chosen directory.')
+        dialog.exec_()
+    return dialog.selectedFile()
