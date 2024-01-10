@@ -1071,10 +1071,20 @@ class ProfileByReferenceModule(CcpnModule):
                 self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].spectrum.intensities
 
     def _closeModule(self):
-        """Re-implementation of closeModule function from CcpnModule to unregister notification """
+        """
+        Re-implementation of closeModule function from CcpnModule to unregister notification.
+        Also deletes any simulations as a temporary hack to avoid issues with loading HDF5 spectra.
+        """
         for notifier in self.notifiers:
             if notifier is not None:
                 notifier.unRegister()
+        for simspec in self.metaboliteSimulations.values():
+            simspec.spectrum.delete()
+        for sumspec in self.sumSpectra.values():
+            sumspec.spectrum.delete()
+        for subspec in self.subSpectra.values():
+            subspec.spectrum.delete()
+        self.refSpecGroup.delete()
         super(ProfileByReferenceModule, self)._closeModule()
 
 
