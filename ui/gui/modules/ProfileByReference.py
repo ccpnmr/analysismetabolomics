@@ -952,7 +952,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.subSpectra[expSpec.pid] = subSpec
 
     def _refreshSumAndSubSpectrum(self):
-        """Collects the intensity arrays of all the simulated spectra and regenerates the sum and subtraction spectra.
+        """Adds the current simulated spectrum intensity array to the appropriate sum spectrum arrays.
+        A new lineshape of the current simulated spectrum is made for each sum spectrum to make sure the spectum points match.
         Allows real-time updates of the sum and subtraction spectra."""
         # sumIntensities = numpy.zeros(self.expSpecPoints)
         # for simulatedSpectrum in self.metaboliteSimulations.values():
@@ -962,10 +963,12 @@ class ProfileByReferenceModule(CcpnModule):
         for expSpec in self.expSpectra:
             points = len(expSpec.positions)
             limits = (max(expSpec.positions), min(expSpec.positions))
-            signalList = [(row['chemical_shift'], row['height']*self.simulatedSpectrum.heightScale, (row['width'] / self.simulatedSpectrum.frequency) * self.simulatedSpectrum.widthScale) for index, row in self.simulatedSpectrum.signals.iterrows()]
+            signalList = [(row['chemical_shift'], row['height']*self.simulatedSpectrum.spectrum.scale, (row['width'] / self.simulatedSpectrum.frequency) * self.simulatedSpectrum.widthScale) for index, row in self.simulatedSpectrum.signals.iterrows()]
             x, y = createLineshape(signalList, points=points, limits=limits)
             self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + y
+            self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
             self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
+            self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.expSpectra[0].pid
