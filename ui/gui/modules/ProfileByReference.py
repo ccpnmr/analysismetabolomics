@@ -120,6 +120,7 @@ class ProfileByReferenceModule(CcpnModule):
     maxSettingsState = 2  # states are defined as: 0: invisible, 1: both visible, 2: only settings visible
     settingsPosition = 'left'
     className = 'ProfileByReferenceModule'
+    _includeInLastSeen = False
 
     def __init__(self, mainWindow, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='ProfileByReference', )
@@ -618,11 +619,12 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             # Reconstruct the simulated spectrum based off the old record.
             self.simulatedSpectrum = self.metaboliteSimulations[spectrumId]
-            index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == self.experimentalSpectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
-            self.simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
-            self.simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
-            self.simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
-            self.simulatedSpectrum.setSpectrumLineshape()
+            if spectrumId in self.profileTable.columns:
+                index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == spectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
+                self.simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
+                self.simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
+                self.simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
+                self.simulatedSpectrum.setSpectrumLineshape()
         self._clearSignalWidgets()
         if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
             for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
@@ -659,7 +661,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _setupSimulatedSpectrum(self, simId):
         """Call back to create the simulation and all the necessary Analysis objects, including substances and samples."""
-        if self.refSpecGroup is None:
+        if self.refSpecGroup is None or self.refSpecGroup.isDeleted:
             self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
         self.simulatedSpectrumId = simId
         if simId.startswith('pure_unknown'):
@@ -1078,14 +1080,18 @@ class ProfileByReferenceModule(CcpnModule):
         for notifier in self.notifiers:
             if notifier is not None:
                 notifier.unRegister()
-        for simspec in self.metaboliteSimulations.values():
-            simspec.spectrum.delete()
-        for sumspec in self.sumSpectra.values():
-            sumspec.spectrum.delete()
-        for subspec in self.subSpectra.values():
-            subspec.spectrum.delete()
-        if self.refSpecGroup is not None:
-            self.refSpecGroup.delete()
+        # for simspec in self.metaboliteSimulations.values():
+        #     simspec.spectrum.delete()
+        #     self.metaboliteSimulations = OD()
+        # for sumspec in self.sumSpectra.values():
+        #     sumspec.spectrum.delete()
+        #     self.sumSpectra = OD()
+        # for subspec in self.subSpectra.values():
+        #     subspec.spectrum.delete()
+        #     self.subSpectra = OD()
+        # if self.refSpecGroup is not None:
+        #     self.refSpecGroup.delete()
+        #     self.refSpecGroup = None
         super(ProfileByReferenceModule, self)._closeModule()
 
 

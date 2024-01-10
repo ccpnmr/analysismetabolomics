@@ -160,7 +160,9 @@ class Simulator:
                                                 intensities=y,
                                                 positions=x,
                                                 pointCounts=[len(x)],
-                                                spectrometerFrequencies=[frequency])
+                                                spectrometerFrequencies=[frequency],
+                                                autoVersioning=False,
+                                                overwrite=True)
         spectrum.setSliceData(y)
         simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
         return simspec
@@ -210,7 +212,9 @@ class Simulator:
                                                 intensities=y,
                                                 positions=x,
                                                 pointCounts=[len(x)],
-                                                spectrometerFrequencies=[frequency])
+                                                spectrometerFrequencies=[frequency],
+                                                autoVersioning=False,
+                                                overwrite=True)
         # Set the spectrum slice data and positions to unsure the simulation is the correct shape and size.
         spectrum.setSliceData(y)
         spectrum.positions = x
