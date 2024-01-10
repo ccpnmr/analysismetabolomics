@@ -1084,7 +1084,8 @@ class ProfileByReferenceModule(CcpnModule):
             sumspec.spectrum.delete()
         for subspec in self.subSpectra.values():
             subspec.spectrum.delete()
-        self.refSpecGroup.delete()
+        if self.refSpecGroup is not None:
+            self.refSpecGroup.delete()
         super(ProfileByReferenceModule, self)._closeModule()
 
 
