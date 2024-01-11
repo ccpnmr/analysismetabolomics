@@ -51,7 +51,7 @@ from ccpn.ui.gui.widgets.Spinbox import Spinbox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
-from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo
+from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo, showOkCancel
 from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
@@ -154,6 +154,7 @@ class ProfileByReferenceModule(CcpnModule):
         # self.expSpecFreq = 0
         self.refSpecGroup = None
         self.notifiers = []
+        self.unsavedChanges = False
 
         # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
         # when refreshing the simulation type. The core widgets do not need a dictionary to store them.
@@ -166,10 +167,6 @@ class ProfileByReferenceModule(CcpnModule):
 
         #### Settings widgets
         self._setSettingsWidgets(databaseDirectoryPath)
-        # showInfo('Info', 'Select database directory location')
-        # self._browseForDatabase()
-        # if self.databaseLocationLineEdit.text() == '':
-        #     self._closeModule()
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
@@ -215,6 +212,14 @@ class ProfileByReferenceModule(CcpnModule):
                                                        clickToShowCallback=self._populateProfileTableWidget,
                                                        tipText=help['ResultsTable'])
         _setWidgetProperties(self.profileTableWidget, _setWidth(columnWidths, grid))
+
+        # Button to load state from a profile table
+        grid = _addColumn(grid)
+        self.loadFromProfileTableButton = Button(parent=self.scrollAreaLayout,
+                                                 text='Load',
+                                                 grid=grid,
+                                                 gridSpan=(1, 1),
+                                                 callback=self._chooseProfileTable)
 
         # Widget for selecting the spectra to overlay on
         grid = _addRow(grid)
@@ -456,6 +461,7 @@ class ProfileByReferenceModule(CcpnModule):
         # self.resultsTable.data.at[self.simulatedSpectrum.spectrum.pid, 'intensity'] = integration
         self.simulatedSpectrum.setGlobalWidthScale(width)
         self._refreshSumAndSubSpectrum()
+        self._setSaveStatus(False)
 
     def _scaleChange(self):
         # Sets the scale of the current simulation and updates the results table.
@@ -464,6 +470,7 @@ class ProfileByReferenceModule(CcpnModule):
             integration = scale * self.simulatedSpectrum.widthScale
             self.simulatedSpectrum.spectrum.scale = scale
             self._refreshSumAndSubSpectrum()
+            self._setSaveStatus(False)
 
     def _autoScale(self):
         maxScore = 0
@@ -487,6 +494,7 @@ class ProfileByReferenceModule(CcpnModule):
             frequency = self.frequencySpinbox.value()
             self.simulatedSpectrum.setFrequency(frequency)
             self._refreshSumAndSubSpectrum()
+            self._setSaveStatus(False)
 
     def _globalShiftChange(self):
         """Moves all multiplet signals simultaneously.
@@ -517,14 +525,20 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
 
+    def _chooseProfileTable(self):
+        if self.profileTable is None:
+            return
+        resultsSpectra = list(set(self.profileTable.data['spectrum']))
+        if len(resultsSpectra) > 0:
+            self._regenerateSpectraFromResultsTable()
+        else:
+            showInfo('No Spectrum Group Selected', 'Please select a spectrum group to load data for.')
+
     def _selectProfileTable(self, profileTablePid):
         if profileTablePid == 'None':
             self.profileTable = None
             return
         self.profileTable = self.project.getByPid(profileTablePid)
-        resultsSpectra = list(set(self.profileTable.data['spectrum']))
-        if len(resultsSpectra) > 0:
-            self._regenerateSpectraFromResultsTable()
         # resultsSpectra = list(set(self.project.getByPid(resultsTablePid).data['spectrum']))
         # resultsSpectra.sort()
         # expSpectraPids = [spectrum.pid for spectrum in self.expSpecGroup.spectra]
@@ -603,6 +617,11 @@ class ProfileByReferenceModule(CcpnModule):
     def _simulationTableSelection(self, newRow, previousRow, selectedRow, lastRow):
         # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
+        if self.unsavedChanges:
+            dialog = showOkCancel('Unsaved Profile', 'This action will set up a new active simulation. Unsaved changes to the current simulation will not be recorded in the profile.\n\nCancel and use the Confirm Simulation button to save to the profile table.')
+            if not dialog:
+                return
+        self.unsavedChanges = False
         spectrumId = selectedRow['spectrum_name'].iloc[0]
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
@@ -661,6 +680,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                                   gridspan=(2, 2),
                                                                   callback=self._confirmSimulation)
         _setWidgetProperties(self.temporaryButtons['confirmSimulationButton'], heightType='Minimum', width=300, height=50)
+        self.grid = _addColumn(self.grid)
+        self.temporaryLabels['SaveConfirmationLabel'] = Label(self.scrollAreaLayout, text='Saved', grid=self.grid, width=200)
+        self.temporaryLabels['SaveConfirmationLabel'].hide()
 
     def _setupSimulatedSpectrum(self, simId):
         """Call back to create the simulation and all the necessary Analysis objects, including substances and samples."""
@@ -711,7 +733,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
             self.sample, sampleComponent = self.simulator.buildCcpnSample(name='unknown_substance')
             self.sample.spectra = (self.simulatedSpectrum.spectrum,)
-        self._scaleChange()
+        # self._scaleChange()
         self.metaboliteSimulations[simId] = self.simulatedSpectrum
         self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
         self._refreshSumAndSubSpectrum()
@@ -785,6 +807,7 @@ class ProfileByReferenceModule(CcpnModule):
             df = self.metabolites.data.sort_values('name')[self.metabolites.data.columns]
             self.metabolitesTableWidget.updateDf(df)
         self._updateResultsTable()
+        self._setSaveStatus(True)
 
     ######################
     # Notifier Callbacks #
@@ -851,11 +874,13 @@ class ProfileByReferenceModule(CcpnModule):
             for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines.keys() if key.split('-')[-1] == str(index)]:
                 lineWidget.setValue(shift)
             self._refreshSumAndSubSpectrum()
+            self._setSaveStatus(False)
 
         def heightChange():
             height = heightWidget.value()
             self.simulatedSpectrum.scaleMultiplet(multipletId, height)
             self._refreshSumAndSubSpectrum()
+            self._setSaveStatus(False)
 
         def resetMultiplet():
             doubleSpinboxWidget.setValue(self.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + self.simulatedSpectrum.globalShift)
@@ -975,6 +1000,14 @@ class ProfileByReferenceModule(CcpnModule):
             self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
             self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
+    def _setSaveStatus(self, status):
+        if status:
+            self.temporaryLabels['SaveConfirmationLabel'].show()
+            self.unsavedChanges = False
+        else:
+            self.temporaryLabels['SaveConfirmationLabel'].hide()
+            self.unsavedChanges = True
+
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.expSpectra[0].pid
         realSpectrumArray = self.project.getByPid(spectrumId).intensities[maxIndex:minIndex]
@@ -1066,6 +1099,7 @@ class ProfileByReferenceModule(CcpnModule):
                 if expSpec.pid not in self.sumSpectra.keys():
                     self._generateSubAndSumSpectra(expSpec)
                 self._setupSimulatedSpectrum(specId)
+                # Todo: replace the following reloader. Target the methods from the simulated spectrum classes directly.
                 self.widthSpinbox.setValue(row['line_width'])
                 self.scaleSpinbox.setValue(row['intensity'])
                 for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
