@@ -379,6 +379,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
                                                onceOnly=True, callback=self._specNameChange)
+        self._spectrumDeletedNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Spectrum',
+                                               onceOnly=True, callback=self._spectrumDeleted)
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
                                                onceOnly=True, callback=self._displayCreated)
         self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True,
@@ -824,6 +826,17 @@ class ProfileByReferenceModule(CcpnModule):
             self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
             self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = expSpecPid
 
+    def _spectrumDeleted(self, data):
+        """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
+        spectrum = data[Notifier.OBJECT]
+        print(data)
+        if spectrum == self.simulatedSpectrum.spectrum:
+            self.simulatedSpectrum = None
+            self._resetControlPanel()
+            self._revertSumAndSubSpectra()
+        [self.metaboliteSimulations.pop(key) for key in self.metaboliteSimulations.keys() if spectrum == self.metaboliteSimulations[key].spectrum]
+
+
     def _displayCreated(self, data):
         """Empty callback method reserved for an instance where creating a display needs to notify"""
         pass
@@ -996,6 +1009,17 @@ class ProfileByReferenceModule(CcpnModule):
             signalList = [(row['chemical_shift'], row['height']*self.simulatedSpectrum.spectrum.scale, (row['width'] / self.simulatedSpectrum.frequency) * self.simulatedSpectrum.widthScale) for index, row in self.simulatedSpectrum.signals.iterrows()]
             x, y = createLineshape(signalList, points=points, limits=limits)
             self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + y
+            self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
+            self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
+            self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
+
+    def _revertSumAndSubSpectra(self):
+        """
+        Reverts the sum and subtraction spectra to their stored lineshapes.
+        Called when the current simulated spectrum is deleted.
+        """
+        for expSpec in self.expSpectra:
+            self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape
             self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
             self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
             self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
