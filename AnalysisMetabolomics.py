@@ -80,9 +80,11 @@ class Metabolomics(Assign):
         from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
 
         if self.ui.mainWindow.project.isTemporary:
-            showWarning('Save Project', 'Profile By Reference requires a saved project to function.\nPlease save the project before using Profile By Reference.')
+            showWarning('Save Project', 'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
             return
 
+        showInfo('Disclaimer',
+                 'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
         showInfo('Info', 'Select database directory location')
         databaseDirectoryPath = getNefDatabase()
         if databaseDirectoryPath is None:
