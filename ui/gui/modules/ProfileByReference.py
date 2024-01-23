@@ -413,7 +413,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Autoscale check box.
         sGrid = _addRow(sGrid)
-        self.autoScaleWidthWidget = CheckBoxCompoundWidget(self.settingsWidget,
+        self.autoScaleHeightWidget = CheckBoxCompoundWidget(self.settingsWidget,
                                                            self.mainWindow,
                                                            grid=sGrid,
                                                            labelText='Auto scale with shift',
@@ -870,13 +870,12 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulatedSpectrum.moveMultiplet(multipletId, shift, update)
             for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines.keys() if key.split('-')[-1] == str(index)]:
                 lineWidget.setValue(shift)
-            if self.autoScaleWithShiftCheckBox.isChecked() and self.simulatedSpectrum.ssm is not None:
+            if self.autoScaleHeightWidget.checkBox.isChecked() and self.simulatedSpectrum.ssm is None:
                 maxPeakId = self.simulatedSpectrum.signals.loc[self.simulatedSpectrum.signals['multiplet_id'] == multipletId]['height'].idxmax()
                 maxPeakShift = self.simulatedSpectrum.signals.loc[maxPeakId]['chemical_shift']
                 heightTarget = np.interp(maxPeakShift, np.flip(self.expSpectra[0].positions), np.flip(self.expSpectra[0].intensities))
                 scale = heightTarget/self.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
-                self.simulatedSpectrum.spectrum.scale = scale
-                self.scaleWidget.doubleSpinBox.setValue(scale)
+                self.scaleWidget.doubleSpinBox.setValue(math.log10(scale))
 
             self._refreshSumAndSubSpectrum()
             self._setSaveStatus(False)
