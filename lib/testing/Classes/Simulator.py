@@ -164,6 +164,7 @@ class Simulator:
                                                 autoVersioning=False,
                                                 overwrite=True)
         spectrum.setSliceData(y)
+        spectrum.positions = x
         simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
         return simspec
 
