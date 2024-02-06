@@ -68,6 +68,7 @@ from ccpn.ui.gui.widgets.table.Table import Table
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
+from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -228,14 +229,24 @@ class ProfileByReferenceModule(CcpnModule):
         self._selectionTableWidgets = Widget(self.scrollAreaLayout,
                                              setLayout=True,
                                              grid=grid)
-        labelWidget = Label(self._selectionTableWidgets,
+
+        tableSplitter = Splitter(horizontal=True, collapsible=False)
+        self._selectionTableWidgets.getLayout().addWidget(tableSplitter)
+        leftFrame = Widget(self.scrollAreaLayout,
+                           setLayout=True,
+                           grid=(0, 0))
+        rightFrame = Widget(self.scrollAreaLayout,
+                            setLayout=True,
+                            grid=(0, 1))
+
+        labelWidget = Label(leftFrame,
                             text='Substance',
                             grid=(0, 0))
-        labelWidget = Label(self._selectionTableWidgets,
+        labelWidget = Label(rightFrame,
                             text='Simulation',
-                            grid=(0, 1))
+                            grid=(0, 0))
         df = self.metabolites.data
-        self.metabolitesTableWidget = Table(self._selectionTableWidgets,
+        self.metabolitesTableWidget = Table(leftFrame,
                                             multiSelect=False,
                                             df=df,
                                             grid=(1, 0),
@@ -245,14 +256,17 @@ class ProfileByReferenceModule(CcpnModule):
         self.metabolitesTableWidget.setEditable(False)
 
         # Table widget for selecting the simulation of the metabolite.
-        self.simulationTableWidget = Table(self._selectionTableWidgets,
+        self.simulationTableWidget = Table(rightFrame,
                                            df=pd.DataFrame(data=None, columns=simulationColumns),
-                                           grid=(1, 1),
+                                           grid=(1, 0),
                                            selectionCallback=self._simulationTableSelection,
                                            borderWidth=4,
                                            minimumHeight=200)
         self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
+
+        tableSplitter.addWidget(leftFrame)
+        tableSplitter.addWidget(rightFrame)
 
         # Button widget for creating an unknown signal simulation.
         self.addUnknownSubstanceButton = Button(parent=self._selectionTableWidgets,
