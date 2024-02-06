@@ -104,7 +104,7 @@ SelectToAdd = '> select-to-add <'
 
 # Set some tooltip texts
 help = {'SpectrumGroup' : 'Select spectrum group',
-        'ResultsTable':   'Select the results table to read from and save to.',
+        'ResultsTable'  : 'Select the results table to read from and save to.',
         'Spectrum'      : 'Select spectrum',
         'MetaboliteList': 'Select the database to reference from',
         'Metabolite'    : 'Select the metabolite to add to the overlay',
@@ -194,13 +194,13 @@ class ProfileByReferenceModule(CcpnModule):
                             text='Profile Table')
         resultsTables = []
         self.profileTableWidget = PulldownList(self._profileTableWidgets,
-                                                       grid=(0, 1),
-                                                       callback=self._selectProfileTable,
-                                                       texts=resultsTables,
-                                                       headerText='> select-to-choose <',
-                                                       headerEnabled=True,
-                                                       clickToShowCallback=self._populateProfileTableWidget,
-                                                       tipText=help['ResultsTable'])
+                                               grid=(0, 1),
+                                               callback=self._selectProfileTable,
+                                               texts=resultsTables,
+                                               headerText='> select-to-choose <',
+                                               headerEnabled=True,
+                                               clickToShowCallback=self._populateProfileTableWidget,
+                                               tipText=help['ResultsTable'])
 
         # Button to load state from a profile table
         self.loadFromProfileTableButton = Button(self._profileTableWidgets,
@@ -295,9 +295,9 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
-                                               onceOnly=True, callback=self._specNameChange)
+                                                onceOnly=True, callback=self._specNameChange)
         self._spectrumDeletedNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Spectrum',
-                                               onceOnly=True, callback=self._spectrumDeleted)
+                                                 onceOnly=True, callback=self._spectrumDeleted)
         self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
                                                onceOnly=True, callback=self._displayCreated)
         self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True,
@@ -342,7 +342,6 @@ class ProfileByReferenceModule(CcpnModule):
                                                                         objectWidgetChangedCallback=self._spectrumGroupWidgetChanged,
                                                                         labelText='Spectrum Group(s)')
 
-
         # Spectrum display selection.
         sGrid = _addRow(sGrid)
         displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
@@ -371,10 +370,10 @@ class ProfileByReferenceModule(CcpnModule):
         # Autoscale check box.
         sGrid = _addRow(sGrid)
         self.autoScaleHeightWidget = CheckBoxCompoundWidget(self.settingsWidget,
-                                                           self.mainWindow,
-                                                           grid=sGrid,
-                                                           labelText='Auto scale with shift',
-                                                           checked=False)
+                                                            self.mainWindow,
+                                                            grid=sGrid,
+                                                            labelText='Auto scale with shift',
+                                                            checked=False)
 
     ##############################
     # Settings Widgets callbacks #
@@ -440,8 +439,8 @@ class ProfileByReferenceModule(CcpnModule):
     def _populateProfileTableWidget(self):
         tableList = [dataTable.pid for dataTable in self.project.dataTables]
         self.profileTableWidget.setData(tableList,
-                                                headerText='> select-to-choose <',
-                                                headerEnabled=True,)
+                                        headerText='> select-to-choose <',
+                                        headerEnabled=True, )
 
     def _spectrumWidgetChanged(self):
         self.expSpectra = self.spectrumWidget.getSpectra()
@@ -558,12 +557,12 @@ class ProfileByReferenceModule(CcpnModule):
             points = len(self.expSpectra[0].positions)
             limits = (max(self.expSpectra[0].positions), min(self.expSpectra[0].positions))
             simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
-                                                                            multiplets=multiplets,
-                                                                            signals=signals,
-                                                                            ssm=ssm,
-                                                                            frequency=frequency,
-                                                                            points=points,
-                                                                            limits=limits)
+                                                                       multiplets=multiplets,
+                                                                       signals=signals,
+                                                                       ssm=ssm,
+                                                                       frequency=frequency,
+                                                                       points=points,
+                                                                       limits=limits)
             self.simulatedSpectrum = simulatedSpectrum
             self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
             self.sample.spectra = (self.simulatedSpectrum.spectrum,)
@@ -616,7 +615,7 @@ class ProfileByReferenceModule(CcpnModule):
                 self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': peakMean, 'scale': 1, 'ssm_indices': []}
                 self._createMultipletWidgets(i + 1, i, 'UnknownSignal', peak.height / peakMax)
                 for peak in multiplet.peaks:
-                    self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height/peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
+                    self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height / peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
         else:
             for i, peak in enumerate(self.expSpec.peaks):
                 self.signalCount += 1
@@ -640,16 +639,16 @@ class ProfileByReferenceModule(CcpnModule):
                     index = len(self.profileTable.data)
                 # Add data to the profile table.
                 data = {'simulated_spectrum': frame.databaseId,
-                        'origin'          : frame.origin,
-                        'spectrum'        : expSpec.pid,
-                        'substance'       : frame.substance.pid,
-                        'intensity'       : log10(frame.simulatedSpectrum.spectrum.scale),
-                        'reference_offset': frame.simulatedSpectrum.globalShift,
-                        'line_width'      : frame.simulatedSpectrum.widthScale}
+                        'origin'            : frame.origin,
+                        'spectrum'          : expSpec.pid,
+                        'substance'         : frame.substance.pid,
+                        'intensity'         : log10(frame.simulatedSpectrum.spectrum.scale),
+                        'reference_offset'  : frame.simulatedSpectrum.globalShift,
+                        'line_width'        : frame.simulatedSpectrum.widthScale}
                 for i, multiplet in frame.simulatedSpectrum.multiplets.iterrows():
                     if f'multiplet_{i + 1}_center' not in self.profileTable.data.columns:
                         self.profileTable.data[f'multiplet_{i + 1}_center'] = None
-                    if f'multiplet_{i + 1}_width'not in self.profileTable.data.columns:
+                    if f'multiplet_{i + 1}_width' not in self.profileTable.data.columns:
                         self.profileTable.data[f'multiplet_{i + 1}_width'] = None
                     data[f'multiplet_{i + 1}_center'] = multiplet['center']
                 self.profileTable.data.loc[index] = data
@@ -690,7 +689,6 @@ class ProfileByReferenceModule(CcpnModule):
             # self._resetControlPanel()
             self._revertSumAndSubSpectra()
         [self.simulatedSpectra.pop(key) for key in self.simulatedSpectra.keys() if spectrum == self.simulatedSpectra[key].spectrum]
-
 
     def _displayCreated(self, data):
         """Empty callback method reserved for an instance where creating a display needs to notify"""
@@ -737,7 +735,7 @@ class ProfileByReferenceModule(CcpnModule):
         Aligns all the spectra by picking a central point on the first spectrum and moving all other spectra so that the closest point matches.
         Then adds zeros to the ends of spectra as appropriate to make all positions arrays have similar limits with the same number of points.
         """
-        centerTargetPpm = self.expSpectra[0].positions[round(len(self.expSpectra[0].positions)/2)]
+        centerTargetPpm = self.expSpectra[0].positions[round(len(self.expSpectra[0].positions) / 2)]
         for spectrum in self.expSpectra:
             # Align the spectrum by the center point.
             closestPointVal = spectrum.positions[(np.abs(spectrum.positions - centerTargetPpm)).argmin()]
@@ -841,25 +839,25 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Adds widgets for the simulated spectrum peak width.
         frame.widthWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                       labelText='Width (Hz) ',
-                                                       value=self.defaultWidthWidget.doubleSpinBox.value(),
-                                                       decimals=1,
-                                                       step=0.1,
-                                                       grid=(0, 0),
-                                                       minimum=0.1,
-                                                       maximum=5,
-                                                       callback=widthChange)
+                                                        labelText='Width (Hz) ',
+                                                        value=self.defaultWidthWidget.doubleSpinBox.value(),
+                                                        decimals=1,
+                                                        step=0.1,
+                                                        grid=(0, 0),
+                                                        minimum=0.1,
+                                                        maximum=5,
+                                                        callback=widthChange)
 
         # Adds widgets for the simulated spectrum scale.
         frame.scaleWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                       labelText='Scale (10^n)',
-                                                       value=0,
-                                                       decimals=3,
-                                                       step=0.001,
-                                                       grid=(1, 0),
-                                                       minimum=-7,
-                                                       maximum=7,
-                                                       callback=scaleChange)
+                                                        labelText='Scale (10^n)',
+                                                        value=0,
+                                                        decimals=3,
+                                                        step=0.001,
+                                                        grid=(1, 0),
+                                                        minimum=-7,
+                                                        maximum=7,
+                                                        callback=scaleChange)
 
         # self.scaleWidget = ScientificSpinBoxCompoundWidget(self._coreSimulationWidgets,
         #                                                    labelText='Scale ',
@@ -873,33 +871,33 @@ class ProfileByReferenceModule(CcpnModule):
         # Adds widgets for the simulated spectrum frequency.
         # This widget is disabled unless the simulation is spin-system-based.
         frame.frequencyWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                           labelText='Spectrometer Frequency (MHz) ',
-                                                           value=simulatedSpectrum.frequency,
-                                                           decimals=1,
-                                                           step=10,
-                                                           grid=(2, 0),
-                                                           minimum=10,
-                                                           maximum=1200,
-                                                           callback=frequencyChange)
+                                                            labelText='Spectrometer Frequency (MHz) ',
+                                                            value=simulatedSpectrum.frequency,
+                                                            decimals=1,
+                                                            step=10,
+                                                            grid=(2, 0),
+                                                            minimum=10,
+                                                            maximum=1200,
+                                                            callback=frequencyChange)
         if simulatedSpectrum.ssm is None:
             frame.frequencyWidget.doubleSpinBox.setEnabled(False)
 
         # Adds widgets for the simulated spectrum global shift.
         frame.referenceOffsetWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                                 labelText='Reference Offset (ppm)',
-                                                                 value=0,
-                                                                 decimals=4,
-                                                                 step=0.0001,
-                                                                 grid=(3, 0),
-                                                                 minimum=-10,
-                                                                 maximum=10,
-                                                                 callback=referenceOffsetChange)
+                                                                  labelText='Reference Offset (ppm)',
+                                                                  value=0,
+                                                                  decimals=4,
+                                                                  step=0.0001,
+                                                                  grid=(3, 0),
+                                                                  minimum=-10,
+                                                                  maximum=10,
+                                                                  callback=referenceOffsetChange)
 
         frame.multipletsWidget = Widget(frame,
                                         setLayout=True,
                                         grid=(1, 0))
         self._tabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
-        self._tabsWidget.setCurrentIndex(self._tabsWidget.count()-1)
+        self._tabsWidget.setCurrentIndex(self._tabsWidget.count() - 1)
         return frame
 
     def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, height=1):
@@ -907,6 +905,7 @@ class ProfileByReferenceModule(CcpnModule):
         Method for creating the widgets required to manipulate a simulated multiplet.
         Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
         """
+
         def valueChange():
             shift = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
             update = self.multipletUpdateStatus
@@ -917,7 +916,7 @@ class ProfileByReferenceModule(CcpnModule):
                 maxPeakId = tabFrame.simulatedSpectrum.signals.loc[tabFrame.simulatedSpectrum.signals['multiplet_id'] == multipletId]['height'].idxmax()
                 maxPeakShift = tabFrame.simulatedSpectrum.signals.loc[maxPeakId]['chemical_shift']
                 heightTarget = np.interp(maxPeakShift, np.flip(self.expSpectra[0].positions), np.flip(self.expSpectra[0].intensities))
-                scale = heightTarget/tabFrame.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
+                scale = heightTarget / tabFrame.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
                 tabFrame.scaleWidget.doubleSpinBox.setValue(math.log10(scale))
 
             self._refreshAllSumSpectra()
@@ -938,7 +937,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         def autoFitMultiplet():
             multipletCenter = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
-            minShift, maxShift = (multipletCenter-0.05, multipletCenter+0.05)
+            minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
             minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
             maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
             bestShift = multipletCenter
@@ -1067,7 +1066,7 @@ class ProfileByReferenceModule(CcpnModule):
             minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
             maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
             scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
-        return sum(scores)/len(scores)
+        return sum(scores) / len(scores)
 
     def _addInfiniteLinesToDisplay(self, display):
         """Adds all the infinite lines to all strips in a display."""
@@ -1083,10 +1082,12 @@ class ProfileByReferenceModule(CcpnModule):
     def _addNewInfiniteLine(self, strip, index, spinbox, tabFrame):
         """Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
         which multiplet it manipulates and allows the spinbox to find it."""
+
         def lineValueChange():
             shift = newLineWidget.values
             if spinbox.value() != shift:
                 spinbox.setValue(shift)
+
         brush = hexToRgbRatio(tabFrame.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(
                 values=spinbox.value(),
@@ -1143,7 +1144,7 @@ class ProfileByReferenceModule(CcpnModule):
                 if specId not in self.simulatedSpectra.keys():
                     self._setupSimulatedSpectrum(specId)
                 simspec = self.simulatedSpectra[specId]
-                simspec.spectrum.scale = 10 ** row['intensity']
+                simspec.spectrum.scale = 10**row['intensity']
                 simspec.setGlobalShift(row['reference_offset'])
                 simspec.setGlobalWidthScale(row['line_width'])
                 for index, multiplet in simspec.multiplets.iterrows():
@@ -1238,12 +1239,12 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
                  standardListItems=None,
                  **kwds):
         super().__init__(parent=parent, mainWindow=mainWindow, vAlign=vAlign, stretch=stretch, hAlign=hAlign,
-                 vPolicy=vPolicy, fixedWidths=fixedWidths, orientation=orientation,
-                 labelText=labelText, tipText=tipText,
-                 texts=texts, callback=callback, objectWidgetChangedCallback=objectWidgetChangedCallback,
-                 defaultListItem=defaultListItem, displayText=displayText,
-                 standardListItems=standardListItems,
-                 **kwds)
+                         vPolicy=vPolicy, fixedWidths=fixedWidths, orientation=orientation,
+                         labelText=labelText, tipText=tipText,
+                         texts=texts, callback=callback, objectWidgetChangedCallback=objectWidgetChangedCallback,
+                         defaultListItem=defaultListItem, displayText=displayText,
+                         standardListItems=standardListItems,
+                         **kwds)
         self.pbr = pbr
 
     def getSpectra(self):
@@ -1278,9 +1279,11 @@ if __name__ == '__main__':
     from ccpn.ui.gui.widgets.Application import TestApplication
     from ccpn.ui.gui.widgets.CcpnModuleArea import CcpnModuleArea
 
+
     moduleArea = CcpnModuleArea(mainWindow=None)
     module = ProfileByReferenceModule(mainWindow=None, name='My Module')
     moduleArea.addModule(module)
+
 
 def getNefDatabase():
     dialog = NefFileDialog(_useDirectoryOnly=True)
