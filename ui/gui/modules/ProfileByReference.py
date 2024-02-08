@@ -252,7 +252,8 @@ class ProfileByReferenceModule(CcpnModule):
                                             grid=(1, 0),
                                             selectionCallback=self._selectMetabolite,
                                             borderWidth=4,
-                                            minimumHeight=200)
+                                            minimumHeight=200,
+                                            enableSearch=True)
         self.metabolitesTableWidget.setEditable(False)
 
         # Table widget for selecting the simulation of the metabolite.
@@ -749,6 +750,8 @@ class ProfileByReferenceModule(CcpnModule):
         Aligns all the spectra by picking a central point on the first spectrum and moving all other spectra so that the closest point matches.
         Then adds zeros to the ends of spectra as appropriate to make all positions arrays have similar limits with the same number of points.
         """
+        if len(self.expSpectra) < 1:
+            return
         centerTargetPpm = self.expSpectra[0].positions[round(len(self.expSpectra[0].positions) / 2)]
         for spectrum in self.expSpectra:
             # Align the spectrum by the center point.
