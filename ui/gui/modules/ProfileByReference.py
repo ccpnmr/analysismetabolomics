@@ -717,13 +717,16 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumView = data[Notifier.OBJECT]
         if self.isSimulation:
             if spectrumView.spectrum in [simspec.spectrum for simspec in list(self.simulatedSpectra.values())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
-                # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a
-                #  display when a spectrum is added to a display with multiple strips.
-                if spectrumView.strip.id.endswith('1'):
+                tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+                # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
+                # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
+                # The following if clause checks if the spectrumView's strip is the first in the display.
+                # This only happens when we add a new spectrum to the spectrum display and not when creating a new strip.
+                if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
                     for strip in spectrumView.strip.spectrumDisplay.strips:
-                        self._addInfiniteLinesToStrip(strip)
+                        self._addInfiniteLinesToStrip(strip, tabFrame)
                 else:
-                    self._addInfiniteLinesToStrip(spectrumView.strip)
+                    self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _displayDeleted(self, data):
         pass
@@ -734,11 +737,26 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _spectrumViewDeleted(self, data):
         spectrumView = data[Notifier.OBJECT]
-        for key in list(self.temporaryInfiniteLines.keys()):
-            if self.temporaryInfiniteLines[key] in spectrumView.strip.children():
-                line = self.temporaryInfiniteLines.pop(key)
-                line.parent()._CcpnGLWidget.removeInfiniteLine(line)
-                line.deleteLater()
+        tabFrames = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum]
+        if len(tabFrames) < 1:
+            return
+        else:
+            tabFrame = tabFrames[0]
+        # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is removed from a display with multiple strips.
+        # See _spectrumViewCreated comments for details.
+        if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
+            for strip in spectrumView.strip.spectrumDisplay.strips:
+                for key in list(tabFrame.infiniteLines.keys()):
+                    if tabFrame.infiniteLines[key] in strip.children():
+                        line = tabFrame.infiniteLines.pop(key)
+                        line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                        line.deleteLater()
+        else:
+            for key in list(tabFrame.infiniteLines.keys()):
+                if tabFrame.infiniteLines[key] in spectrumView.strip.children():
+                    line = tabFrame.infiniteLines.pop(key)
+                    line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                    line.deleteLater()
 
     ###############
     # Subroutines #
@@ -1087,19 +1105,18 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _addInfiniteLinesToDisplay(self, display):
         """Adds all the infinite lines to all strips in a display."""
-        for strip in display.strips:
-            self._addInfiniteLinesToStrip(strip)
+        for spectrumView in [spectrumView for spectrumView in display.spectrumViews if spectrumView.spectrum in [simspec.spectrum for simspec in self.simulatedSpectra]]:
+            tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+            self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
-    def _addInfiniteLinesToStrip(self, strip):
+    def _addInfiniteLinesToStrip(self, strip, tabFrame):
         """Adds all the infinite lines to a strip."""
-        for i in range(self._tabsWidget.count()):
-            for index, spinbox in enumerate([self._tabsWidget.widget(i).spinBoxes[key] for key in self._tabsWidget.widget(i).spinBoxes if key.endswith('ChemicalShift')]):
-                self._addNewInfiniteLine(strip, index + 1, spinbox, self._tabsWidget.widget(i))
+        for index, spinbox in enumerate([tabFrame.spinBoxes[key] for key in tabFrame.spinBoxes if key.endswith('ChemicalShift')]):
+            self._addNewInfiniteLine(strip, index + 1, spinbox, tabFrame)
 
     def _addNewInfiniteLine(self, strip, index, spinbox, tabFrame):
         """Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
         which multiplet it manipulates and allows the spinbox to find it."""
-
         def lineValueChange():
             shift = newLineWidget.values
             if spinbox.value() != shift:
