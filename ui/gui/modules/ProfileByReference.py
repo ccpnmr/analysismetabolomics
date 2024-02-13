@@ -53,7 +53,7 @@ from ccpn.ui.gui.widgets.Spinbox import Spinbox as SpinBox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
-from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo, showOkCancel
+from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo, showOkCancel, showSaveDiscardCancel
 from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
@@ -437,16 +437,29 @@ class ProfileByReferenceModule(CcpnModule):
         self._displayWidgetChanged()
 
     def _closeTab(self, index):
+        tabFrame = self._tabsWidget.widget(index)
         if self.unsavedChanges:
-            dialog = showOkCancel('Unsaved Substance Profile', 'Unsaved changes to the current simulation will not be recorded in the profile.\n\nCancel and use the Save Profile button to save to the profile table.')
-            if not dialog:
+            # dialog = showOkCancel('Unsaved Substance Profile', 'Unsaved changes to the current simulation will not be recorded in the profile.\n\nCancel and use the Save Profile button to save to the profile table.')
+            dialog = showSaveDiscardCancel('Unsaved Substance Profile', 'Do you want to save the current profile changes?')
+            if dialog is None:
                 return
-        if self.simulatedSpectrum == self.simulatedSpectra[self._tabsWidget.widget(index).simulatedSpectrumId]:
+            if dialog:
+                self._saveProfile()
+        if self.simulatedSpectrum == self.simulatedSpectra[tabFrame.simulatedSpectrumId]:
             self.simulatedSpectrum = None
             self.simulatedSpectrumId = None
-        # self.simulatedSpectra.pop(self._tabsWidget.widget(index).simulatedSpectrumId)
-        # self._tabsWidget.widget(index).simulatedSpectrum.spectrum.delete()
+        if self.unsavedChanges:
+            if tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
+                self.simulationsDf = self.simulationsDf.drop(self.simulationsDf[self.simulationsDf['spectrum_name'] == tabFrame.simulatedSpectrumId].index)
+                self.simulationsDf.index = range(len(self.simulationsDf))
+                self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
+            self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
+            tabFrame.simulatedSpectrum.spectrum.delete()
         self._refreshAllSumSpectra()
+        for key in list(tabFrame.infiniteLines.keys()):
+            line = tabFrame.infiniteLines.pop(key)
+            line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+            line.deleteLater()
         self._tabsWidget.removeTab(index)
 
     def _spectrumGroupWidgetChanged(self):
@@ -548,6 +561,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
         spectrumId = selectedRow['spectrum_name'].iloc[0]
+        if spectrumId in [self._tabsWidget.widget(i).simulatedSpectrumId for i in range(self._tabsWidget.count())]:
+            return
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
         sampleId = selectedRow["sample_name"].iloc[0]
@@ -575,6 +590,10 @@ class ProfileByReferenceModule(CcpnModule):
                 self.simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
                 self.simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
                 self.simulatedSpectrum.setSpectrumLineshape()
+            tabFrame = self._setUpSimulationTab(spectrumId, self.simulatedSpectrum, 'database')
+            if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
+                for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
+                    self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
         self._refreshAllSumSpectra()
         self.isSimulation = True
         self._setSaveStatus(False)
@@ -746,7 +765,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
         if self.isSimulation:
-            if spectrumView.spectrum in [simspec.spectrum for simspec in list(self.simulatedSpectra.values())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
+            if spectrumView.spectrum in [self._tabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._tabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
                 tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
                 # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
                 # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
