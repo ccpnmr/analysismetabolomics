@@ -150,6 +150,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.resultsTable = None
         self.profileTable = None
         self.simulatedSpectra = OD()
+        self.simulationsDf = pd.DataFrame(data=None, columns=simulationColumns)
         self.simulatedSpectrum = None
         self.sumSpectra = OD()
         self.subSpectra = OD()
@@ -259,9 +260,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.metabolitesTableWidget.setEditable(False)
 
         self.simulatedSpectraTableWidget = Table(rightFrame,
-                                                 df=pd.DataFrame(data=None, columns=simulationColumns),
+                                                 df=self.simulationsDf,
                                                  grid=(1, 0),
-                                                 selectionCallback=None,
+                                                 selectionCallback=self._simulationTableSelection,
                                                  borderWidth=4,
                                                  minimumHeight=200)
         self.simulatedSpectraTableWidget.setEditable(False)
@@ -557,6 +558,8 @@ class ProfileByReferenceModule(CcpnModule):
             self._createNewResultsTable()
         if spectrumId not in self.simulatedSpectra:  # Generate a new simulation, along with the substance and sample objects.
             self._setupSimulatedSpectrum(spectrumId)
+            self.simulationsDf.loc[len(self.simulationsDf)] = selectedRow.iloc[0]
+            self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
             tabFrame = self._setUpSimulationTab(spectrumId, self.simulatedSpectrum, 'database')
             if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
                 for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
