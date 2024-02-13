@@ -69,6 +69,8 @@ from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
+from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
+from ccpn.ui.gui.widgets.ListWidget import ListWidget
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -243,7 +245,7 @@ class ProfileByReferenceModule(CcpnModule):
                             text='Substance',
                             grid=(0, 0))
         labelWidget = Label(rightFrame,
-                            text='Simulation',
+                            text='Active Simulations',
                             grid=(0, 0))
         df = self.metabolites.data
         self.metabolitesTableWidget = Table(leftFrame,
@@ -256,8 +258,23 @@ class ProfileByReferenceModule(CcpnModule):
                                             enableSearch=True)
         self.metabolitesTableWidget.setEditable(False)
 
+        self.simulatedSpectraTableWidget = Table(rightFrame,
+                                                 df=pd.DataFrame(data=None, columns=simulationColumns),
+                                                 grid=(1, 0),
+                                                 selectionCallback=None,
+                                                 borderWidth=4,
+                                                 minimumHeight=200)
+        self.simulatedSpectraTableWidget.setEditable(False)
+
+        self.simulationSpeechBalloon = SpeechBalloon(parent=self.mainWindow)
+        self.simulationSpeechBalloon.setWindowFlags(int(self.simulationSpeechBalloon.windowFlags()) | QtCore.Qt.Popup)
+        frame = Frame(self.simulationSpeechBalloon, setLayout=True, margins=(10, 10, 10, 10))
+        self.simulationSpeechBalloon.setCentralWidget(frame)
+        label = Label(frame, text='Simulation', grid=(0, 0))
+        self.simulationSpeechBalloon.hide()
+
         # Table widget for selecting the simulation of the metabolite.
-        self.simulationTableWidget = Table(rightFrame,
+        self.simulationTableWidget = Table(frame,
                                            df=pd.DataFrame(data=None, columns=simulationColumns),
                                            grid=(1, 0),
                                            selectionCallback=self._simulationTableSelection,
@@ -467,6 +484,15 @@ class ProfileByReferenceModule(CcpnModule):
         # Call back for choosing which metabolite to make simulations of.
         if len(self.expSpectra) == 0:
             return
+
+        pos = QtGui.QCursor().pos()
+        _size = self.simulationSpeechBalloon._central_widget_size() / 2
+        # popupPos = pos - QtCore.QPoint(_size.width(), _size.height())
+        # show the editPopup near the mouse position
+        self.simulationSpeechBalloon.showAt(pos)
+        # # set the focus to the pulldown-list
+        # self.simulationSpeechBalloon._pulldownWidget.setFocus()
+
         metaboliteName = selectedRow['name'].iloc[0]
         self.metaboliteName = metaboliteName
         self.metaboliteData = selectedRow
@@ -517,6 +543,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.metaboliteData = pd.DataFrame(data, columns=self.metabolites.data.columns, index=[len(self.metabolites.data)])
 
     def _simulationTableSelection(self, newRow, previousRow, selectedRow, lastRow):
+        self.simulationSpeechBalloon.hide()
         # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
         spectrumId = selectedRow['spectrum_name'].iloc[0]
