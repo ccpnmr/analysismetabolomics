@@ -151,7 +151,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTable = None
         self.simulatedSpectra = OD()
         self.simulationsDf = pd.DataFrame(data=None, columns=simulationColumns)
-        self.simulatedSpectrum = None
         self.sumSpectra = OD()
         self.subSpectra = OD()
         self.expSpectrumGroups = []
@@ -170,8 +169,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.temporarySpinBoxes = OD()
         self.temporaryInfiniteLines = OD()
         self.temporaryButtons = OD()
-
-        self.isSimulation = False
 
         #### Settings widgets
         self._setSettingsWidgets(databaseDirectoryPath)
@@ -419,9 +416,8 @@ class ProfileByReferenceModule(CcpnModule):
         """
         self._clearInfiniteLines()
         for display in self.displaysWidget.getDisplays():
-            if self.isSimulation:
-                if self.simulatedSpectrum.spectrum in display.strips[0].spectra:
-                    self._addInfiniteLinesToDisplay(display)
+            if any([simulatedSpectrum.spectrum in display.strips[0].spectra for simulatedSpectrum in self.simulatedSpectra.values()]):
+                self._addInfiniteLinesToDisplay(display)
 
     def _browseForDatabase(self):
         databaseDirectoryPath = getNefDatabase()
@@ -434,9 +430,10 @@ class ProfileByReferenceModule(CcpnModule):
     ##########################
 
     def _changeSimulationTab(self, index):
-        frame = self._tabsWidget.currentWidget()
-        self.simulatedSpectrum = frame.simulatedSpectrum
-        self._displayWidgetChanged()
+        """
+        Placeholder callback function for when the user changes the focused tab.
+        """
+        pass
 
     def _closeTab(self, index):
         tabFrame = self._tabsWidget.widget(index)
@@ -447,9 +444,6 @@ class ProfileByReferenceModule(CcpnModule):
                 return
             if dialog:
                 self._saveProfile()
-        if self.simulatedSpectrum == self.simulatedSpectra[tabFrame.simulatedSpectrumId]:
-            self.simulatedSpectrum = None
-            self.simulatedSpectrumId = None
         if self.unsavedChanges:
             if tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
                 self.simulationsDf = self.simulationsDf.drop(self.simulationsDf[self.simulationsDf['spectrum_name'] == tabFrame.simulatedSpectrumId].index)
@@ -570,37 +564,36 @@ class ProfileByReferenceModule(CcpnModule):
         if self.resultsTable is None:
             self._createNewResultsTable()
         if spectrumId not in self.simulatedSpectra:  # Generate a new simulation, along with the substance and sample objects.
-            self._setupSimulatedSpectrum(spectrumId)
+            simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
             self.simulationsDf.loc[len(self.simulationsDf)] = selectedRow.iloc[0]
             self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
-            tabFrame = self._setUpSimulationTab(spectrumId, self.simulatedSpectrum, 'database')
+            tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
             if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
-                for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
+                for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
                     self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
             else:
                 pass
         else:
             # Reconstruct the simulated spectrum based off the old record.
-            self.simulatedSpectrum = self.simulatedSpectra[spectrumId]
+            simulatedSpectrum = self.simulatedSpectra[spectrumId]
             if spectrumId in self.profileTable.columns:
-                index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == spectrumId) & (self.resultsTable.data['simulated_spectrum'] == self.simulatedSpectrumId)].index.tolist()[0]
-                self.simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
-                self.simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
-                self.simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
-                self.simulatedSpectrum.setSpectrumLineshape()
-            tabFrame = self._setUpSimulationTab(spectrumId, self.simulatedSpectrum, 'database')
+                index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == spectrumId) & (self.resultsTable.data['simulated_spectrum'] == spectrumId)].index.tolist()[0]
+                simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
+                simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
+                simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
+                simulatedSpectrum.setSpectrumLineshape()
+            tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
             if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
-                for index, multipletId in enumerate(self.simulatedSpectrum.multiplets.index):
+                for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
                     self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
         self._refreshAllSumSpectra()
-        self.isSimulation = True
         self._setSaveStatus(False)
 
     def _setupSimulatedSpectrum(self, simId):
         """Call back to create the simulation and all the necessary Analysis objects, including substances and samples."""
         if self.refSpecGroup is None or self.refSpecGroup.isDeleted:
             self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
-        self.simulatedSpectrumId = simId
+        simulatedSpectrumId = simId
         if simId.startswith('pure_unknown'):
             origin = 'unknown_substance'
         else:
@@ -625,9 +618,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                                        frequency=frequency,
                                                                        points=points,
                                                                        limits=limits)
-            self.simulatedSpectrum = simulatedSpectrum
-            self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
-            self.sample.spectra = (self.simulatedSpectrum.spectrum,)
+            self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
+            self.sample.spectra = (simulatedSpectrum.spectrum,)
             # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
             # sampleComponent = self.sample.newSampleComponent(name=name,
             #                                                  labelling='metabolite',
@@ -635,60 +627,59 @@ class ProfileByReferenceModule(CcpnModule):
             #                                                  concentrationUnit=None,
             #                                                  concentration=None)
             if simulationType == 'spin_system':
-                self.simulatedSpectrum.setFrequency(frequency)
+                simulatedSpectrum.setFrequency(frequency)
         else:  # Generate a new simulation from scratch for an unknown substance.
-            self.simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
+            simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
                                                                         frequency=frequency,
                                                                         points=self.expSpecPoints,
                                                                         limits=self.expSpecLimits)
             self.substance = self.simulator.buildCcpnSubstance(name='unknown_substance')
-            self.substance.referenceSpectra = (self.simulatedSpectrum.spectrum,)
+            self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
             self.sample, sampleComponent = self.simulator.buildCcpnSample(name='unknown_substance')
-            self.sample.spectra = (self.simulatedSpectrum.spectrum,)
+            self.sample.spectra = (simulatedSpectrum.spectrum,)
         # self._scaleChange()
-        self.simulatedSpectra[simId] = self.simulatedSpectrum
-        self.refSpecGroup.addSpectrum(self.simulatedSpectrum.spectrum)
+        self.simulatedSpectra[simId] = simulatedSpectrum
+        self.refSpecGroup.addSpectrum(simulatedSpectrum.spectrum)
+        return simulatedSpectrum
         # self._refreshAllSumSpectra()
-
-    ###############################
-    # Temporary Widgets Callbacks #
-    ###############################
 
     def _addSignalFromScratch(self):
         """
         Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         Also builds the unit labels if it's the first call.
         """
-        self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': 0, 'scale': 1, 'ssm_indices': []}
-        self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': 0, 'height': 1, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
-        self.grid = _addRow(self.grid)
-        self.signalCount += 1
-        self._createMultipletWidgets(self.signalCount, self.signalCount, 'UnknownSignal')
-        self.simulatedSpectrum.setSpectrumLineshape()
-        self._refreshAllSumSpectra()
+        pass
+        # self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': 0, 'scale': 1, 'ssm_indices': []}
+        # self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': 0, 'height': 1, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
+        # self.grid = _addRow(self.grid)
+        # self.signalCount += 1
+        # self._createMultipletWidgets(self.signalCount, self.signalCount, 'UnknownSignal')
+        # self.simulatedSpectrum.setSpectrumLineshape()
+        # self._refreshAllSumSpectra()
 
     def _addSignalFromPeaks(self):
         """Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum."""
-        peakMax = max([peak.height for peak in self.expSpec.peaks])
-        if len(self.expSpec.multiplets) > 0:
-            for i, multiplet in enumerate(self.expSpec.multiplets):
-                self.signalCount += 1
-                peakMean = np.mean([peak.position[0] for peak in multiplet.peaks])
-                self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': peakMean, 'scale': 1, 'ssm_indices': []}
-                self._createMultipletWidgets(i + 1, i, 'UnknownSignal', peak.height / peakMax)
-                for peak in multiplet.peaks:
-                    self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height / peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
-        else:
-            for i, peak in enumerate(self.expSpec.peaks):
-                self.signalCount += 1
-                self.grid = _addRow(self.grid)
-                self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': peak.position[0], 'scale': 1, 'ssm_indices': []}
-                self._createMultipletWidgets(i + 1, i, 'UnknownSignal', peak.height / peakMax)
-                self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height / peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
-        if len(self.expSpec.peaks) < 1:
-            raise Exception(f"Please pick at least one peak in spectrum {self.expSpec.pid}")
-        self.simulatedSpectrum.setSpectrumLineshape()
-        self._refreshAllSumSpectra()
+        # peakMax = max([peak.height for peak in self.expSpec.peaks])
+        # if len(self.expSpec.multiplets) > 0:
+        #     for i, multiplet in enumerate(self.expSpec.multiplets):
+        #         self.signalCount += 1
+        #         peakMean = np.mean([peak.position[0] for peak in multiplet.peaks])
+        #         self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': peakMean, 'scale': 1, 'ssm_indices': []}
+        #         self._createMultipletWidgets(i + 1, i, 'UnknownSignal', peak.height / peakMax)
+        #         for peak in multiplet.peaks:
+        #             self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height / peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
+        # else:
+        #     for i, peak in enumerate(self.expSpec.peaks):
+        #         self.signalCount += 1
+        #         self.grid = _addRow(self.grid)
+        #         self.simulatedSpectrum.multiplets.loc[len(self.simulatedSpectrum.multiplets) + 1] = {'center': peak.position[0], 'scale': 1, 'ssm_indices': []}
+        #         self._createMultipletWidgets(i + 1, i, 'UnknownSignal', peak.height / peakMax)
+        #         self.simulatedSpectrum.signals.loc[len(self.simulatedSpectrum.signals) + 1] = {'chemical_shift': peak.position[0], 'height': peak.height / peakMax, 'width': 1, 'multiplet_id': len(self.simulatedSpectrum.multiplets)}
+        # if len(self.expSpec.peaks) < 1:
+        #     raise Exception(f"Please pick at least one peak in spectrum {self.expSpec.pid}")
+        # self.simulatedSpectrum.setSpectrumLineshape()
+        # self._refreshAllSumSpectra()
+        pass
 
     def _saveProfile(self):
         """Confirms the changes of the profile by saving them to the profile table."""
@@ -744,13 +735,8 @@ class ProfileByReferenceModule(CcpnModule):
     def _spectrumDeleted(self, data):
         """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
         spectrum = data[Notifier.OBJECT]
-        if self.simulatedSpectrum is None:
-            return
-        if spectrum == self.simulatedSpectrum.spectrum:
-            self.simulatedSpectrum = None
-            # self._resetControlPanel()
-            self._revertSumAndSubSpectra()
-        [self.simulatedSpectra.pop(key) for key in self.simulatedSpectra.keys() if spectrum == self.simulatedSpectra[key].spectrum]
+        for simspec in  [simspec for simspec in self.simulatedSpectra.values() if simspec.spectrum == spectrum]:
+            self._removeSimulatedSpectrum(simspec)
 
     def _displayCreated(self, data):
         """Empty callback method reserved for an instance where creating a display needs to notify"""
@@ -762,18 +748,17 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
-        if self.isSimulation:
-            if spectrumView.spectrum in [self._tabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._tabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
-                tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
-                # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
-                # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
-                # The following if clause checks if the spectrumView's strip is the first in the display.
-                # This only happens when we add a new spectrum to the spectrum display and not when creating a new strip.
-                if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
-                    for strip in spectrumView.strip.spectrumDisplay.strips:
-                        self._addInfiniteLinesToStrip(strip, tabFrame)
-                else:
-                    self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
+        if spectrumView.spectrum in [self._tabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._tabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
+            tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+            # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
+            # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
+            # The following if clause checks if the spectrumView's strip is the first in the display.
+            # This only happens when we add a new spectrum to the spectrum display and not when creating a new strip.
+            if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
+                for strip in spectrumView.strip.spectrumDisplay.strips:
+                    self._addInfiniteLinesToStrip(strip, tabFrame)
+            else:
+                self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _displayDeleted(self, data):
         pass
@@ -843,7 +828,7 @@ class ProfileByReferenceModule(CcpnModule):
             # Sets the width of the peaks of the current simulation and updates the results table.
             width = frame.widthWidget.doubleSpinBox.value()
             integration = simulatedSpectrum.heightScale * width
-            # self.resultsTable.data.at[self.simulatedSpectrum.spectrum.pid, 'intensity'] = integration
+            # self.resultsTable.data.at[simulatedSpectrum.spectrum.pid, 'intensity'] = integration
             simulatedSpectrum.setGlobalWidthScale(width)
             self._refreshAllSumSpectra()
             self._setSaveStatus(False)
@@ -914,7 +899,7 @@ class ProfileByReferenceModule(CcpnModule):
         frame.spinBoxes = OD()
         frame.infiniteLines = OD()
         frame.substance = self.substance
-        frame.databaseId = self.simulatedSpectrumId
+        frame.databaseId = simulatedSpectrumId
         coreSimulationWidget = Widget(frame,
                                       setLayout=True,
                                       grid=(0, 0))
@@ -1006,7 +991,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # def heightChange():
         #     height = heightWidget.value()
-        #     self.simulatedSpectrum.scaleMultiplet(multipletId, height)
+        #     simulatedSpectrum.scaleMultiplet(multipletId, height)
         #     self._refreshAllSumSpectra()
         #     self._setSaveStatus(False)
 
@@ -1125,6 +1110,12 @@ class ProfileByReferenceModule(CcpnModule):
             self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
             self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
+    def _removeSimulatedSpectrum(self, simspec):
+        """
+        Controls the correct deletion of a simulated spectrum object.
+        """
+        pass
+
     def _setSaveStatus(self, status):
         if status:
             self._savedLabel.show()
@@ -1140,19 +1131,19 @@ class ProfileByReferenceModule(CcpnModule):
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
         return score
 
-    def _scoreAllMultiplets(self):
-        centers = [multiplet for multiplet in self.simulatedSpectrum.multiplets['center']]
-        scores = []
-        for center in centers:
-            minShift, maxShift = (center - 0.05, center + 0.05)
-            minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
-            scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
-        return sum(scores) / len(scores)
+    # def _scoreAllMultiplets(self):
+    #     centers = [multiplet for multiplet in self.simulatedSpectrum.multiplets['center']]
+    #     scores = []
+    #     for center in centers:
+    #         minShift, maxShift = (center - 0.05, center + 0.05)
+    #         minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
+    #         maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
+    #         scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
+    #     return sum(scores) / len(scores)
 
     def _addInfiniteLinesToDisplay(self, display):
         """Adds all the infinite lines to all strips in a display."""
-        for spectrumView in [spectrumView for spectrumView in display.spectrumViews if spectrumView.spectrum in [simspec.spectrum for simspec in self.simulatedSpectra]]:
+        for spectrumView in [spectrumView for spectrumView in display.spectrumViews if spectrumView.spectrum in [simspec.spectrum for simspec in self.simulatedSpectra.values()]]:
             tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
             self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
