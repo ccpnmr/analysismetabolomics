@@ -113,16 +113,16 @@ help = {'SpectrumGroup' : 'Select spectrum group',
         'Metabolite'    : 'Select the metabolite to add to the overlay',
         }
 simulationColumns = ('simulation_type',
+                     'simulation_origin',
                      'spectrometer_frequency',
                      'metabolite_concentration',
                      'concentration_units',
                      'sample_pH',
                      'temperature',
-                     'original_database',
+                     'original_database_id',
                      'ccpn_database_relative_path',
                      'spectrum_name',
-                     'sample_name',
-                     'simulation_origin')
+                     'sample_name')
 
 
 class ProfileByReferenceModule(CcpnModule):
@@ -280,7 +280,9 @@ class ProfileByReferenceModule(CcpnModule):
                                            grid=(1, 0),
                                            selectionCallback=self._simulationTableSelection,
                                            borderWidth=4,
-                                           minimumHeight=200)
+                                           minimumHeight=200,
+                                           minimumWidth=self.width(),
+                                           setHeightToRows=True)
         self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
 
@@ -501,11 +503,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         pos = QtGui.QCursor().pos()
         _size = self.simulationSpeechBalloon._central_widget_size() / 2
-        # popupPos = pos - QtCore.QPoint(_size.width(), _size.height())
-        # show the editPopup near the mouse position
         self.simulationSpeechBalloon.showAt(pos)
-        # # set the focus to the pulldown-list
-        # self.simulationSpeechBalloon._pulldownWidget.setFocus()
 
         metaboliteName = selectedRow['name'].iloc[0]
         self.metaboliteName = metaboliteName
@@ -515,7 +513,7 @@ class ProfileByReferenceModule(CcpnModule):
             fileData = self.caller.getFileData(f'{metaboliteName}.nef')
             data = self.caller.getSpectraData(fileData)
             self.spectrumData = data
-            tableData = data
+            tableData = data[list(simulationColumns)]
         else:
             tableData = pd.DataFrame({'simulation_type'            : 'peak_list',
                                       'simulation_origin'          : 'unknown_substance',
