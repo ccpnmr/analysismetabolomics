@@ -15,7 +15,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-02-09 12:14:28 +0000 (Fri, February 09, 2024) $"
+__dateModified__ = "$dateModified: 2024-02-20 13:09:55 +0000 (Tue, February 20, 2024) $"
 __version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
@@ -49,8 +49,8 @@ class AnalysisMetabolomicsGui(AnalysisAssignGui):
                                      (),
                                      ("Pipeline", app.showMetabolomicsPipeline,),
                                      ])
+
         # put it before the MACRO_MENU
-        _position = menuDefs._getMenuIndex(MACRO_MENU)
-        menuDefs._addMenuDef(menuDef, position=_position)
+        menuDefs.insertBefore([MACRO_MENU], menuDef=menuDef)
 
         return menuDefs
