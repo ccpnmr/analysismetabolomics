@@ -305,7 +305,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                             grid=(3, 0),
                                                             min=0,
                                                             max=20)
-        self.peakFinderWidget._gridding = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4)]
+        self.peakFinderWidget._gridding = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5)]
         rangeLabel = Label(self.peakFinderWidget,
                            'In range (+/-):')
         self.peakFinderWidget._addWidget(rangeLabel)
@@ -322,7 +322,12 @@ class ProfileByReferenceModule(CcpnModule):
                             'Find',
                             callback=self._findMetaboliteFromChemicalShift)
         self.peakFinderWidget._addWidget(findButton)
-        rangeSpinbox.setObjectName(f'FindButton')
+        findButton.setObjectName(f'FindButton')
+        resetButton = Button(self.peakFinderWidget,
+                             'Reset Metabolite Table',
+                             callback=self._resetMetaboliteTable)
+        self.peakFinderWidget._addWidget(resetButton)
+        resetButton.setObjectName(f'ResetButton')
 
         grid = _addRow(grid)
         HLine(self.scrollAreaLayout,
@@ -524,9 +529,12 @@ class ProfileByReferenceModule(CcpnModule):
         peaksData = self.caller.peaksData
         center = self.peakFinderWidget._widgets[1].value()
         range = self.peakFinderWidget._widgets[3].value()
-        metaboliteNames = set([key for key in peaksData.keys() if np.any(np.array(peaksData[key]) > center + range) and np.any(np.array(peaksData[key]) < center - range)])
+        metaboliteNames = list(set([key for key in peaksData.keys() if np.any(np.where((np.array(peaksData[key]) < center + range) & (np.array(peaksData[key]) > center - range)))]))
+        metaboliteNames.sort()
         self.metabolitesTableWidget.updateDf(self.metabolites.data.loc[metaboliteNames])
 
+    def _resetMetaboliteTable(self):
+        self.metabolitesTableWidget.updateDf(self.metabolites.data)
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
