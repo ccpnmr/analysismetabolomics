@@ -49,11 +49,17 @@ class NefDatabaseCaller:
         if not any([file.endswith('.nef') for file in os.listdir(self.directoryPath)]):
             raise Exception('No NEF files were found in the chosen directory.')
         if 'metabolites.json' not in os.listdir(self.directoryPath):
-            print(self.directoryPath.joinpath('metabolites.json'))
-            print('No metabolites.json file')
+            print('No metabolites.json file found in directory. Creating a metabolites.json file...')
             self.refreshDatabaseMetaDataFile()
+            print('Done.')
         with open(self.directoryPath.joinpath('metabolites.json')) as file:
             self.metaData = json.load(file)
+        if 'peaks.json' not in os.listdir(self.directoryPath):
+            print('No peaks.json file found in directory. Creating a peaks.json file...')
+            self.refreshDatabasePeakData()
+            print('Done.')
+        with open(self.directoryPath.joinpath('peaks.json')) as file:
+            self.peaksData = json.load(file)
 
     ############################
     # Loading from NEF methods #
@@ -87,6 +93,66 @@ class NefDatabaseCaller:
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
         with open(self.directoryPath.joinpath('metabolites.json'), "w") as outfile:
+            outfile.write(json_object)
+
+    def getDatabasePeakData(self):
+        """Retrieves the peak data from the peak file and returns a dataframe"""
+        with open(self.directoryPath.joinpath('peaks.json')) as file:
+            peaksData = json.load(file)
+        # df = pd.DataFrame(peaksData).transpose().sort_index()
+        # columns = list(df.columns)
+        # df['name'] = df.index
+        # return df[['name'] + columns]
+        return peaksData
+
+    def refreshDatabasePeakData(self):
+        """Regenerates the peak file in the database directory. Called if the peak file isn't found."""
+        files = [file for file in os.listdir(self.directoryPath) if file.endswith('.nef')]
+        if 'peaks.json' in files:
+            files.remove('peaks.json')
+        jsonDict = {}
+        for file in files:
+            fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
+            ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
+            jsonDict[ssf['name']] = []
+            spectra = self.getSpectraData(fileData)
+            for spectrumId in spectra['spectrum_name']:
+                signalData = self.getSignalData(fileData, spectrumId)
+                shifts = signalData['chemical_shift']
+                jsonDict[ssf['name']] = jsonDict[ssf['name']] + list(shifts)
+        # Serializing json
+        json_object = json.dumps(jsonDict, indent=4)
+        # Writing to sample.json
+        with open(self.directoryPath.joinpath('peaks.json'), "w") as outfile:
+            outfile.write(json_object)
+
+    def getDatabaseMultipletData(self):
+        """Retrieves the multiplet data from the peak file and returns a dataframe"""
+        with open(self.directoryPath.joinpath('multiplets.json')) as file:
+            multipletsData = json.load(file)
+        # df = pd.DataFrame(peaksData).transpose().sort_index()
+        # columns = list(df.columns)
+        # df['name'] = df.index
+        # return df[['name'] + columns]
+        return multipletsData
+
+    def refreshDatabaseMultipletData(self):
+        """Regenerates the multiplet file in the database directory. Called if the multiplet file isn't found."""
+        files = os.listdir(self.directoryPath)
+        if 'multiplets.json' in files:
+            files.remove('multiplets.json')
+        jsonDict = {}
+        for file in files:
+            fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
+            spectra = self.getSpectraData(fileData)
+            for spectrumId in spectra['spectrum_name']:
+                multipletData = self.getMultipletData(fileData, spectrumId)
+                centers = multipletData['center']
+                jsonDict[spectrumId] = list(centers)
+        # Serializing json
+        json_object = json.dumps(jsonDict, indent=4)
+        # Writing to sample.json
+        with open(self.directoryPath.joinpath('multiplets.json'), "w") as outfile:
             outfile.write(json_object)
 
     def getFileData(self, fileName):

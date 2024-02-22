@@ -46,6 +46,7 @@ from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.FileDialog import LineEditButtonDialog
 from ccpn.ui.gui.widgets.Label import Label
+from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox
 from ccpn.ui.gui.widgets.LineEdit import LineEdit
 from ccpn.ui.gui.widgets.TextEditor import TextEditor
 from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox as DoubleSpinBox
@@ -295,6 +296,34 @@ class ProfileByReferenceModule(CcpnModule):
         self.addUnknownSubstanceButton.setEnabled(False)
         self.unknownSignalCount = 0
 
+        # Widgets for finding simulations based on peaks
+        self.peakFinderWidget = DoubleSpinBoxCompoundWidget(self._selectionTableWidgets,
+                                                            labelText=f'Find substance at:',
+                                                            value=0,
+                                                            decimals=4,
+                                                            step=0.0001,
+                                                            grid=(3, 0),
+                                                            min=0,
+                                                            max=20)
+        self.peakFinderWidget._gridding = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4)]
+        rangeLabel = Label(self.peakFinderWidget,
+                           'In range (+/-):')
+        self.peakFinderWidget._addWidget(rangeLabel)
+        rangeLabel.setObjectName(f'RangeSpinbox')
+        rangeSpinbox = DoubleSpinbox(self.peakFinderWidget,
+                                     value=0,
+                                     decimals=4,
+                                     step=0.0001,
+                                     min=0,
+                                     max=1)
+        self.peakFinderWidget._addWidget(rangeSpinbox)
+        rangeSpinbox.setObjectName(f'RangeSpinbox')
+        findButton = Button(self.peakFinderWidget,
+                            'Find',
+                            callback=self._findMetaboliteFromChemicalShift)
+        self.peakFinderWidget._addWidget(findButton)
+        rangeSpinbox.setObjectName(f'FindButton')
+
         grid = _addRow(grid)
         HLine(self.scrollAreaLayout,
               grid=grid,
@@ -490,6 +519,14 @@ class ProfileByReferenceModule(CcpnModule):
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         self._prepareExperimentalSpectra()
+
+    def _findMetaboliteFromChemicalShift(self):
+        peaksData = self.caller.peaksData
+        center = self.peakFinderWidget._widgets[1].value()
+        range = self.peakFinderWidget._widgets[3].value()
+        metaboliteNames = set([key for key in peaksData.keys() if np.any(np.array(peaksData[key]) > center + range) and np.any(np.array(peaksData[key]) < center - range)])
+        self.metabolitesTableWidget.updateDf(self.metabolites.data.loc[metaboliteNames])
+
 
     def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
         # Call back for choosing which metabolite to make simulations of.
