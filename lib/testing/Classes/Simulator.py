@@ -68,8 +68,18 @@ class Simulator:
         real_y = translated_array[1::2]
         real_x = translated_array[0::2]
         if output == 'spectrum_object':
-            real = self.project.newHdf5Spectrum(['1H'], name=f'nmrML_{accession}', intensities=real_y, positions=real_x, path=path, pointCounts=[len(real_y)])
-            real.positions = real_x
+            real = self.project.newHdf5Spectrum(['1H'],
+                                                name=f'nmrML_{accession}',
+                                                intensities=real_y,
+                                                referenceValues=[max(real_x)],
+                                                spectralWidthsHz=[(max(real_x) - min(real_x)) * float(500)],
+                                                # positions=real_x,
+                                                path=path,
+                                                pointCounts=[len(real_x)],
+                                                spectrometerFrequencies=[float(500)],
+                                                autoVersioning=False,
+                                                overwrite=True)
+            # real.positions = real_x
             real.setSliceData(real_y)
             return real
         elif output == 'lineshape':
@@ -211,14 +221,13 @@ class Simulator:
         spectrum = self.project.newHdf5Spectrum(['1H'],
                                                 name=name,
                                                 intensities=y,
-                                                positions=x,
+                                                referenceValues=[max(x)],
+                                                spectralWidthsHz=[(max(x) - min(x)) * float(frequency)],
                                                 pointCounts=[len(x)],
                                                 spectrometerFrequencies=[frequency],
                                                 autoVersioning=False,
-                                                overwrite=True)
-        # Set the spectrum slice data and positions to unsure the simulation is the correct shape and size.
+                                                overwrite=True)# Set the spectrum slice data and positions to unsure the simulation is the correct shape and size.
         spectrum.setSliceData(y)
-        spectrum.positions = x
         simulatedSpectrum = SimulatedSpectrum(spectrum)
         return simulatedSpectrum
 

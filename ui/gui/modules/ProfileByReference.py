@@ -75,7 +75,7 @@ from ccpn.ui.gui.widgets.ListWidget import ListWidget
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
-from ccpn.core.lib.ContextManagers import undoBlock
+from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
@@ -604,9 +604,10 @@ class ProfileByReferenceModule(CcpnModule):
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
         sampleId = selectedRow["sample_name"].iloc[0]
-        for expSpec in self.expSpectra:
-            if expSpec.pid not in self.sumSpectra.keys():
-                self._generateSubAndSumSpectra(expSpec)
+        with rebuildSidebar():
+            for expSpec in self.expSpectra:
+                if expSpec.pid not in self.sumSpectra.keys():
+                    self._generateSubAndSumSpectra(expSpec)
         if self.resultsTable is None:
             self._createNewResultsTable()
         if spectrumId not in self.simulatedSpectra:  # Generate a new simulation, along with the substance and sample objects.
@@ -1152,8 +1153,8 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _updateResultsTable(self):
         for index, row in self.profileTable.data.iterrows():
-            expSpec = row['spectrum'].id
-            metabolite = row['substance'].id
+            expSpec = row['spectrum']
+            metabolite = row['substance']
             if expSpec not in self.resultsTable.data['spectrum'].to_list():
                 self.resultsTable.data.loc[len(self.resultsTable.data)] = {'spectrum': expSpec}
             if metabolite not in self.resultsTable.data.columns:
