@@ -84,7 +84,7 @@ from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import cre
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
-from ccpn.ui.gui.widgets.CompoundWidgets import EntryPathCompoundWidget, CheckBoxCompoundWidget, SpinBoxCompoundWidget, DoubleSpinBoxCompoundWidget, ScientificSpinBoxCompoundWidget
+from ccpn.ui.gui.widgets.CompoundWidgets import EntryPathCompoundWidget, CheckBoxCompoundWidget, SpinBoxCompoundWidget, DoubleSpinBoxCompoundWidget, ScientificSpinBoxCompoundWidget, ListCompoundWidget
 from ccpn.core.SpectrumGroup import SpectrumGroup
 from ccpn.core.Spectrum import Spectrum
 from ccpn.core.DataTable import DataTable
@@ -95,10 +95,6 @@ from scipy import spatial
 # Settings #
 ############
 
-# Widths in pixels for nice widget alignments, length depends on the number of fixed columns in the plugin.
-# Variable number of columns will take the last value in the list
-columnWidths = [200, 200, 200]
-settingsColumnWidths = [200, 200, 200]
 ALL = '<Use all>'
 UseCurrent = '<Use active>'
 IncludeCurrent = '<Current Strip>'
@@ -189,42 +185,72 @@ class ProfileByReferenceModule(CcpnModule):
         grid = (0, 0)
 
         # Pull down list for choosing the profile table to save to
-        self._profileTableWidgets = Widget(self.scrollAreaLayout,
-                                           setLayout=True,
-                                           grid=grid)
-        labelWidget = Label(self._profileTableWidgets,
-                            grid=(0, 0),
-                            text='Profile Table')
-        resultsTables = []
-        self.profileTableWidget = PulldownList(self._profileTableWidgets,
-                                               grid=(0, 1),
-                                               callback=self._selectProfileTable,
-                                               texts=resultsTables,
-                                               headerText='> select-to-choose <',
-                                               headerEnabled=True,
-                                               clickToShowCallback=self._populateProfileTableWidget,
-                                               tipText=help['ResultsTable'])
+        # self.profileTableWidgets = Widget(self.scrollAreaLayout,
+        #                                    setLayout=True,
+        #                                    grid=grid)
+        # self._functionalPTWidgets = Widget(self.profileTableWidgets,
+        #                                    setLayout=True,
+        #                                    grid=(0, 0))
+        # labelWidget = Label(self._functionalPTWidgets,
+        #                     grid=(0, 0),
+        #                     text='Profile Table',
+        #                     )
+        # resultsTables = []
+        # self.profileTableWidget = PulldownList(self._functionalPTWidgets,
+        #                                        grid=(0, 1),
+        #                                        callback=self._selectProfileTable,
+        #                                        texts=resultsTables,
+        #                                        headerText='> select-to-choose <',
+        #                                        headerEnabled=True,
+        #                                        clickToShowCallback=self._populateProfileTableWidget,
+        #                                        tipText=help['ResultsTable'])
 
         # Button to load state from a profile table
-        self.loadFromProfileTableButton = Button(self._profileTableWidgets,
-                                                 grid=(0, 2),
-                                                 tipText='Load from Profile Table',
-                                                 icon='icons/dialog-apply',
-                                                 callback=self._chooseProfileTable,
-                                                 )
+        # self.loadFromProfileTableButton = Button(self._functionalPTWidgets,
+        #                                          grid=(0, 2),
+        #                                          tipText='Load from Profile Table',
+        #                                          text='Load',
+        #                                          callback=self._chooseProfileTable)
+        # Spacer(self.profileTableWidgets,
+        #        4,
+        #        4,
+        #        QtWidgets.QSizePolicy.MinimumExpanding,
+        #        QtWidgets.QSizePolicy.Fixed,
+        #        grid=(0, 1))
 
         # Widget for selecting the spectra to overlay on
-        grid = _addRow(grid)
+        # grid = _addRow(grid)
+        self.spectrumWidgets = Widget(self.scrollAreaLayout,
+                                      setLayout=True,
+                                      grid=grid)
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
-                                                               self.scrollAreaLayout,
+                                                               self.spectrumWidgets,
                                                                self.mainWindow,
-                                                               grid=grid,
+                                                               grid=(0, 0),
                                                                texts=([ALL] + spText),
                                                                displayText=[],
                                                                objectWidgetChangedCallback=self._spectrumWidgetChanged,
                                                                labelText='Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
+        # Button to load state from a profile table
+        self.loadFromProfileTableButton = Button(self.spectrumWidgets,
+                                                 grid=(0, 1),
+                                                 tipText='Load from Profile Table',
+                                                 text='Load Profile',
+                                                 callback=self._chooseProfileTable)
+        # Spacer(self.spectrumWidgets,
+        #        4,
+        #        4,
+        #        QtWidgets.QSizePolicy.MinimumExpanding,
+        #        QtWidgets.QSizePolicy.Fixed,
+        #        grid=(0, 1))
+        self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
+
+        grid = _addRow(grid)
+        HLine(self.scrollAreaLayout,
+              grid=grid,
+              colour=getColours()[DIVIDER])
 
         # Table widget for selecting the current metabolite by name.
         grid = _addRow(grid)
@@ -245,7 +271,7 @@ class ProfileByReferenceModule(CcpnModule):
                             text='Substance',
                             grid=(0, 0))
         labelWidget = Label(rightFrame,
-                            text='Active Simulations',
+                            text='Active Simulated Spectra',
                             grid=(0, 0))
         df = self.metabolites.data
         self.metabolitesTableWidget = Table(leftFrame,
@@ -350,15 +376,19 @@ class ProfileByReferenceModule(CcpnModule):
                                     setLayout=True,
                                     grid=grid)
         self._saveProfileButton = Button(parent=confirmationWidget,
-                                         text='Save Profile',
+                                         text='Save All Changes',
                                          grid=(0, 0),
                                          callback=self._saveProfile)
-        _setWidgetProperties(self._saveProfileButton, heightType='Minimum', height=50)
-        self._savedLabel = Label(confirmationWidget,
-                                 text='Saved',
-                                 grid=(0, 1),
-                                 width=200)
-        self._savedLabel.hide()
+        self._exportProfileButton = Button(parent=confirmationWidget,
+                                           text='Export Profile',
+                                           grid=(0, 1),
+                                           callback=self._exportProfile)
+        # _setWidgetProperties(self._saveProfileButton, heightType='Minimum', height=50)
+        # self._savedLabel = Label(confirmationWidget,
+        #                          text='Saved',
+        #                          grid=(0, 1),
+        #                          width=200)
+        # self._savedLabel.hide()
 
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
@@ -407,7 +437,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                                         grid=sGrid,
                                                                         texts=([ALL] + spectrumGroupTexts),
                                                                         objectWidgetChangedCallback=self._spectrumGroupWidgetChanged,
-                                                                        labelText='Spectrum Group(s)')
+                                                                        labelText='Spectrum Group(s)',
+                                                                        hAlign=None,
+                                                                        vPolicy=None)
 
         # Spectrum display selection.
         sGrid = _addRow(sGrid)
@@ -418,7 +450,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                              grid=sGrid,
                                                              texts=([ALL] + displayText),
                                                              displayText=[],
-                                                             labelText='Display(s)')
+                                                             labelText='Display(s)',
+                                                             hAlign=None,
+                                                             vPolicy=None)
         self.displaysWidget.listWidget.addItem(ALL)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
 
@@ -770,6 +804,20 @@ class ProfileByReferenceModule(CcpnModule):
         #     self.metabolitesTableWidget.updateDf(df)
         self._updateResultsTable()
 
+    def _cancelAllChanges(self):
+        """Cancels all changes to the active spectra simulations in tabs. Reverts back to the state of the profile table."""
+        for tabFrame in [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count())]:
+            self._cancelChangesTab(tabFrame)
+        self._setSaveStatus(True)
+
+    def _cancelChangesTab(self, tabFrame):
+        """Cancels any changes in the tab and reverts its values back to the appropriate profile table row."""
+        pass
+
+    def _exportProfile(self):
+        """Exports the profile table."""
+        pass
+
     ######################
     # Notifier Callbacks #
     ######################
@@ -885,7 +933,7 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidthScale(width)
             self._refreshAllSumSpectra()
             self._setSaveStatus(False)
-            savedLabel.hide()
+            # savedLabel.hide()
 
         def scaleChange():
             # Sets the scale of the current simulation and updates the results table.
@@ -895,7 +943,7 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.spectrum.scale = scale
                 self._refreshAllSumSpectra()
                 self._setSaveStatus(False)
-                savedLabel.hide()
+                # savedLabel.hide()
 
         def autoScale():
             maxScore = 0
@@ -920,7 +968,7 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.setFrequency(frequency)
                 self._refreshAllSumSpectra()
                 self._setSaveStatus(False)
-                savedLabel.hide()
+                # savedLabel.hide()
 
         def referenceOffsetChange():
             """Moves all multiplet signals simultaneously.
@@ -947,11 +995,15 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.setSpectrumLineshape()
             simulatedSpectrum.globalShift = shift
             self._refreshAllSumSpectra()
-            savedLabel.hide()
+            # savedLabel.hide()
 
         def saveSimulation():
             self._saveSimulationTab(frame)
-            savedLabel.show()
+            # savedLabel.show()
+
+        def cancelChanges():
+            self._cancelChangesTab(frame)
+
 
         frame = Frame(self.scrollAreaLayout,
                       setLayout=True)
@@ -978,6 +1030,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                         minimum=0.1,
                                                         maximum=5,
                                                         callback=widthChange)
+        frame.widthWidget.label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
 
         # Adds widgets for the simulated spectrum scale.
         frame.scaleWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
@@ -1026,7 +1079,8 @@ class ProfileByReferenceModule(CcpnModule):
 
         frame.multipletsWidget = Widget(frame,
                                         setLayout=True,
-                                        grid=(1, 0))
+                                        grid=(1, 0),
+                                        gridspan=(2, 0))
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database')
         buttonsWidget = Widget(frame,
@@ -1035,12 +1089,23 @@ class ProfileByReferenceModule(CcpnModule):
         saveButton = Button(buttonsWidget,
                             text='Save fit',
                             callback=saveSimulation,
-                            grid=(0, 0))
-        savedLabel = Label(buttonsWidget,
-                           text='Saved',
-                           grid=(0, 1),
-                           width=200)
-        savedLabel.hide()
+                            grid=(0, 3))
+        cancelButton = Button(buttonsWidget,
+                              text='Cancel Changes',
+                              callback=cancelChanges,
+                              grid=(0, 1),)
+        Spacer(buttonsWidget,
+               4,
+               4,
+               QtWidgets.QSizePolicy.MinimumExpanding,
+               QtWidgets.QSizePolicy.Fixed,
+               grid=(0, 0),
+               gridspan=(0, 1))
+        # savedLabel = Label(buttonsWidget,
+        #                    text='Saved',
+        #                    grid=(0, 4),
+        #                    width=200)
+        # savedLabel.hide()
         self._tabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._tabsWidget.setCurrentIndex(self._tabsWidget.count() - 1)
         return frame
@@ -1218,10 +1283,10 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _setSaveStatus(self, status):
         if status:
-            self._savedLabel.show()
+            # self._savedLabel.show()
             self.unsavedChanges = False
         else:
-            self._savedLabel.hide()
+            # self._savedLabel.hide()
             self.unsavedChanges = True
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
@@ -1403,8 +1468,8 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
 class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
     KLASS = Spectrum
 
-    def __init__(self, pbr, parent=None, mainWindow=None, vAlign='top', stretch=(0, 0), hAlign='left',
-                 vPolicy='minimal', fixedWidths=(None, None, None), orientation='left',
+    def __init__(self, pbr, parent=None, mainWindow=None, vAlign='top', stretch=(0, 0), hAlign=None,
+                 vPolicy=None, fixedWidths=(None, None, None), orientation='top',
                  labelText=None, tipText=None,
                  texts=None, callback=None, objectWidgetChangedCallback=None,
                  defaultListItem=None, displayText=None,
