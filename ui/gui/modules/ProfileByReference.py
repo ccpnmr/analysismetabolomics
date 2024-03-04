@@ -1109,6 +1109,10 @@ class ProfileByReferenceModule(CcpnModule):
                      colour=getColours()[DIVIDER],
                      text='Multiplets',
                      bold=True)
+        Label(frame.multipletsWidget,
+              text='Chemical Shift (ppm)',
+              grid=(1, 0),
+              hAlign='center')
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database')
         # Add the profiling save buttons.
