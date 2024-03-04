@@ -62,7 +62,7 @@ from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
 from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.FillBetweenRegions import FillBetweenRegions
-from ccpn.ui.gui.widgets.HLine import HLine
+from ccpn.ui.gui.widgets.HLine import LabeledHLine
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
@@ -219,7 +219,12 @@ class ProfileByReferenceModule(CcpnModule):
         #        grid=(0, 1))
 
         # Widget for selecting the spectra to overlay on
-        # grid = _addRow(grid)
+        LabeledHLine(self.scrollAreaLayout,
+                     grid=grid,
+                     colour=getColours()[DIVIDER],
+                     text='Spectra Selection',
+                     bold=True)
+        grid = _addRow(grid)
         self.spectrumWidgets = Widget(self.scrollAreaLayout,
                                       setLayout=True,
                                       grid=grid)
@@ -239,18 +244,14 @@ class ProfileByReferenceModule(CcpnModule):
                                                  tipText='Load from Profile Table',
                                                  text='Load Profile',
                                                  callback=self._chooseProfileTable)
-        # Spacer(self.spectrumWidgets,
-        #        4,
-        #        4,
-        #        QtWidgets.QSizePolicy.MinimumExpanding,
-        #        QtWidgets.QSizePolicy.Fixed,
-        #        grid=(0, 1))
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         grid = _addRow(grid)
-        HLine(self.scrollAreaLayout,
-              grid=grid,
-              colour=getColours()[DIVIDER])
+        LabeledHLine(self.scrollAreaLayout,
+                     grid=grid,
+                     colour=getColours()[DIVIDER],
+                     text='Simulation Selection',
+                     bold=True)
 
         # Table widget for selecting the current metabolite by name.
         grid = _addRow(grid)
@@ -278,11 +279,13 @@ class ProfileByReferenceModule(CcpnModule):
                                             multiSelect=False,
                                             df=df,
                                             grid=(1, 0),
-                                            selectionCallback=self._selectMetabolite,
+                                            selectionCallbackEnabled=False,
+                                            actionCallbackEnabled=False,
                                             borderWidth=4,
                                             minimumHeight=200,
                                             enableSearch=True)
         self.metabolitesTableWidget.setEditable(False)
+        self.metabolitesTableWidget.clicked.connect(self._selectMetabolite)
 
         self.simulatedSpectraTableWidget = Table(rightFrame,
                                                  df=self.simulationsDf,
@@ -356,9 +359,17 @@ class ProfileByReferenceModule(CcpnModule):
         resetButton.setObjectName(f'ResetButton')
 
         grid = _addRow(grid)
-        HLine(self.scrollAreaLayout,
-              grid=grid,
-              colour=getColours()[DIVIDER])
+        Spacer(self.scrollAreaLayout,
+               width=1,
+               height=30,
+               grid=grid)
+
+        grid = _addRow(grid)
+        LabeledHLine(self.scrollAreaLayout,
+                     grid=grid,
+                     colour=getColours()[DIVIDER],
+                     text='Simulation Parameters',
+                     bold=True)
 
         grid = _addRow(grid)
         self._tabsWidget = Tabs(self.scrollAreaLayout, grid=grid)
@@ -367,28 +378,37 @@ class ProfileByReferenceModule(CcpnModule):
         self._tabsWidget.tabCloseRequested.connect(self._closeTab)
 
         grid = _addRow(grid)
-        HLine(self.scrollAreaLayout,
-              grid=grid,
-              colour=getColours()[DIVIDER])
+        Spacer(self.scrollAreaLayout,
+               width=1,
+               height=20,
+               grid=grid)
 
         grid = _addRow(grid)
         confirmationWidget = Widget(self.scrollAreaLayout,
                                     setLayout=True,
                                     grid=grid)
+        Spacer(confirmationWidget,
+               width=1,
+               height=1,
+               grid=(0, 0))
+
+        self._cancelProfileButton = Button(parent=confirmationWidget,
+                                           text='Cancel All',
+                                           grid=(0, 1),
+                                           fixedWidth=130,
+                                           enabled=False)
         self._saveProfileButton = Button(parent=confirmationWidget,
-                                         text='Save All Changes',
-                                         grid=(0, 0),
-                                         callback=self._saveProfile)
+                                         text='Save All',
+                                         grid=(0, 2),
+                                         callback=self._saveProfile,
+                                         fixedWidth=130,
+                                         enabled=False)
         self._exportProfileButton = Button(parent=confirmationWidget,
                                            text='Export Profile',
-                                           grid=(0, 1),
-                                           callback=self._exportProfile)
-        # _setWidgetProperties(self._saveProfileButton, heightType='Minimum', height=50)
-        # self._savedLabel = Label(confirmationWidget,
-        #                          text='Saved',
-        #                          grid=(0, 1),
-        #                          width=200)
-        # self._savedLabel.hide()
+                                           grid=(1, 2),
+                                           callback=self._exportProfile,
+                                           fixedWidth=130,
+                                           enabled=False)
 
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
@@ -570,11 +590,11 @@ class ProfileByReferenceModule(CcpnModule):
     def _resetMetaboliteTable(self):
         self.metabolitesTableWidget.updateDf(self.metabolites.data)
 
-    def _selectMetabolite(self, newRow, previousRow, selectedRow, lastRow):
+    def _selectMetabolite(self, modelIndex: QtCore.QModelIndex):
         # Call back for choosing which metabolite to make simulations of.
         if len(self.expSpectra) == 0:
             return
-
+        selectedRow = self.metabolitesTableWidget.selectedRows()
         pos = QtGui.QCursor().pos()
         _size = self.simulationSpeechBalloon._central_widget_size() / 2
         self.simulationSpeechBalloon.showAt(pos)
@@ -927,23 +947,21 @@ class ProfileByReferenceModule(CcpnModule):
 
         def widthChange():
             # Sets the width of the peaks of the current simulation and updates the results table.
-            width = frame.widthWidget.doubleSpinBox.value()
+            width = frame.widthWidget.value()
             integration = simulatedSpectrum.heightScale * width
             # self.resultsTable.data.at[simulatedSpectrum.spectrum.pid, 'intensity'] = integration
             simulatedSpectrum.setGlobalWidthScale(width)
             self._refreshAllSumSpectra()
             self._setSaveStatus(False)
-            # savedLabel.hide()
 
         def scaleChange():
             # Sets the scale of the current simulation and updates the results table.
             if simulatedSpectrum is not None:
-                scale = 10**frame.scaleWidget.doubleSpinBox.value()
+                scale = 10**frame.scaleWidget.value()
                 integration = scale * simulatedSpectrum.widthScale
                 simulatedSpectrum.spectrum.scale = scale
                 self._refreshAllSumSpectra()
                 self._setSaveStatus(False)
-                # savedLabel.hide()
 
         def autoScale():
             maxScore = 0
@@ -951,31 +969,30 @@ class ProfileByReferenceModule(CcpnModule):
             scores = []
             for i in range(701):
                 scale = i / 100
-                frame.scaleWidget.doubleSpinBox.setValue(scale)
+                frame.scaleWidget.setValue(scale)
                 score = self._scoreAllMultiplets()
                 scores.append(score)
                 if score > maxScore:
                     maxScore = score
                     bestScale = scale
             self.scores = scores
-            frame.scaleWidget.doubleSpinBox.setValue(bestScale)
+            frame.scaleWidget.setValue(bestScale)
 
         def frequencyChange():
             """Sets the frequency of the current simulation.
             Is not used unless the simulation is spin-system-based."""
             if simulatedSpectrum is not None:
-                frequency = frame.frequencyWidget.doubleSpinBox.value()
+                frequency = frame.frequencyWidget.value()
                 simulatedSpectrum.setFrequency(frequency)
                 self._refreshAllSumSpectra()
                 self._setSaveStatus(False)
-                # savedLabel.hide()
 
         def referenceOffsetChange():
             """Moves all multiplet signals simultaneously.
             Works by changing the values of each multiplet spinbox.
             Has the multipletUpdateStatus variable to prevent multiple recreations of the same simulation, thus speeding
             up the process."""
-            shift = frame.referenceOffsetWidget.doubleSpinBox.value()
+            shift = frame.referenceOffsetWidget.value()
             difference = shift - simulatedSpectrum.globalShift
             multipletWidgetIdList = [widget for widget in frame.spinBoxes if widget.endswith('ChemicalShift')]
             if len(multipletWidgetIdList) > 0:
@@ -1016,96 +1033,102 @@ class ProfileByReferenceModule(CcpnModule):
         frame.infiniteLines = OD()
         frame.substance = self.substance
         frame.databaseId = simulatedSpectrumId
-        coreSimulationWidget = Widget(frame,
-                                      setLayout=True,
-                                      grid=(0, 0))
-
-        # Adds widgets for the simulated spectrum peak width.
-        frame.widthWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                        labelText='Width (Hz) ',
-                                                        value=self.defaultWidthWidget.doubleSpinBox.value(),
-                                                        decimals=1,
-                                                        step=0.1,
-                                                        grid=(0, 0),
-                                                        minimum=0.1,
-                                                        maximum=5,
-                                                        callback=widthChange)
-        frame.widthWidget.label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-
-        # Adds widgets for the simulated spectrum scale.
-        frame.scaleWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                        labelText='Scale (10^n)',
-                                                        value=0,
-                                                        decimals=3,
-                                                        step=0.001,
-                                                        grid=(1, 0),
-                                                        minimum=-7,
-                                                        maximum=7,
-                                                        callback=scaleChange)
-
-        # self.scaleWidget = ScientificSpinBoxCompoundWidget(self._coreSimulationWidgets,
-        #                                                    labelText='Scale ',
-        #                                                    value=1,
-        #                                                    step=0.01,
-        #                                                    grid=(1, 0),
-        #                                                    minimum=0,
-        #                                                    maximum=10000000,
-        #                                                    callback=self._scaleChange)
-
+        # Create the frame to hold the spectrum-wide parameters
+        coreSimulationWidget = Frame(frame,
+                                     setLayout=True,
+                                     grid=(0, 0))
+        LabeledHLine(coreSimulationWidget,
+                     grid=(0, 0),
+                     gridSpan=(1, 4),
+                     colour=getColours()[DIVIDER],
+                     text='Spectrum-Wide Parameters',
+                     bold=True)
+        # Create the peak width widgets
+        label = Label(coreSimulationWidget,
+                      text='Peak Width (Hz) ',
+                      grid=(1, 0))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        frame.widthWidget = DoubleSpinbox(coreSimulationWidget,
+                                          value=self.defaultWidthWidget.doubleSpinBox.value(),
+                                          decimals=1,
+                                          step=0.1,
+                                          grid=(1, 1),
+                                          minimum=0.1,
+                                          maximum=5,
+                                          callback=widthChange)
+        # Create the scale widgets
+        label = Label(coreSimulationWidget,
+                      text='Scale (10^n) ',
+                      grid=(1, 2))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        frame.scaleWidget = DoubleSpinbox(coreSimulationWidget,
+                                          value=0,
+                                          decimals=3,
+                                          step=0.001,
+                                          grid=(1, 3),
+                                          minimum=-10,
+                                          maximum=10,
+                                          callback=scaleChange)
         # Adds widgets for the simulated spectrum frequency.
         # This widget is disabled unless the simulation is spin-system-based.
-        frame.frequencyWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                            labelText='Spectrometer Frequency (MHz) ',
-                                                            value=simulatedSpectrum.frequency,
-                                                            decimals=1,
-                                                            step=10,
-                                                            grid=(2, 0),
-                                                            minimum=10,
-                                                            maximum=1200,
-                                                            callback=frequencyChange)
+        label = Label(coreSimulationWidget,
+                      text='Spectrometer Frequency (MHz) ',
+                      grid=(2, 0))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        frame.frequencyWidget = DoubleSpinbox(coreSimulationWidget,
+                                          value=simulatedSpectrum.frequency,
+                                          decimals=1,
+                                          step=10,
+                                          grid=(2, 1),
+                                          minimum=10,
+                                          maximum=1200,
+                                          callback=frequencyChange)
         if simulatedSpectrum.ssm is None:
-            frame.frequencyWidget.doubleSpinBox.setEnabled(False)
-
-        # Adds widgets for the simulated spectrum global shift.
-        frame.referenceOffsetWidget = DoubleSpinBoxCompoundWidget(coreSimulationWidget,
-                                                                  labelText='Reference Offset (ppm)',
-                                                                  value=0,
-                                                                  decimals=4,
-                                                                  step=0.0001,
-                                                                  grid=(3, 0),
-                                                                  minimum=-10,
-                                                                  maximum=10,
-                                                                  callback=referenceOffsetChange)
-
-        frame.multipletsWidget = Widget(frame,
-                                        setLayout=True,
-                                        grid=(1, 0),
-                                        gridspan=(2, 0))
+            frame.frequencyWidget.setEnabled(False)
+        # Adds widgets for the simulated spectrum reference offset.
+        label = Label(coreSimulationWidget,
+                      text='Reference Offset (ppm) ',
+                      grid=(2, 2))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        frame.referenceOffsetWidget = DoubleSpinbox(coreSimulationWidget,
+                                                    value=0,
+                                                    decimals=4,
+                                                    step=0.0001,
+                                                    grid=(2, 3),
+                                                    minimum=-10,
+                                                    maximum=10,
+                                                    callback=referenceOffsetChange)
+        # Create the frame for holding the multiplet and peak-related manipulation widgets.
+        frame.multipletsWidget = Frame(frame,
+                                       setLayout=True,
+                                       grid=(4, 0),
+                                       gridSpan=(1, 2))
+        LabeledHLine(frame.multipletsWidget,
+                     grid=(0, 0),
+                     gridSpan=(1, 2),
+                     colour=getColours()[DIVIDER],
+                     text='Multiplets',
+                     bold=True)
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database')
+        # Add the profiling save buttons.
         buttonsWidget = Widget(frame,
-                              setLayout=True,
-                               grid=(2, 0))
-        saveButton = Button(buttonsWidget,
-                            text='Save fit',
-                            callback=saveSimulation,
-                            grid=(0, 3))
-        cancelButton = Button(buttonsWidget,
-                              text='Cancel Changes',
-                              callback=cancelChanges,
-                              grid=(0, 1),)
+                               setLayout=True,
+                               grid=(5, 0))
         Spacer(buttonsWidget,
-               4,
-               4,
-               QtWidgets.QSizePolicy.MinimumExpanding,
-               QtWidgets.QSizePolicy.Fixed,
-               grid=(0, 0),
-               gridspan=(0, 1))
-        # savedLabel = Label(buttonsWidget,
-        #                    text='Saved',
-        #                    grid=(0, 4),
-        #                    width=200)
-        # savedLabel.hide()
+               width=1,
+               height=1,
+               grid=(0, 0))
+        frame.cancelButton = Button(buttonsWidget,
+                                    text='Cancel Changes',
+                                    callback=cancelChanges,
+                                    grid=(0, 1),
+                                    fixedWidth=130)
+        frame.saveButton = Button(buttonsWidget,
+                                  text='Save fit',
+                                  callback=saveSimulation,
+                                  grid=(0, 2),
+                                  fixedWidth=130)
         self._tabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._tabsWidget.setCurrentIndex(self._tabsWidget.count() - 1)
         return frame
@@ -1143,7 +1166,7 @@ class ProfileByReferenceModule(CcpnModule):
                 maxPeakShift = tabFrame.simulatedSpectrum.signals.loc[maxPeakId]['chemical_shift']
                 heightTarget = np.interp(maxPeakShift, np.flip(self.expSpectra[0].positions), np.flip(self.expSpectra[0].intensities))
                 scale = heightTarget / tabFrame.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
-                tabFrame.scaleWidget.doubleSpinBox.setValue(math.log10(scale))
+                tabFrame.scaleWidget.setValue(math.log10(scale))
 
             self._refreshAllSumSpectra()
             self._setSaveStatus(False)
@@ -1180,22 +1203,22 @@ class ProfileByReferenceModule(CcpnModule):
             labelName = 'Multiplet'
         else:
             labelName = 'Unknown Signal'
-
-        # multipletWidgets = Widget(frame,
-        #                           setLayout=True,
-        #                           grid=(1, 0))
         chemicalShiftDoubleSpinboxWidget = DoubleSpinBoxCompoundWidget(tabFrame.multipletsWidget,
                                                                        labelText=f'{labelName} {index}',
                                                                        value=tabFrame.simulatedSpectrum.multiplets.loc[multipletId, 'center'],
                                                                        decimals=4,
                                                                        step=0.0001,
-                                                                       grid=(index, 0),
+                                                                       grid=(index + 1, 0),
                                                                        min=0,
                                                                        max=10,
                                                                        callback=valueChange)
+        chemicalShiftDoubleSpinboxWidget.label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        chemicalShiftDoubleSpinboxWidget.label.setFixedWidth(90)
         multipletCheckbox = CheckBox(chemicalShiftDoubleSpinboxWidget,
-                                     maximumWidth=30)
-        chemicalShiftDoubleSpinboxWidget._gridding = [(0, 0), (0, 1), (0, 2)]
+                                     fixedWidth=30)
+        self.cb = multipletCheckbox
+        self.sb = chemicalShiftDoubleSpinboxWidget
+        chemicalShiftDoubleSpinboxWidget._gridding = [(0, 1), (0, 2), (0, 0)]
         chemicalShiftDoubleSpinboxWidget._addWidget(multipletCheckbox)
         multipletCheckbox.setObjectName(f'MultipletCheckBox')
         tabFrame.checkBoxes[f'Multiplet{index}CheckBox'] = multipletCheckbox
@@ -1203,7 +1226,7 @@ class ProfileByReferenceModule(CcpnModule):
         utilityButtonListWidget = ButtonList(tabFrame.multipletsWidget,
                                              texts=['Reset', 'Navigate-to', 'Auto-Fit'],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
-                                             grid=(index, 2))
+                                             grid=(index + 1, 1))
         utilityButtonListWidget.buttons[-1].setEnabled(False)
 
     def _createNewResultsTable(self):
@@ -1283,11 +1306,13 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _setSaveStatus(self, status):
         if status:
-            # self._savedLabel.show()
             self.unsavedChanges = False
+            self._saveProfileButton.setEnabled(False)
+            self._cancelProfileButton.setEnabled(False)
         else:
-            # self._savedLabel.hide()
             self.unsavedChanges = True
+            self._saveProfileButton.setEnabled(True)
+            self._cancelProfileButton.setEnabled(True)
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.expSpectra[0].pid
@@ -1509,6 +1534,23 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
             ll += [obj.pid for obj in objects]
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
+
+class SubstanceSelectionTable(Table):
+    def mousePressEvent(self, e: QtGui.QMouseEvent) -> None:
+        """Handle mouse-press event so that double-click keeps any multi-selection
+        """
+        # doesn't respond in double-click interval - minor behaviour change to ExtendedSelection
+        self._currentIndex = self.indexAt(e.pos())
+        row, col = self.rowAt(e.pos().y()), self.columnAt(e.pos().x())
+
+        # user can click in the blank space under the table
+        self._clickedInTable = bool(self._currentIndex)
+
+        super().mousePressEvent(e)
+        if row < 0 or col < 0:
+            # clicked outside the valid cells of the table
+            #   catches singleSelect if doesn't fire from super() - weird
+            self.clearSelection()
 
 
 if __name__ == '__main__':
