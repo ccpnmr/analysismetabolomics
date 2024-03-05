@@ -292,7 +292,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                  grid=(1, 0),
                                                  selectionCallback=self._simulationTableSelection,
                                                  borderWidth=4,
-                                                 minimumHeight=200)
+                                                 minimumHeight=200,
+                                                 multiSelect=False)
         self.simulatedSpectraTableWidget.setEditable(False)
 
         self.simulationSpeechBalloon = SpeechBalloon(parent=self.mainWindow)
@@ -310,7 +311,8 @@ class ProfileByReferenceModule(CcpnModule):
                                            borderWidth=4,
                                            minimumHeight=200,
                                            minimumWidth=self.width(),
-                                           setHeightToRows=True)
+                                           setHeightToRows=True,
+                                           multiSelect=False)
         self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
 
@@ -392,8 +394,8 @@ class ProfileByReferenceModule(CcpnModule):
                height=1,
                grid=(0, 0))
 
-        self._cancelProfileButton = Button(parent=confirmationWidget,
-                                           text='Cancel All',
+        self._revertProfileButton = Button(parent=confirmationWidget,
+                                           text='Revert All',
                                            grid=(0, 1),
                                            fixedWidth=130,
                                            enabled=False)
@@ -526,21 +528,34 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _closeTab(self, index):
         tabFrame = self._tabsWidget.widget(index)
-        if self.unsavedChanges:
-            # dialog = showOkCancel('Unsaved Substance Profile', 'Unsaved changes to the current simulation will not be recorded in the profile.\n\nCancel and use the Save Profile button to save to the profile table.')
-            dialog = showSaveDiscardCancel('Unsaved Substance Profile', 'Do you want to save the current profile changes?')
+        # Check if there are any unsaved changes.
+        if tabFrame.unsavedChanges:
+            dialog = showSaveDiscardCancel(f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}', 'Do you want to save changes to the profile?')
+            # If cancelled.
             if dialog is None:
                 return
+            # If save is selected.
             if dialog:
-                self._saveProfile()
-        if self.unsavedChanges:
+                self._saveSimulationTab(tabFrame)
+        # If discard is chosen.
+        if tabFrame.unsavedChanges:
+            # Remove the simulation from the active box if there is no saved profile.
             if tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
                 self.simulationsDf = self.simulationsDf.drop(self.simulationsDf[self.simulationsDf['spectrum_name'] == tabFrame.simulatedSpectrumId].index)
                 self.simulationsDf.index = range(len(self.simulationsDf))
                 self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
-            self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
-            tabFrame.simulatedSpectrum.spectrum.delete()
+            # Revert the simulation shape if the profile has been previously saved.
+            else:
+                self._revertChangesTab(tabFrame, save=True)
+        # Update the baseline of the sum spectra if the closed tab was saved.
+        else:
+            for expSpec in self.expSpectra:
+                self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + tabFrame.simulatedSpectrum.spectrum.intensities
+
+        self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
+        tabFrame.simulatedSpectrum.spectrum.delete()
         self._refreshAllSumSpectra()
+        # Clean up infinite line associated with the tab.
         for key in list(tabFrame.infiniteLines.keys()):
             line = tabFrame.infiniteLines.pop(key)
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
@@ -650,10 +665,12 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _simulationTableSelection(self, newRow, previousRow, selectedRow, lastRow):
         self.simulationSpeechBalloon.hide()
+        if len(selectedRow) != 1:
+            return
         # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
         spectrumId = selectedRow['spectrum_name'].iloc[0]
-        if spectrumId in [self._tabsWidget.widget(i).simulatedSpectrumId for i in range(self._tabsWidget.count())]:
+        if spectrumId in [self._tabsWidget.widget(i).simulatedSpectrumId for i in range(self._tabsWidget.count())] or len(selectedRow) == 0:
             return
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
@@ -664,11 +681,11 @@ class ProfileByReferenceModule(CcpnModule):
                     self._generateSubAndSumSpectra(expSpec)
         if self.resultsTable is None:
             self._createNewResultsTable()
-        if spectrumId not in self.simulatedSpectra:  # Generate a new simulation, along with the substance and sample objects.
+        if spectrumId not in self.simulationsDf['spectrum_name'].tolist():  # Generate a new simulation, along with the substance and sample objects.
             simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
+            tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
             self.simulationsDf.loc[len(self.simulationsDf)] = selectedRow.iloc[0]
             self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
-            tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
             # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
             #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
@@ -676,19 +693,28 @@ class ProfileByReferenceModule(CcpnModule):
             #     pass
         else:
             # Reconstruct the simulated spectrum based off the old record.
-            simulatedSpectrum = self.simulatedSpectra[spectrumId]
-            if spectrumId in self.profileTable.columns:
-                index = self.resultsTable.data.loc[(self.resultsTable.data['spectrum'] == spectrumId) & (self.resultsTable.data['simulated_spectrum'] == spectrumId)].index.tolist()[0]
-                simulatedSpectrum.heightScale = self.resultsTable.data.loc[index, 'intensity']
-                simulatedSpectrum.widthScale = self.resultsTable.data.loc[index, 'line_width']
-                simulatedSpectrum.globalShift = self.resultsTable.data.loc[index, 'reference_offset']
-                simulatedSpectrum.setSpectrumLineshape()
+            simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
             tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
+            if spectrumId in self.profileTable.data['simulated_spectrum'].tolist():
+                for expSpec in self.expSpectra:
+                    if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
+                        with SimulationSuppressor(simulatedSpectrum):
+                            index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
+                            row = self.profileTable.data.iloc[index]
+                            tabFrame.scaleWidget.setValue(row['intensity'])
+                            tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
+                            tabFrame.widthWidget.setValue(row['line_width'])
+                            for index, mKey in enumerate([key for key in row.keys() if key.endswith('center')]):
+                                tabFrame.spinBoxes[mKey].setValue(row[mKey])
+                        if simulatedSpectrum.ssm is not None:
+                            simulatedSpectrum.updateLineshapeFromSpinSystem()
+                        simulatedSpectrum.setSpectrumLineshape()
+                        self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape - simulatedSpectrum.spectrum.intensities
             # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
             #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
         self._refreshAllSumSpectra()
-        self._setSaveStatus(False)
+        self._setUnsavedStatus(True)
 
     def _setupSimulatedSpectrum(self, simId):
         """Call back to create the simulation and all the necessary Analysis objects, including substances and samples."""
@@ -787,13 +813,14 @@ class ProfileByReferenceModule(CcpnModule):
         # Check if the record already exists in the table.
         for tabFrame in [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count())]:
             self._saveSimulationTab(tabFrame)
-        self._setSaveStatus(True)
+        self._setUnsavedStatus(False)
 
     def _saveSimulationTab(self, tabFrame):
         """
         Saves the simulation data from a tab to the profile tables.
         """
         for expSpec in self.expSpectra:
+            # Check if the simulation already has a row in the profile table. Get the index for where to save the data.
             if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
                 index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
             else:
@@ -814,7 +841,6 @@ class ProfileByReferenceModule(CcpnModule):
                 data[f'multiplet_{i + 1}_center'] = multiplet['center']
             self.profileTable.data.loc[index] = data
             # Save the changes in the sum and sub spectra.
-            self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].spectrum.intensities
         # # Add a row to the metabolites table data to allow recovery of unknown signals.
         # if self.substance.name not in self.metabolites.data['name']:
         #     data = {value: None for value in self.metabolites.data.columns}
@@ -824,15 +850,35 @@ class ProfileByReferenceModule(CcpnModule):
         #     self.metabolitesTableWidget.updateDf(df)
         self._updateResultsTable()
 
-    def _cancelAllChanges(self):
-        """Cancels all changes to the active spectra simulations in tabs. Reverts back to the state of the profile table."""
+    def _revertAllChanges(self):
+        """Reverts all changes to the active spectra simulations in tabs. Reverts back to the state of the profile table."""
         for tabFrame in [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count())]:
-            self._cancelChangesTab(tabFrame)
-        self._setSaveStatus(True)
+            self._revertChangesTab(tabFrame)
+        self._setUnsavedStatus(False)
 
-    def _cancelChangesTab(self, tabFrame):
-        """Cancels any changes in the tab and reverts its values back to the appropriate profile table row."""
-        pass
+    def _revertChangesTab(self, tabFrame, save=False):
+        """Reverts any changes in the tab and reverts its values back to the appropriate profile table row."""
+        # If there is no save of the simulation.
+        if tabFrame.databaseId not in self.profileTable.data['simulated_spectrum'].tolist():
+            tabFrame.scaleWidget.setValue(0)
+            tabFrame.referenceOffsetWidget.setValue(0)
+            tabFrame.widthWidget.setValue(1)
+            for index, mKey in enumerate(tabFrame.spinBoxes.keys()):
+                tabFrame.spinBoxes[mKey].setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[index]['center'])
+        else:
+            for expSpec in self.expSpectra:
+                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
+                row = self.profileTable.data.iloc[index]
+                with SimulationSuppressor(tabFrame.simulatedSpectrum):
+                    tabFrame.scaleWidget.setValue(row['intensity'])
+                    tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
+                    tabFrame.widthWidget.setValue(row['line_width'])
+                    for index, mKey in enumerate([key for key in row.keys() if key.endswith('center')]):
+                        tabFrame.spinBoxes[mKey].setValue(row[mKey])
+                tabFrame.simulatedSpectrum.setSpectrumLineshape()
+                self._refreshSumAndSubSpectrum(expSpec)
+                if save:
+                    self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + tabFrame.simulatedSpectrum.spectrum.intensities
 
     def _exportProfile(self):
         """Exports the profile table."""
@@ -952,7 +998,8 @@ class ProfileByReferenceModule(CcpnModule):
             # self.resultsTable.data.at[simulatedSpectrum.spectrum.pid, 'intensity'] = integration
             simulatedSpectrum.setGlobalWidthScale(width)
             self._refreshAllSumSpectra()
-            self._setSaveStatus(False)
+            self._setUnsavedStatus(True)
+            setFrameUnsavedStatus(True)
 
         def scaleChange():
             # Sets the scale of the current simulation and updates the results table.
@@ -961,7 +1008,8 @@ class ProfileByReferenceModule(CcpnModule):
                 integration = scale * simulatedSpectrum.widthScale
                 simulatedSpectrum.spectrum.scale = scale
                 self._refreshAllSumSpectra()
-                self._setSaveStatus(False)
+                self._setUnsavedStatus(True)
+                setFrameUnsavedStatus(True)
 
         def autoScale():
             maxScore = 0
@@ -985,25 +1033,23 @@ class ProfileByReferenceModule(CcpnModule):
                 frequency = frame.frequencyWidget.value()
                 simulatedSpectrum.setFrequency(frequency)
                 self._refreshAllSumSpectra()
-                self._setSaveStatus(False)
+                self._setUnsavedStatus(True)
+                setFrameUnsavedStatus(True)
 
         def referenceOffsetChange():
             """Moves all multiplet signals simultaneously.
             Works by changing the values of each multiplet spinbox.
-            Has the multipletUpdateStatus variable to prevent multiple recreations of the same simulation, thus speeding
+            Uses SimulationSuppressor to prevent multiple recreations of the same simulation, thus speeding
             up the process."""
             shift = frame.referenceOffsetWidget.value()
             difference = shift - simulatedSpectrum.globalShift
-            multipletWidgetIdList = [widget for widget in frame.spinBoxes if widget.endswith('ChemicalShift')]
+            multipletWidgetIdList = [widget for widget in frame.spinBoxes if widget.endswith('center')]
             if len(multipletWidgetIdList) > 0:
-                self.multipletUpdateStatus = False
-                self.firstCallStatus = False
-                for widgetNum, widgetId in enumerate(multipletWidgetIdList):
-                    # if widgetNum + 1 == len(multipletWidgetList):
-                    #     self.multipletUpdateStatus = True
-                    frame.spinBoxes[widgetId].setValue(frame.spinBoxes[widgetId].value() + difference)
-                self.firstCallStatus = True
-                self.multipletUpdateStatus = True
+                with SimulationSuppressor(simulatedSpectrum):
+                    self.firstCallStatus = False
+                    for widgetNum, widgetId in enumerate(multipletWidgetIdList):
+                        frame.spinBoxes[widgetId].setValue(frame.spinBoxes[widgetId].value() + difference)
+                    self.firstCallStatus = True
             else:
                 simulatedSpectrum.peakList = [(peak[0] + difference, peak[1], peak[2], peak[3]) for peak in simulatedSpectrum.peakList]
             if simulatedSpectrum.ssm is not None:
@@ -1012,15 +1058,19 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.setSpectrumLineshape()
             simulatedSpectrum.globalShift = shift
             self._refreshAllSumSpectra()
-            # savedLabel.hide()
+
+        def setFrameUnsavedStatus(status):
+            frame.unsavedChanges = status
+            frame.saveButton.setEnabled(status)
+            frame.revertButton.setEnabled(status)
 
         def saveSimulation():
             self._saveSimulationTab(frame)
-            # savedLabel.show()
+            setFrameUnsavedStatus(False)
 
-        def cancelChanges():
-            self._cancelChangesTab(frame)
-
+        def revertChanges():
+            self._revertChangesTab(frame)
+            setFrameUnsavedStatus(False)
 
         frame = Frame(self.scrollAreaLayout,
                       setLayout=True)
@@ -1033,6 +1083,7 @@ class ProfileByReferenceModule(CcpnModule):
         frame.infiniteLines = OD()
         frame.substance = self.substance
         frame.databaseId = simulatedSpectrumId
+        frame.unsavedChanges = True
         # Create the frame to hold the spectrum-wide parameters
         coreSimulationWidget = Frame(frame,
                                      setLayout=True,
@@ -1123,9 +1174,9 @@ class ProfileByReferenceModule(CcpnModule):
                width=1,
                height=1,
                grid=(0, 0))
-        frame.cancelButton = Button(buttonsWidget,
-                                    text='Cancel Changes',
-                                    callback=cancelChanges,
+        frame.revertButton = Button(buttonsWidget,
+                                    text='Revert Changes',
+                                    callback=revertChanges,
                                     grid=(0, 1),
                                     fixedWidth=130)
         frame.saveButton = Button(buttonsWidget,
@@ -1145,12 +1196,10 @@ class ProfileByReferenceModule(CcpnModule):
 
         def valueChange():
             shift = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
-            update = self.multipletUpdateStatus
             checks = [checkBox.isChecked() for checkBox in tabFrame.checkBoxes.values()]
             indices = [i for i, x in enumerate(checks) if x]
             if self.firstCallStatus and len(indices) > 1 and index -1 in indices:
                 self.firstCallStatus = False
-                self.multipletUpdateStatus = False
                 shifts = np.array(tabFrame.simulatedSpectrum.multiplets['center'])
                 diffs = np.diff(shifts)
                 for i in indices:
@@ -1159,10 +1208,10 @@ class ProfileByReferenceModule(CcpnModule):
                     difference = sum(diffs[min(index - 1, i):max(index - 1, i)])
                     if index - 1 > i:
                         difference = -difference
-                    tabFrame.spinBoxes[f'Multiplet{i + 1}ChemicalShift'].setValue(shift + difference)
+                    with SimulationSuppressor(tabFrame.simulatedSpectrum):
+                        tabFrame.spinBoxes[f'multiplet_{i + 1}_center'].setValue(shift + difference)
                 self.firstCallStatus = True
-                self.multipletUpdateStatus = True
-            tabFrame.simulatedSpectrum.moveMultiplet(multipletId, shift, update)
+            tabFrame.simulatedSpectrum.moveMultiplet(multipletId, shift)
             for lineWidget in [tabFrame.infiniteLines[key] for key in tabFrame.infiniteLines.keys() if key.split('-')[-1] == str(index)]:
                 lineWidget.setValue(shift)
             if self.autoScaleHeightWidget.checkBox.isChecked() and tabFrame.simulatedSpectrum.ssm is None:
@@ -1173,13 +1222,16 @@ class ProfileByReferenceModule(CcpnModule):
                 tabFrame.scaleWidget.setValue(math.log10(scale))
 
             self._refreshAllSumSpectra()
-            self._setSaveStatus(False)
+            tabFrame.unsavedChanges = True
+            tabFrame.saveButton.setEnabled(True)
+            tabFrame.revertButton.setEnabled(True)
+            self._setUnsavedStatus(True)
 
         # def heightChange():
         #     height = heightWidget.value()
         #     simulatedSpectrum.scaleMultiplet(multipletId, height)
         #     self._refreshAllSumSpectra()
-        #     self._setSaveStatus(False)
+        #     self._setUnsavedStatus(False)
 
         def resetMultiplet():
             chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.globalShift)
@@ -1226,7 +1278,7 @@ class ProfileByReferenceModule(CcpnModule):
         chemicalShiftDoubleSpinboxWidget._addWidget(multipletCheckbox)
         multipletCheckbox.setObjectName(f'MultipletCheckBox')
         tabFrame.checkBoxes[f'Multiplet{index}CheckBox'] = multipletCheckbox
-        tabFrame.spinBoxes[f'Multiplet{index}ChemicalShift'] = chemicalShiftDoubleSpinboxWidget.doubleSpinBox
+        tabFrame.spinBoxes[f'multiplet_{index}_center'] = chemicalShiftDoubleSpinboxWidget.doubleSpinBox
         utilityButtonListWidget = ButtonList(tabFrame.multipletsWidget,
                                              texts=['Reset', 'Navigate-to', 'Auto-Fit'],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
@@ -1308,15 +1360,10 @@ class ProfileByReferenceModule(CcpnModule):
         """
         pass
 
-    def _setSaveStatus(self, status):
-        if status:
-            self.unsavedChanges = False
-            self._saveProfileButton.setEnabled(False)
-            self._cancelProfileButton.setEnabled(False)
-        else:
-            self.unsavedChanges = True
-            self._saveProfileButton.setEnabled(True)
-            self._cancelProfileButton.setEnabled(True)
+    def _setUnsavedStatus(self, status):
+        self.unsavedChanges = status
+        self._saveProfileButton.setEnabled(status)
+        self._revertProfileButton.setEnabled(status)
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
         spectrumId = self.expSpectra[0].pid
@@ -1343,7 +1390,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _addInfiniteLinesToStrip(self, strip, tabFrame):
         """Adds all the infinite lines to a strip."""
-        for index, spinbox in enumerate([tabFrame.spinBoxes[key] for key in tabFrame.spinBoxes if key.endswith('ChemicalShift')]):
+        for index, spinbox in enumerate([tabFrame.spinBoxes[key] for key in tabFrame.spinBoxes if key.endswith('center')]):
             self._addNewInfiniteLine(strip, index + 1, spinbox, tabFrame)
 
     def _addNewInfiniteLine(self, strip, index, spinbox, tabFrame):
@@ -1555,6 +1602,21 @@ class SubstanceSelectionTable(Table):
             # clicked outside the valid cells of the table
             #   catches singleSelect if doesn't fire from super() - weird
             self.clearSelection()
+
+
+class SimulationSuppressor:
+    """
+    Context manager that prevents simulated spectra from updating line shapes.
+    Good for speeding up processes that require multiple chemical shift changes at a time, such as reference offset.
+    """
+    def __init__(self, simulatedSpectrum):
+        self.simulatedSpectrum = simulatedSpectrum
+
+    def __enter__(self):
+        self.simulatedSpectrum.update = False
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.simulatedSpectrum.update = True
 
 
 if __name__ == '__main__':

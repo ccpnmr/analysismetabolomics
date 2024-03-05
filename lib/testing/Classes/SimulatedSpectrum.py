@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None):
+    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None, update=True):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -90,6 +90,7 @@ class SimulatedSpectrum:
         self.widthScale = 1
         self.globalShift = 0
         self.storedLineshape = storedLineshape
+        self.update = update
         self.setSpectrumLineshape()
 
     #####################################
@@ -131,19 +132,17 @@ class SimulatedSpectrum:
     # Multiplet manipulation methods #
     ##################################
 
-    def moveMultiplet(self, multipletId, newShift, update=True):
+    def moveMultiplet(self, multipletId, newShift):
         if self.ssm is not None:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
-            if update:
-                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
+            self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
         else:
             oldShift = self.multiplets.loc[multipletId]['center']
             diff = newShift - oldShift
             self.signals.loc[self.signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
         self.multiplets.loc[multipletId, 'center'] = newShift
-        if update:
-            self.setSpectrumLineshape()
+        self.setSpectrumLineshape()
 
     def resetMultipletPosition(self, multipletId):
         self.moveMultiplet(multipletId, self.originalMultiplets.loc[multipletId]['center'])
@@ -214,11 +213,15 @@ class SimulatedSpectrum:
     ##############################
 
     def updateLineshapeFromSpinSystem(self):
+        if not self.update:
+            return
         self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
         self.setSpectrumLineshape()
 
     def setSpectrumLineshape(self):
         """Checks the classes stored data and sets the lineshape accordingly"""
+        if not self.update:
+            return
         signalList = [(row['chemical_shift'], row['height'], (row['width'] / self.frequency) * self.widthScale) for index, row in self.signals.iterrows()]
         x, y = createLineshape(signalList, points=self.points, limits=self.limits)
         self.spectrum.setSliceData(y)
