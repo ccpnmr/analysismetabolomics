@@ -85,12 +85,8 @@ class Metabolomics(Assign):
 
         showInfo('Disclaimer',
                  'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
-        showInfo('Info', 'Select database directory location')
-        databaseDirectoryPath = getNefDatabase()
-        if databaseDirectoryPath is None:
-            return
 
-        profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow, databaseDirectoryPath=databaseDirectoryPath)
+        profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
         self.ui.mainWindow.moduleArea.addModule(profileByReferenceModule, position='bottom')
 
     @logCommand('application.')

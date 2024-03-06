@@ -129,11 +129,14 @@ class ProfileByReferenceModule(CcpnModule):
     className = 'ProfileByReferenceModule'
     _includeInLastSeen = False
 
-    def __init__(self, mainWindow, databaseDirectoryPath, plugin=None, application=None, **kwds):
+    def __init__(self, mainWindow,  plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='ProfileByReference', )
 
-        # Import some functionality for placing widgets on the grid and setting their properties
-        # from .pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
+        self.notifiers = []
+        showInfo('Info', 'Select database directory location')
+        databaseDirectoryPath = getNefDatabase()
+        if databaseDirectoryPath is None:
+            self._closeModule()
 
         self.project = mainWindow.project
         self.current = mainWindow.current
@@ -157,7 +160,6 @@ class ProfileByReferenceModule(CcpnModule):
         # self.expSpecMeanIntensity = 0
         # self.expSpecFreq = 0
         self.refSpecGroup = None
-        self.notifiers = []
         self.unsavedChanges = False
         self.firstCallStatus = True
 
@@ -1334,13 +1336,9 @@ class ProfileByReferenceModule(CcpnModule):
         for key in self.simulatedSpectra:
             simspec = self.simulatedSpectra[key].spectrum
             expHighIndex = (np.abs(expSpec.positions - max(simspec.positions))).argmin()
-            print(expHighIndex)
             expLowIndex = (np.abs(expSpec.positions - min(simspec.positions))).argmin()
-            print(expLowIndex)
             simHighIndex = (np.abs(simspec.positions - max(expSpec.positions))).argmin()
-            print(simHighIndex)
             simLowIndex = (np.abs(simspec.positions - min(expSpec.positions))).argmin()
-            print(simLowIndex)
             sumArray[expHighIndex:expLowIndex] += simspec.intensities[simHighIndex:simLowIndex]
         self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + sumArray
         self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
