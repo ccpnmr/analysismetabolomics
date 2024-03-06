@@ -168,13 +168,13 @@ class Simulator:
         spectrum = self.project.newHdf5Spectrum(['1H'],
                                                 name=name,
                                                 intensities=y,
-                                                positions=x,
+                                                referenceValues=[max(x)],
+                                                spectralWidthsHz=[(max(x) - min(x)) * float(frequency)],
                                                 pointCounts=[len(x)],
                                                 spectrometerFrequencies=[frequency],
                                                 autoVersioning=False,
                                                 overwrite=True)
         spectrum.setSliceData(y)
-        spectrum.positions = x
         simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
         return simspec
 
