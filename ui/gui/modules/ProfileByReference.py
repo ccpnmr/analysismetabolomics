@@ -704,7 +704,7 @@ class ProfileByReferenceModule(CcpnModule):
                             tabFrame.scaleWidget.setValue(row['intensity'])
                             tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
                             tabFrame.widthWidget.setValue(row['line_width'])
-                            for index, mKey in enumerate([key for key in row.keys() if key.endswith('center')]):
+                            for index, mKey in enumerate([f'multiplet_{i + 1}_center' for i in simulatedSpectrum.multiplets.index]):
                                 tabFrame.spinBoxes[mKey].setValue(row[mKey])
                         if simulatedSpectrum.ssm is not None:
                             simulatedSpectrum.updateLineshapeFromSpinSystem()
@@ -873,7 +873,7 @@ class ProfileByReferenceModule(CcpnModule):
                     tabFrame.scaleWidget.setValue(row['intensity'])
                     tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
                     tabFrame.widthWidget.setValue(row['line_width'])
-                    for index, mKey in enumerate([key for key in row.keys() if key.endswith('center')]):
+                    for index, mKey in enumerate([f'multiplet_{i + 1}_center' for i in tabFrame.simulatedSpectrum.multiplets.index]):
                         tabFrame.spinBoxes[mKey].setValue(row[mKey])
                 tabFrame.simulatedSpectrum.setSpectrumLineshape()
                 self._refreshSumAndSubSpectrum(expSpec)
@@ -1334,9 +1334,13 @@ class ProfileByReferenceModule(CcpnModule):
         for key in self.simulatedSpectra:
             simspec = self.simulatedSpectra[key].spectrum
             expHighIndex = (np.abs(expSpec.positions - max(simspec.positions))).argmin()
+            print(expHighIndex)
             expLowIndex = (np.abs(expSpec.positions - min(simspec.positions))).argmin()
+            print(expLowIndex)
             simHighIndex = (np.abs(simspec.positions - max(expSpec.positions))).argmin()
+            print(simHighIndex)
             simLowIndex = (np.abs(simspec.positions - min(expSpec.positions))).argmin()
+            print(simLowIndex)
             sumArray[expHighIndex:expLowIndex] += simspec.intensities[simHighIndex:simLowIndex]
         self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + sumArray
         self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
