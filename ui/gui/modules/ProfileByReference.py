@@ -140,20 +140,6 @@ class ProfileByReferenceModule(CcpnModule):
 
         self.project = mainWindow.project
         self.current = mainWindow.current
-
-        self.mainTabsWidget = Tabs(self.mainWidget, grid=(0, 0))
-        self.scrollAreaLayout = Frame(None, setLayout=True)
-        self.scrollArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
-        self.scrollArea.setWidgetResizable(True)
-        self.scrollArea.setWidget(self.scrollAreaLayout)
-        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
-        self.profileFrame = Frame(self.mainTabsWidget, setLayout=True)
-        self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
-        self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
-
-        # self.resultsTables = OD()
-        self.resultsTable = None
-        self.profileTable = None
         self.simulatedSpectra = OD()
         self.simulationsDf = pd.DataFrame(data=None, columns=simulationColumns)
         self.sumSpectra = OD()
@@ -164,6 +150,17 @@ class ProfileByReferenceModule(CcpnModule):
         self.refSpecGroup = None
         self.unsavedChanges = False
         self.firstCallStatus = True
+
+        # Set up main tabs for the two halfs of the module.
+        self.mainTabsWidget = Tabs(self.mainWidget, grid=(0, 0))
+        self.scrollAreaLayout = Frame(None, setLayout=True)
+        self.scrollArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
+        self.scrollArea.setWidgetResizable(True)
+        self.scrollArea.setWidget(self.scrollAreaLayout)
+        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+        self.profileFrame = Frame(self.mainTabsWidget, setLayout=True)
+        self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
+        self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
 
         # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPath)
@@ -201,12 +198,6 @@ class ProfileByReferenceModule(CcpnModule):
                                                                objectWidgetChangedCallback=self._spectrumWidgetChanged,
                                                                labelText='Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
-        # Button to load state from a profile table
-        self.loadFromProfileTableButton = Button(self.spectrumWidgets,
-                                                 grid=(0, 1),
-                                                 tipText='Load from Profile Table',
-                                                 text='Load Profile',
-                                                 callback=self._chooseProfileTable)
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         grid = _addRow(grid)
@@ -216,12 +207,11 @@ class ProfileByReferenceModule(CcpnModule):
                      text='Simulation Selection',
                      bold=True)
 
-        # Table widget for selecting the current metabolite by name.
+        # Table widgets for selecting the current metabolite by name.
         grid = _addRow(grid)
         self._selectionTableWidgets = Widget(self.scrollAreaLayout,
                                              setLayout=True,
                                              grid=grid)
-
         tableSplitter = Splitter(horizontal=True, collapsible=False)
         self._selectionTableWidgets.getLayout().addWidget(tableSplitter)
         leftFrame = Widget(self.scrollAreaLayout,
@@ -230,13 +220,13 @@ class ProfileByReferenceModule(CcpnModule):
         rightFrame = Widget(self.scrollAreaLayout,
                             setLayout=True,
                             grid=(0, 1))
-
         labelWidget = Label(leftFrame,
                             text='Substance',
                             grid=(0, 0))
         labelWidget = Label(rightFrame,
                             text='Active Simulated Spectra',
                             grid=(0, 0))
+        # Metabolite table (click to select a metabolite/substance)
         df = self.metabolites.data
         self.metabolitesTableWidget = Table(leftFrame,
                                             multiSelect=False,
@@ -249,7 +239,7 @@ class ProfileByReferenceModule(CcpnModule):
                                             enableSearch=True)
         self.metabolitesTableWidget.setEditable(False)
         self.metabolitesTableWidget.clicked.connect(self._selectMetabolite)
-
+        # Simulation storage table (stores info of metabolites already added to the profile)
         self.simulatedSpectraTableWidget = Table(rightFrame,
                                                  df=self.simulationsDf,
                                                  grid=(1, 0),
@@ -258,15 +248,13 @@ class ProfileByReferenceModule(CcpnModule):
                                                  minimumHeight=200,
                                                  multiSelect=False)
         self.simulatedSpectraTableWidget.setEditable(False)
-
+        # Simulation selection table (appears when a substance is selected to show subgroups of available simulations)
         self.simulationSpeechBalloon = SpeechBalloon(parent=self.mainWindow)
         self.simulationSpeechBalloon.setWindowFlags(int(self.simulationSpeechBalloon.windowFlags()) | QtCore.Qt.Popup)
         frame = Frame(self.simulationSpeechBalloon, setLayout=True, margins=(10, 10, 10, 10))
         self.simulationSpeechBalloon.setCentralWidget(frame)
         label = Label(frame, text='Simulation', grid=(0, 0))
         self.simulationSpeechBalloon.hide()
-
-        # Table widget for selecting the simulation of the metabolite.
         self.simulationTableWidget = Table(frame,
                                            df=pd.DataFrame(data=None, columns=simulationColumns),
                                            grid=(1, 0),
@@ -278,7 +266,6 @@ class ProfileByReferenceModule(CcpnModule):
                                            multiSelect=False)
         self.simulationTableWidget.setEditable(False)
         self.multipletUpdateStatus = True
-
         tableSplitter.addWidget(leftFrame)
         tableSplitter.addWidget(rightFrame)
 
@@ -323,12 +310,13 @@ class ProfileByReferenceModule(CcpnModule):
         self.peakFinderWidget._addWidget(resetButton)
         resetButton.setObjectName(f'ResetButton')
 
+        # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
         Spacer(self.scrollAreaLayout,
                width=1,
                height=30,
                grid=grid)
-
+        # Horizontal line to clarify different widget groups.
         grid = _addRow(grid)
         LabeledHLine(self.scrollAreaLayout,
                      grid=grid,
@@ -336,18 +324,21 @@ class ProfileByReferenceModule(CcpnModule):
                      text='Simulation Parameters',
                      bold=True)
 
+        # Simulation parameter tabs.
         grid = _addRow(grid)
         self._specParamTabsWidget = Tabs(self.scrollAreaLayout, grid=grid)
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
 
+        # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
         Spacer(self.scrollAreaLayout,
                width=1,
                height=20,
                grid=grid)
 
+        # Collective confirmation buttons for quick profiling.
         grid = _addRow(grid)
         confirmationWidget = Widget(self.scrollAreaLayout,
                                     setLayout=True,
@@ -356,7 +347,6 @@ class ProfileByReferenceModule(CcpnModule):
                width=1,
                height=1,
                grid=(0, 0))
-
         self._revertProfileButton = Button(parent=confirmationWidget,
                                            text='Revert All',
                                            grid=(0, 1),
@@ -369,31 +359,58 @@ class ProfileByReferenceModule(CcpnModule):
                                          fixedWidth=130,
                                          enabled=False)
 
-        # Profile table widgets
-        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
-        resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
-        self.profileTableWidget = Table(self.profileFrame,
+        # Profile table widgets.
+        # Set up profile tabs.
+        self.profileTableTabsWidget = Tabs(self.profileFrame, grid=(0, 0))
+        self.simplifiedProfileFrame = Frame(self.profileTableTabsWidget, setLayout=True)
+        self.advancedProfileFrame = Frame(self.profileTableTabsWidget, setLayout=True)
+        self.profileTableTabsWidget.addTab(self.simplifiedProfileFrame, 'Simplified')
+        self.profileTableTabsWidget.addTab(self.advancedProfileFrame, 'Advanced')
+        # Make a pair of dataframes to store the data in. Widgets are visualisations of these.
+        self.profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        self.resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
+        # Table widgets.
+        self.profileTableWidget = Table(self.advancedProfileFrame,
                                         multiSelect=False,
-                                        df=profileTableData,
+                                        df=self.profileTableData,
                                         grid=(0, 0),
                                         selectionCallbackEnabled=False,
                                         actionCallbackEnabled=False,
                                         borderWidth=4,
                                         enableSearch=True)
-        self.resultsTableWidget = Table(self.profileFrame,
+        self.resultsTableWidget = Table(self.simplifiedProfileFrame,
                                         multiSelect=False,
-                                        df=resultsTableData,
-                                        grid=(0, 1),
+                                        df=self.resultsTableData,
+                                        grid=(0, 0),
                                         selectionCallbackEnabled=False,
                                         actionCallbackEnabled=False,
                                         borderWidth=4,
                                         enableSearch=True)
-        self._exportProfileButton = Button(self.profileFrame,
+        # Buttons to load and export profiles.
+        self.profileButtons = Frame(self.profileFrame,
+                                    grid=(1, 0),
+                                    gridSpan=(1, 2),
+                                    setLayout=True)
+        Spacer(self.profileButtons,
+               width=1,
+               height=1,
+               grid=(0, 0),
+               vPolicy='minimum')
+        self._importProfileButton = Button(self.profileButtons,
+                                           grid=(0, 1),
+                                           tipText='Load from Profile Table',
+                                           text='Load Profile',
+                                           callback=self._importProfile,
+                                           fixedWidth=130,
+                                           enabled=False,
+                                           hAlign='r')
+        self._exportProfileButton = Button(self.profileButtons,
                                            text='Export Profile',
-                                           grid=(1, 0),
+                                           grid=(0, 2),
                                            callback=self._exportProfile,
                                            fixedWidth=130,
-                                           enabled=False)
+                                           enabled=False,
+                                           hAlign='r')
 
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
@@ -523,7 +540,7 @@ class ProfileByReferenceModule(CcpnModule):
         # If discard is chosen.
         if tabFrame.unsavedChanges:
             # Remove the simulation from the active box if there is no saved profile.
-            if tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
+            if tabFrame.simulatedSpectrumId not in list(self.profileTableData['simulated_spectrum']):
                 self.simulationsDf = self.simulationsDf.drop(self.simulationsDf[self.simulationsDf['spectrum_name'] == tabFrame.simulatedSpectrumId].index)
                 self.simulationsDf.index = range(len(self.simulationsDf))
                 self.simulatedSpectraTableWidget.updateDf(self.simulationsDf)
@@ -550,26 +567,21 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
 
-    def _chooseProfileTable(self):
-        if self.profileTable is None:
-            return
-        resultsSpectra = list(set(self.profileTable.data['spectrum']))
-        if len(resultsSpectra) > 0:
-            self._regenerateSpectraFromResultsTable()
-        else:
-            showInfo('No Spectrum Group Selected', 'Please select a spectrum group to load data for.')
+    def _importProfile(self):
+        """Placeholder method for when importing profile tables becomes available."""
+        pass
 
-    def _selectProfileTable(self, profileTablePid):
-        if profileTablePid == 'None':
-            self.profileTable = None
-            return
-        self.profileTable = self.project.getByPid(profileTablePid)
+    # def _selectProfileTable(self, profileTablePid):
+    #     if profileTablePid == 'None':
+    #         self.profileTable = None
+    #         return
+    #     self.profileTable = self.project.getByPid(profileTablePid)
 
-    def _populateProfileTableWidget(self):
-        tableList = [dataTable.pid for dataTable in self.project.dataTables]
-        self.profileTableWidget.setData(tableList,
-                                        headerText='> select-to-choose <',
-                                        headerEnabled=True, )
+    # def _populateProfileTableWidget(self):
+    #     tableList = [dataTable.pid for dataTable in self.project.dataTables]
+    #     self.profileTableWidget.setData(tableList,
+    #                                     headerText='> select-to-choose <',
+    #                                     headerEnabled=True, )
 
     def _spectrumWidgetChanged(self):
         self.expSpectra = self.spectrumWidget.getSpectra()
@@ -662,8 +674,6 @@ class ProfileByReferenceModule(CcpnModule):
             for expSpec in self.expSpectra:
                 if expSpec.pid not in self.sumSpectra.keys():
                     self._generateSubAndSumSpectra(expSpec)
-        if self.resultsTable is None:
-            self._createNewResultsTable()
         if spectrumId not in self.simulationsDf['spectrum_name'].tolist():  # Generate a new simulation, along with the substance and sample objects.
             simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
             tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
@@ -678,12 +688,12 @@ class ProfileByReferenceModule(CcpnModule):
             # Reconstruct the simulated spectrum based off the old record.
             simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
             tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
-            if spectrumId in self.profileTable.data['simulated_spectrum'].tolist():
+            if spectrumId in self.profileTableData['simulated_spectrum'].tolist():
                 for expSpec in self.expSpectra:
-                    if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
+                    if len(self.profileTableData.loc[(self.profileTableData['spectrum'] == expSpec.pid) & (self.profileTableData['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
                         with SimulationSuppressor(simulatedSpectrum):
-                            index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
-                            row = self.profileTable.data.iloc[index]
+                            index = self.profileTableData.loc[(self.profileTableData['spectrum'] == expSpec.pid) & (self.profileTableData['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
+                            row = self.profileTableData.iloc[index]
                             tabFrame.scaleWidget.setValue(row['intensity'])
                             tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
                             tabFrame.widthWidget.setValue(row['line_width'])
@@ -804,10 +814,10 @@ class ProfileByReferenceModule(CcpnModule):
         """
         for expSpec in self.expSpectra:
             # Check if the simulation already has a row in the profile table. Get the index for where to save the data.
-            if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
-                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
+            if len(self.profileTableData.loc[(self.profileTableData['spectrum'] == expSpec.pid) & (self.profileTableData['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
+                index = self.profileTableData.loc[(self.profileTableData['spectrum'] == expSpec.pid) & (self.profileTableData['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
             else:
-                index = len(self.profileTable.data)
+                index = len(self.profileTableData)
             # Add data to the profile table.
             data = {'simulated_spectrum': tabFrame.databaseId,
                     'origin'            : tabFrame.origin,
@@ -817,12 +827,13 @@ class ProfileByReferenceModule(CcpnModule):
                     'reference_offset'  : tabFrame.simulatedSpectrum.globalShift,
                     'line_width'        : tabFrame.simulatedSpectrum.widthScale}
             for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
-                if f'multiplet_{i + 1}_center' not in self.profileTable.data.columns:
-                    self.profileTable.data[f'multiplet_{i + 1}_center'] = None
-                if f'multiplet_{i + 1}_width' not in self.profileTable.data.columns:
-                    self.profileTable.data[f'multiplet_{i + 1}_width'] = None
+                if f'multiplet_{i + 1}_center' not in self.profileTableData.columns:
+                    self.profileTableData[f'multiplet_{i + 1}_center'] = None
+                if f'multiplet_{i + 1}_width' not in self.profileTableData.columns:
+                    self.profileTableData[f'multiplet_{i + 1}_width'] = None
                 data[f'multiplet_{i + 1}_center'] = multiplet['center']
-            self.profileTable.data.loc[index] = data
+            self.profileTableData.loc[index] = data
+        self.profileTableWidget.updateDf(self.profileTableData)
             # Save the changes in the sum and sub spectra.
         # # Add a row to the metabolites table data to allow recovery of unknown signals.
         # if self.substance.name not in self.metabolites.data['name']:
@@ -842,7 +853,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertChangesTab(self, tabFrame, save=False):
         """Reverts any changes in the tab and reverts its values back to the appropriate profile table row."""
         # If there is no save of the simulation.
-        if tabFrame.databaseId not in self.profileTable.data['simulated_spectrum'].tolist():
+        if tabFrame.databaseId not in self.profileTableData['simulated_spectrum'].tolist():
             tabFrame.scaleWidget.setValue(0)
             tabFrame.referenceOffsetWidget.setValue(0)
             tabFrame.widthWidget.setValue(1)
@@ -850,8 +861,8 @@ class ProfileByReferenceModule(CcpnModule):
                 tabFrame.spinBoxes[mKey].setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[index]['center'])
         else:
             for expSpec in self.expSpectra:
-                index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == expSpec.pid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
-                row = self.profileTable.data.iloc[index]
+                index = self.profileTableData.loc[(self.profileTableData['spectrum'] == expSpec.pid) & (self.profileTableData['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
+                row = self.profileTableData.iloc[index]
                 with SimulationSuppressor(tabFrame.simulatedSpectrum):
                     tabFrame.scaleWidget.setValue(row['intensity'])
                     tabFrame.referenceOffsetWidget.setValue(row['reference_offset'])
@@ -878,14 +889,16 @@ class ProfileByReferenceModule(CcpnModule):
         if expSpecPid in self.sumSpectra.keys():
             self.sumSpectra[expSpecPid] = self.sumSpectra.pop(oldPid)
             self.subSpectra[expSpecPid] = self.subSpectra.pop(oldPid)
-        if expSpecPid in self.resultsTable.data.columns:
-            self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
-            self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = expSpecPid
+        if expSpecPid in self.resultsTableData.columns:
+            self.resultsTableData = self.resultsTableData.rename(columns={oldPid: expSpecPid})
+            self.resultsTableWidget.updateDf(self.resultsTableData)
+            self.profileTableData.loc[self.profileTableData['spectrum'] == oldPid, 'spectrum'] = expSpecPid
+            self.profileTableWidget.updateDf(self.profileTableData)
 
     def _spectrumDeleted(self, data):
         """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
         spectrum = data[Notifier.OBJECT]
-        for simspec in  [simspec for simspec in self.simulatedSpectra.values() if simspec.spectrum == spectrum]:
+        for simspec in [simspec for simspec in self.simulatedSpectra.values() if simspec.spectrum == spectrum]:
             self._removeSimulatedSpectrum(simspec)
 
     def _displayCreated(self, data):
@@ -1268,25 +1281,26 @@ class ProfileByReferenceModule(CcpnModule):
                                              grid=(index + 1, 1))
         utilityButtonListWidget.buttons[-1].setEnabled(False)
 
-    def _createNewResultsTable(self):
-        """Creates data tables for storing the profiling information.
-        This makes 2 data tables, one for the background data and one for the output results"""
-        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
-        profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
-        self.profileTable = profileTable
-        resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
-        resultsTable = self.project.newDataTable(name='Results_Table', data=resultsTableData)
-        self.resultsTable = resultsTable
+    # def _createNewResultsTable(self):
+    #     """Creates data tables for storing the profiling information.
+    #     This makes 2 data tables, one for the background data and one for the output results"""
+    #     profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+    #     profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
+    #     self.profileTable = profileTable
+    #     resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
+    #     resultsTable = self.project.newDataTable(name='Results_Table', data=resultsTableData)
+    #     self.resultsTable = resultsTable
 
     def _updateResultsTable(self):
-        for index, row in self.profileTable.data.iterrows():
+        for index, row in self.profileTableData.iterrows():
             expSpec = row['spectrum']
-            metabolite = row['substance']
-            if expSpec not in self.resultsTable.data['spectrum'].to_list():
-                self.resultsTable.data.loc[len(self.resultsTable.data)] = {'spectrum': expSpec}
-            if metabolite not in self.resultsTable.data.columns:
-                self.resultsTable.data[metabolite] = np.nan
-            self.resultsTable.data.loc[self.resultsTable.data['spectrum'] == expSpec, metabolite] = row['intensity']
+            metabolite = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
+            if expSpec not in self.resultsTableData['spectrum'].to_list():
+                self.resultsTableData.loc[len(self.resultsTableData)] = {'spectrum': expSpec}
+            if metabolite not in self.resultsTableData.columns:
+                self.resultsTableData[metabolite] = np.nan
+            self.resultsTableData.loc[self.resultsTableData['spectrum'] == expSpec, metabolite] = row['intensity']
+        self.resultsTableWidget.updateDf(self.resultsTableData)
 
     def _generateSubAndSumSpectra(self, expSpec):
         """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
@@ -1426,13 +1440,13 @@ class ProfileByReferenceModule(CcpnModule):
         self.simulatedSpectra = OD()
         self.refSpecGroup = self.project.newSpectrumGroup(name='Reference_Spectra')
         self._resetControlPanel()
-        expPids = [pid for pid in set(self.profileTable.data['spectrum']) if pid in [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]]
+        expPids = [pid for pid in set(self.profileTableData['spectrum']) if pid in [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]]
         for pid in expPids:
             self.spectrumWidget.listWidget.addItem(pid)
         for pid in expPids:
             expSpec = self.project.getByPid(pid)
             self._generateSubAndSumSpectra(expSpec)
-            data = self.profileTable.data.loc[self.profileTable.data['spectrum'] == pid]
+            data = self.profileTableData.loc[self.profileTableData['spectrum'] == pid]
             for index, row in data.iterrows():
                 self.metaboliteName = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
                 specId = row['simulated_spectrum']
