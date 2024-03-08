@@ -140,11 +140,16 @@ class ProfileByReferenceModule(CcpnModule):
 
         self.project = mainWindow.project
         self.current = mainWindow.current
-        self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
-        self.scrollArea.setWidgetResizable(True)
+
+        self.mainTabsWidget = Tabs(self.mainWidget, grid=(0, 0))
         self.scrollAreaLayout = Frame(None, setLayout=True)
+        self.scrollArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
+        self.scrollArea.setWidgetResizable(True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
         self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+        self.profileFrame = Frame(self.mainTabsWidget, setLayout=True)
+        self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
+        self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
 
         # self.resultsTables = OD()
         self.resultsTable = None
@@ -156,21 +161,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = []
         self.expSpecGroup = None
         self.expSpectra = []
-        # self.expSpec = None
-        # self.expSpecMeanIntensity = 0
-        # self.expSpecFreq = 0
         self.refSpecGroup = None
         self.unsavedChanges = False
         self.firstCallStatus = True
 
-        # New layout for storing widgets. Temporary widgets are stored in a dictionary as they are collectively removed
-        # when refreshing the simulation type. The core widgets do not need a dictionary to store them.
-        self.temporaryLabels = OD()
-        self.temporarySpinBoxes = OD()
-        self.temporaryInfiniteLines = OD()
-        self.temporaryButtons = OD()
-
-        #### Settings widgets
+        # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPath)
 
         # setup database metabolite tables
@@ -185,40 +180,6 @@ class ProfileByReferenceModule(CcpnModule):
             self.metabolites = self.project.application.get('DT:metabolites_table')
 
         grid = (0, 0)
-
-        # Pull down list for choosing the profile table to save to
-        # self.profileTableWidgets = Widget(self.scrollAreaLayout,
-        #                                    setLayout=True,
-        #                                    grid=grid)
-        # self._functionalPTWidgets = Widget(self.profileTableWidgets,
-        #                                    setLayout=True,
-        #                                    grid=(0, 0))
-        # labelWidget = Label(self._functionalPTWidgets,
-        #                     grid=(0, 0),
-        #                     text='Profile Table',
-        #                     )
-        # resultsTables = []
-        # self.profileTableWidget = PulldownList(self._functionalPTWidgets,
-        #                                        grid=(0, 1),
-        #                                        callback=self._selectProfileTable,
-        #                                        texts=resultsTables,
-        #                                        headerText='> select-to-choose <',
-        #                                        headerEnabled=True,
-        #                                        clickToShowCallback=self._populateProfileTableWidget,
-        #                                        tipText=help['ResultsTable'])
-
-        # Button to load state from a profile table
-        # self.loadFromProfileTableButton = Button(self._functionalPTWidgets,
-        #                                          grid=(0, 2),
-        #                                          tipText='Load from Profile Table',
-        #                                          text='Load',
-        #                                          callback=self._chooseProfileTable)
-        # Spacer(self.profileTableWidgets,
-        #        4,
-        #        4,
-        #        QtWidgets.QSizePolicy.MinimumExpanding,
-        #        QtWidgets.QSizePolicy.Fixed,
-        #        grid=(0, 1))
 
         # Widget for selecting the spectra to overlay on
         LabeledHLine(self.scrollAreaLayout,
@@ -376,10 +337,10 @@ class ProfileByReferenceModule(CcpnModule):
                      bold=True)
 
         grid = _addRow(grid)
-        self._tabsWidget = Tabs(self.scrollAreaLayout, grid=grid)
-        self._tabsWidget.setTabsClosable(True)
-        self._tabsWidget.setTabClickCallback(self._changeSimulationTab)
-        self._tabsWidget.tabCloseRequested.connect(self._closeTab)
+        self._specParamTabsWidget = Tabs(self.scrollAreaLayout, grid=grid)
+        self._specParamTabsWidget.setTabsClosable(True)
+        self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
+        self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
 
         grid = _addRow(grid)
         Spacer(self.scrollAreaLayout,
@@ -407,9 +368,29 @@ class ProfileByReferenceModule(CcpnModule):
                                          callback=self._saveProfile,
                                          fixedWidth=130,
                                          enabled=False)
-        self._exportProfileButton = Button(parent=confirmationWidget,
+
+        # Profile table widgets
+        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
+        self.profileTableWidget = Table(self.profileFrame,
+                                        multiSelect=False,
+                                        df=profileTableData,
+                                        grid=(0, 0),
+                                        selectionCallbackEnabled=False,
+                                        actionCallbackEnabled=False,
+                                        borderWidth=4,
+                                        enableSearch=True)
+        self.resultsTableWidget = Table(self.profileFrame,
+                                        multiSelect=False,
+                                        df=resultsTableData,
+                                        grid=(0, 1),
+                                        selectionCallbackEnabled=False,
+                                        actionCallbackEnabled=False,
+                                        borderWidth=4,
+                                        enableSearch=True)
+        self._exportProfileButton = Button(self.profileFrame,
                                            text='Export Profile',
-                                           grid=(1, 2),
+                                           grid=(1, 0),
                                            callback=self._exportProfile,
                                            fixedWidth=130,
                                            enabled=False)
@@ -529,7 +510,7 @@ class ProfileByReferenceModule(CcpnModule):
         pass
 
     def _closeTab(self, index):
-        tabFrame = self._tabsWidget.widget(index)
+        tabFrame = self._specParamTabsWidget.widget(index)
         # Check if there are any unsaved changes.
         if tabFrame.unsavedChanges:
             dialog = showSaveDiscardCancel(f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}', 'Do you want to save changes to the profile?')
@@ -562,7 +543,7 @@ class ProfileByReferenceModule(CcpnModule):
             line = tabFrame.infiniteLines.pop(key)
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
-        self._tabsWidget.removeTab(index)
+        self._specParamTabsWidget.removeTab(index)
 
     def _spectrumGroupWidgetChanged(self):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
@@ -672,7 +653,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Callback from the simulation table widget.
         # Also builds the widgets for overall spectrum modifications, i.e. scale.
         spectrumId = selectedRow['spectrum_name'].iloc[0]
-        if spectrumId in [self._tabsWidget.widget(i).simulatedSpectrumId for i in range(self._tabsWidget.count())] or len(selectedRow) == 0:
+        if spectrumId in [self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())] or len(selectedRow) == 0:
             return
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
@@ -813,7 +794,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _saveProfile(self):
         """Confirms the changes of the profile by saving all the tabs current statuses."""
         # Check if the record already exists in the table.
-        for tabFrame in [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count())]:
+        for tabFrame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._saveSimulationTab(tabFrame)
         self._setUnsavedStatus(False)
 
@@ -854,7 +835,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _revertAllChanges(self):
         """Reverts all changes to the active spectra simulations in tabs. Reverts back to the state of the profile table."""
-        for tabFrame in [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count())]:
+        for tabFrame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._revertChangesTab(tabFrame)
         self._setUnsavedStatus(False)
 
@@ -917,8 +898,8 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
-        if spectrumView.spectrum in [self._tabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._tabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
-            tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+        if spectrumView.spectrum in [self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._specParamTabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
+            tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
             # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
             # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
             # The following if clause checks if the spectrumView's strip is the first in the display.
@@ -938,7 +919,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _spectrumViewDeleted(self, data):
         spectrumView = data[Notifier.OBJECT]
-        tabFrames = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum]
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum]
         if len(tabFrames) < 1:
             return
         else:
@@ -1186,8 +1167,8 @@ class ProfileByReferenceModule(CcpnModule):
                                   callback=saveSimulation,
                                   grid=(0, 2),
                                   fixedWidth=130)
-        self._tabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
-        self._tabsWidget.setCurrentIndex(self._tabsWidget.count() - 1)
+        self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
+        self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         return frame
 
     def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, height=1):
@@ -1387,7 +1368,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _addInfiniteLinesToDisplay(self, display):
         """Adds all the infinite lines to all strips in a display."""
         for spectrumView in [spectrumView for spectrumView in display.spectrumViews if spectrumView.spectrum in [simspec.spectrum for simspec in self.simulatedSpectra.values()]]:
-            tabFrame = [self._tabsWidget.widget(i) for i in range(self._tabsWidget.count()) if self._tabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+            tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
             self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _addInfiniteLinesToStrip(self, strip, tabFrame):
@@ -1434,9 +1415,9 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _clearInfiniteLines(self):
         """Properly deletes all infinite line widgets and removes them from the OD."""
-        for i in range(self._tabsWidget.count()):
-            for key in list(self._tabsWidget.widget(i).infiniteLines.keys()):
-                line = self._tabsWidget.widget(i).infiniteLines.pop(key)
+        for i in range(self._specParamTabsWidget.count()):
+            for key in list(self._specParamTabsWidget.widget(i).infiniteLines.keys()):
+                line = self._specParamTabsWidget.widget(i).infiniteLines.pop(key)
                 line.parent()._CcpnGLWidget.removeInfiniteLine(line)
                 line.deleteLater()
 
