@@ -116,7 +116,7 @@ class NefDatabaseCaller:
             ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
             jsonDict[ssf['name']] = []
             spectra = self.getSpectraData(fileData)
-            for spectrumId in spectra['spectrum_name']:
+            for spectrumId in spectra['simulation_id']:
                 signalData = self.getSignalData(fileData, spectrumId)
                 shifts = signalData['chemical_shift']
                 jsonDict[ssf['name']] = jsonDict[ssf['name']] + list(shifts)
@@ -145,7 +145,7 @@ class NefDatabaseCaller:
         for file in files:
             fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
             spectra = self.getSpectraData(fileData)
-            for spectrumId in spectra['spectrum_name']:
+            for spectrumId in spectra['simulation_id']:
                 multipletData = self.getMultipletData(fileData, spectrumId)
                 centers = multipletData['center']
                 jsonDict[spectrumId] = list(centers)
@@ -183,7 +183,7 @@ class NefDatabaseCaller:
         substSf = self.getMetaboliteData(fileData)
         specSfs = self.getSpectraSaveFrames(fileData)
         sampSfs = self.getSamplesSaveFrames(fileData)
-        data = pd.DataFrame(data=None, columns=['simulation_type', 'spectrometer_frequency', 'metabolite_concentration', 'concentration_units', 'sample_pH', 'temperature', 'original_database_id', 'ccpn_database_relative_path', 'spectrum_name', 'sample_name', 'simulation_origin'])
+        data = pd.DataFrame(data=None, columns=['simulation_type', 'spectrometer_frequency', 'metabolite_concentration', 'concentration_units', 'sample_pH', 'temperature', 'original_database_id', 'ccpn_database_relative_path', 'simulation_id', 'sample_name', 'simulation_origin'])
         for spectrumSf in specSfs:
             ogDbId = None
             if spectrumSf['ccpn_origin'] == 'HMDB':
@@ -199,7 +199,7 @@ class NefDatabaseCaller:
                    'temperature'                : None,
                    'original_database_id'       : ogDbId,
                    'ccpn_database_relative_path': spectrumSf['ccpn_spectrum_file_path'],
-                   'spectrum_name'              : spectrumSf['sf_framecode'],
+                   'simulation_id'              : spectrumSf['sf_framecode'],
                    'sample_name'                : sampleSf['name'],
                    'simulation_origin'          : spectrumSf['ccpn_origin']}
             data.loc[len(data)] = row

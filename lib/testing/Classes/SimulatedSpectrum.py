@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None, update=True):
+    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None, update=True):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -91,7 +91,8 @@ class SimulatedSpectrum:
         self.globalShift = 0
         self.storedLineshape = storedLineshape
         self.update = update
-        self.setSpectrumLineshape()
+        if not self.signals.empty:
+            self.setSpectrumLineshape()
 
     #####################################
     # Global simulated spectrum methods #
@@ -226,8 +227,7 @@ class SimulatedSpectrum:
         x, y = createLineshape(signalList, points=self.points, limits=self.limits)
         self.spectrum.setSliceData(y)
         y *= self.spectrum.scale
-        self.spectrum.intensities = y
-        self.spectrum.positions = x
+        self.spectrum.intensities = self.spectrum.getSliceData()
 
     ##############################
     # Convenience of use methods #
