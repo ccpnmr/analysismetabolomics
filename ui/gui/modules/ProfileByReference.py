@@ -196,10 +196,11 @@ class ProfileByReferenceModule(CcpnModule):
                                                                self.mainWindow,
                                                                grid=(0, 0),
                                                                texts=([ALL] + spText),
-                                                               displayText=[],
+                                                               displayText=[ALL],
                                                                objectWidgetChangedCallback=self._spectrumWidgetChanged,
                                                                labelText='Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
+        self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         grid = _addRow(grid)
