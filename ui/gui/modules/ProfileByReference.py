@@ -134,10 +134,13 @@ class ProfileByReferenceModule(CcpnModule):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='ProfileByReference', )
 
         self.notifiers = []
-        showInfo('Info', 'Select database directory location')
-        databaseDirectoryPath = getNefDatabase()
-        if databaseDirectoryPath is None:
-            self._closeModule()
+        databaseDirectoryPath = mainWindow.application.preferences.modules.profileByReference.databasePath
+        if databaseDirectoryPath == "" or databaseDirectoryPath is None:
+            showInfo('Info', 'Select database directory location')
+            databaseDirectoryPath = getNefDatabase()
+            if databaseDirectoryPath is None:
+                self._closeModule()
+            mainWindow.application.preferences.modules.profileByReference.databasePath = databaseDirectoryPath
 
         self.project = mainWindow.project
         self.current = mainWindow.current
