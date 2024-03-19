@@ -183,7 +183,18 @@ class NefDatabaseCaller:
         substSf = self.getMetaboliteData(fileData)
         specSfs = self.getSpectraSaveFrames(fileData)
         sampSfs = self.getSamplesSaveFrames(fileData)
-        data = pd.DataFrame(data=None, columns=['simulation_type', 'spectrometer_frequency', 'metabolite_concentration', 'concentration_units', 'sample_pH', 'temperature', 'original_database_id', 'ccpn_database_relative_path', 'simulation_id', 'sample_name', 'simulation_origin'])
+        data = pd.DataFrame(data=None, columns=['simulation_type',
+                                                'spectrometer_frequency',
+                                                'metabolite_concentration',
+                                                'concentration_units',
+                                                'sample_pH',
+                                                'temperature',
+                                                'original_database_id',
+                                                'ccpn_database_relative_path',
+                                                'file_name',
+                                                'simulation_id',
+                                                'sample_name',
+                                                'simulation_origin'])
         for spectrumSf in specSfs:
             ogDbId = None
             if spectrumSf['ccpn_origin'] == 'HMDB':
@@ -199,6 +210,7 @@ class NefDatabaseCaller:
                    'temperature'                : None,
                    'original_database_id'       : ogDbId,
                    'ccpn_database_relative_path': spectrumSf['ccpn_spectrum_file_path'],
+                   'file_name'                  : f'{substSf["name"]}.nef',
                    'simulation_id'              : spectrumSf['sf_framecode'],
                    'sample_name'                : sampleSf['name'],
                    'simulation_origin'          : spectrumSf['ccpn_origin']}

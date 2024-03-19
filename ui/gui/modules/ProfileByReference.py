@@ -118,6 +118,7 @@ simulationColumns = ('simulation_type',
                      'temperature',
                      'original_database_id',
                      'ccpn_database_relative_path',
+                     'file_name',
                      'simulation_id',
                      'sample_name')
 
@@ -635,6 +636,7 @@ class ProfileByReferenceModule(CcpnModule):
                                       'temperature'                : self.expSpec.temperature,
                                       'original_database_id'       : None,
                                       'ccpn_database_relative_path': None,
+                                      'file_name'                  : None,
                                       'simulation_id'              : 'pure_unknown_substance',
                                       'sample_name'                : 'pure_unknown_substance'
                                       })
@@ -657,6 +659,7 @@ class ProfileByReferenceModule(CcpnModule):
                                   'temperature'                : self.expSpec.temperature,
                                   'original_database_id'       : None,
                                   'ccpn_database_relative_path': None,
+                                  'file_name'                  : None,
                                   'simulation_id'              : 'pure_unknown_substance',
                                   'sample_name'                : 'pure_unknown_substance'
                                   }, index=[0])
@@ -682,6 +685,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Read from the table row.
         spectrumId = selectedRow['simulation_id'].iloc[0]
+        fileName = selectedRow['file_name'].iloc[0]
         origin = selectedRow['simulation_origin'].iloc[0]
         simulationType = selectedRow['simulation_type'].iloc[0]
         sampleId = selectedRow["sample_name"].iloc[0]
@@ -700,7 +704,7 @@ class ProfileByReferenceModule(CcpnModule):
         if spectrumId not in self.activeSimulationsTable.data['simulation_id'].tolist():
             self._createNewSimulatedSpectrum(spectrumId, selectedRow)
         else:
-            self._restoreSimulatedSpectrumFromSimTable(spectrumId)
+            self._restoreSimulatedSpectrumFromSimTable(spectrumId, fileName)
 
         # Apply the new changes to the sum and sub spectra.
         self._refreshAllSumSpectra()
@@ -710,9 +714,9 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _createNewSimulatedSpectrum(self, spectrumId, simTableRow):
         """Generate a new simulated spectrum and add its record to the activeSimulationsTable."""
-        simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId)
+        fileName = simTableRow['file_name'].iloc[0]
+        simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName)
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
-        self.tempRow = simTableRow
         simTableRow.insert(0, 'spectrum_pid', [simulatedSpectrum.spectrum.pid], True)
         self.activeSimulationsTable.data.loc[len(self.activeSimulationsTable.data)] = simTableRow.iloc[0]
         self.activeSimulationsTableWidget.updateDf(self.activeSimulationsTable.data)
@@ -722,9 +726,9 @@ class ProfileByReferenceModule(CcpnModule):
         # else:
         #     pass
 
-    def _restoreSimulatedSpectrumFromSimTable(self, spectrumId, spectrum=None):
+    def _restoreSimulatedSpectrumFromSimTable(self, spectrumId, fileName, spectrum=None):
         """Recreate the simulated spectrum from its record in the activeSimulationsTable."""
-        simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, spectrum)
+        simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName, spectrum)
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
         if spectrumId in self.profileTable.data['simulated_spectrum'].tolist():
             for expSpec in self.expSpectra:
@@ -745,10 +749,10 @@ class ProfileByReferenceModule(CcpnModule):
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
 
-    def _setupSimulatedSpectrum(self, simId, spectrum=None):
+    def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None):
         """Method to create the simulation and all the necessary Analysis objects, including substances and samples."""
         simulatedSpectrumId = simId
-        metaboliteName = simId.removeprefix('nef_nmr_spectrum_').split('_', 1)[0]
+        metaboliteName = fileName.removesuffix('.nef')
         if simId.startswith('pure_unknown'):
             origin = 'unknown_substance'
         else:
@@ -1532,7 +1536,8 @@ class ProfileByReferenceModule(CcpnModule):
         for index, row in self.activeSimulationsTable.data.iterrows():
             spectrum = self.project.application.get(row['spectrum_pid'])
             spectrumId = row['simulation_id']
-            self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, spectrum=spectrum)
+            fileName = row['file_name']
+            self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum)
         self._refreshAllSumSpectra()
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
