@@ -10,9 +10,9 @@ Could be beneficial to split in more classes or custom subclasses.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
-__credits__ = ("Ed Brooksbank, Joanna Fox, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
-               "Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
+               "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -20,9 +20,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Luca Mureddu $"
-__dateModified__ = "$dateModified: 2023-05-04 14:16:09 +0100 (Thu, May 04, 2023) $"
-__version__ = "$Revision: 3.1.1 $"
+__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
+__dateModified__ = "$dateModified: 2024-03-20 13:39:42 +0000 (Wed, March 20, 2024) $"
+__version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -32,13 +32,20 @@ __date__ = "$Date: 2017-04-07 10:28:45 +0000 (Fri, April 07, 2017) $"
 # Start of code
 #=========================================================================================
 
-from ccpn.util.Logging import getLogger
+import os
+import shutil
+import numpy as np
+import pandas as pd
+from collections import OrderedDict
 from functools import partial
+
 import pyqtgraph as pg
 from PyQt5 import QtCore, QtGui, QtWidgets
+
 from ccpn.core.NmrResidue import NmrResidue
 from ccpn.core.Spectrum import Spectrum
 from ccpn.core.SpectrumGroup import SpectrumGroup
+
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.widgets.HLine import HLine
 from ccpn.ui.gui.widgets.Frame import Frame
@@ -62,16 +69,14 @@ from ccpn.ui.gui.lib.mouseEvents import \
     rightMouse, shiftRightMouse, controlRightMouse, controlShiftRightMouse
 from ccpn.ui.gui.guiSettings import autoCorrectHexColour, getColours, CCPNGLWIDGET_HEXBACKGROUND, \
     GUISTRIP_PIVOT, DIVIDER, CCPNGLWIDGET_SELECTAREA, CCPNGLWIDGET_HIGHLIGHT
+
 from ccpn.ui.gui.lib.MenuActions import _openItemObject
 from ccpn.util.Colour import hexToRgb, rgbaRatioToHex
 from ccpn.util.Path import aPath
-from collections import OrderedDict
-from ccpn.core.lib.Notifiers import Notifier
+from ccpn.core.lib.Notifiers import Notifier, CurrentNotifier
 from ccpn.framework.Current import PCAcomponents
-import os
-import shutil
-import numpy as np
-import pandas as pd
+from ccpn.util.Logging import getLogger
+
 from ccpn.AnalysisMetabolomics.lib import normalisation
 from ccpn.AnalysisMetabolomics.lib import centering
 from ccpn.AnalysisMetabolomics.lib import scaling
@@ -411,9 +416,8 @@ class PcaModule(CcpnModule):
             self.decomposition.auto = True
 
             # notifiers
-
-            self._selectPCAcompNotifier = Notifier(self.current, [Notifier.CURRENT], targetName=PCAcomponents
-                                                   , onceOnly=True, callback=self._selectCurrentPCAcompNotifierCallback)
+            self._selectPCAcompNotifier = CurrentNotifier(
+                    targetName=PCAcomponents, callback=self._selectCurrentPCAcompNotifierCallback)
 
         ####  Main Widgets
 
