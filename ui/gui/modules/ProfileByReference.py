@@ -7,7 +7,7 @@ This module requires an external NEF database of metabolites to read.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
 __credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
                "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
@@ -17,9 +17,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-04 17:05:23 +0000 (Mon, December 04, 2023) $"
-__version__ = "$Revision: 3.2.0 $"
+__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
+__dateModified__ = "$dateModified: 2024-03-21 11:51:36 +0000 (Thu, March 21, 2024) $"
+__version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -314,20 +314,20 @@ class ProfileByReferenceModule(CcpnModule):
         self.grid = grid
 
         #### Setup notifiers
-        self.specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
-                                               onceOnly=True, callback=self._specNameChange)
-        self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
-                                               onceOnly=True, callback=self._displayCreated)
-        self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True,
-                                             callback=self._stripCreated)
-        self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView',
-                                                    onceOnly=False, callback=self._spectrumViewCreated)
-        self._deleteDisplayNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay',
-                                               onceOnly=True, callback=self._displayDeleted)
-        self._deleteStripNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True,
-                                             callback=self._stripDeleted)
-        self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView',
-                                                    onceOnly=True, callback=self._spectrumViewDeleted)
+        self.specNameChangeNotifier = Notifier(self.project, Notifier.RENAME, targetName='Spectrum',
+                                               onceOnly=True, callback=self._specNameChange, setterObject=self)
+        self._createDisplayNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumDisplay',
+                                               onceOnly=True, callback=self._displayCreated, setterObject=self)
+        self._createStripNotifier = Notifier(self.project, Notifier.CREATE, targetName='Strip', onceOnly=True,
+                                             callback=self._stripCreated, setterObject=self)
+        self._createSpectrumViewNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumView',
+                                                    onceOnly=False, callback=self._spectrumViewCreated, setterObject=self)
+        self._deleteDisplayNotifier = Notifier(self.project, Notifier.DELETE, targetName='SpectrumDisplay',
+                                               onceOnly=True, callback=self._displayDeleted, setterObject=self)
+        self._deleteStripNotifier = Notifier(self.project, Notifier.DELETE, targetName='Strip', onceOnly=True,
+                                             callback=self._stripDeleted, setterObject=self)
+        self._deleteSpectrumViewNotifier = Notifier(self.project, Notifier.DELETE, targetName='SpectrumView',
+                                                    onceOnly=True, callback=self._spectrumViewDeleted, setterObject=self)
 
         Spacer(self.scrollAreaLayout, 5, 5, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding,
                grid=(grid[0] + 1, 10),

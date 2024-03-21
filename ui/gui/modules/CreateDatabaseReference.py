@@ -1,7 +1,7 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
 __credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
                "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
@@ -11,9 +11,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-11-24 12:36:06 +0000 (Fri, November 24, 2023) $"
-__version__ = "$Revision: 3.2.0 $"
+__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
+__dateModified__ = "$dateModified: 2024-03-21 11:51:36 +0000 (Thu, March 21, 2024) $"
+__version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -105,15 +105,24 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
 
         # Set up notifiers for key changes that the module needs to follow.
-        self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
-        self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._stripCreated)
-        self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView', onceOnly=False, callback=self._spectrumViewCreated)
-        self._createPeakNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Peak', onceOnly=False, callback=self._peakCreated)
-        self._deleteDisplayNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayDeleted)
-        self._deleteStripNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True, callback=self._stripDeleted)
-        self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView', onceOnly=True, callback=self._spectrumViewDeleted)
-        self._deletePeakNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Peak', onceOnly=True, callback=self._peakDeleted)
-        self._changePeakNotifier = Notifier(self.project, [Notifier.CHANGE], targetName='Peak', onceOnly=True, callback=self._peakChanged)
+        self._createDisplayNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumDisplay',
+                                               onceOnly=True, callback=self._displayCreated, setterObject=self)
+        self._createStripNotifier = Notifier(self.project, Notifier.CREATE, targetName='Strip',
+                                             onceOnly=True, callback=self._stripCreated, setterObject=self)
+        self._createSpectrumViewNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumView',
+                                                    onceOnly=False, callback=self._spectrumViewCreated, setterObject=self)
+        self._createPeakNotifier = Notifier(self.project, Notifier.CREATE, targetName='Peak',
+                                            onceOnly=False, callback=self._peakCreated, setterObject=self)
+        self._deleteDisplayNotifier = Notifier(self.project, Notifier.DELETE, targetName='SpectrumDisplay',
+                                               onceOnly=True, callback=self._displayDeleted, setterObject=self)
+        self._deleteStripNotifier = Notifier(self.project, Notifier.DELETE, targetName='Strip',
+                                             onceOnly=True, callback=self._stripDeleted, setterObject=self)
+        self._deleteSpectrumViewNotifier = Notifier(self.project, Notifier.DELETE, targetName='SpectrumView',
+                                                    onceOnly=True, callback=self._spectrumViewDeleted, setterObject=self)
+        self._deletePeakNotifier = Notifier(self.project, Notifier.DELETE, targetName='Peak',
+                                            onceOnly=True, callback=self._peakDeleted, setterObject=self)
+        self._changePeakNotifier = Notifier(self.project, Notifier.CHANGE, targetName='Peak',
+                                            onceOnly=True, callback=self._peakChanged, setterObject=self)
 
         showInfo('Disclaimer',
                  'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects. \n\nSAVING ENTRIES TO THE LOCAL DATABASE HAVE NOT YET BEEN PROPERLY IMPLEMENTED. THIS MODULE THEREFORE CURRENTLY ONLY SERVES AS A REAL-TIME LINE SHAPE SIMULATOR.')
