@@ -512,6 +512,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._profileTablePidWidget.hide()
         self._activeSimulationsTablePidWidget = LineEdit(self.settingsWidget, None, hidden=True)
         self._activeSimulationsTablePidWidget.hide()
+        self._activeSimulationsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
+        self._activeSimulationsRecordWidget.hide()
 
     ##############################
     # Settings Widgets callbacks #
@@ -562,11 +564,13 @@ class ProfileByReferenceModule(CcpnModule):
             # Revert the simulation shape if the profile has been previously saved.
             else:
                 self._revertChangesTab(tabFrame, save=True)
+                for expSpec in self.expSpectra:
+                    self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
         # Update the baseline of the sum spectra if the closed tab was saved.
         else:
             for expSpec in self.expSpectra:
-                self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + tabFrame.simulatedSpectrum.spectrum.intensities
-
+                self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + self.interpSimulatedSpectrumToRealSpectrum(tabFrame.simulatedSpectrum.spectrum, expSpec)
+                self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
         self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
         tabFrame.simulatedSpectrum.spectrum.delete()
         self._refreshAllSumSpectra()
@@ -576,6 +580,8 @@ class ProfileByReferenceModule(CcpnModule):
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
         self._specParamTabsWidget.removeTab(index)
+        # Update the record of what simulations are active.
+        self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
 
     def _spectrumGroupWidgetChanged(self):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
@@ -732,7 +738,7 @@ class ProfileByReferenceModule(CcpnModule):
         # else:
         #     pass
 
-    def _restoreSimulatedSpectrumFromSimTable(self, spectrumId, fileName, spectrum=None):
+    def _restoreSimulatedSpectrumFromSimTable(self, spectrumId, fileName, spectrum=None, subFromSum=True):
         """Recreate the simulated spectrum from its record in the activeSimulationsTable."""
         simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName, spectrum)
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
@@ -750,7 +756,9 @@ class ProfileByReferenceModule(CcpnModule):
                     if simulatedSpectrum.ssm is not None:
                         simulatedSpectrum.updateLineshapeFromSpinSystem()
                     simulatedSpectrum.setSpectrumLineshape()
-                    self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape - self.interpSimulatedSpectrumToRealSpectrum(simulatedSpectrum.spectrum, expSpec)
+                    if subFromSum:
+                        self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape - self.interpSimulatedSpectrumToRealSpectrum(simulatedSpectrum.spectrum, expSpec)
+                        self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
@@ -1231,6 +1239,7 @@ class ProfileByReferenceModule(CcpnModule):
                                   fixedWidth=130)
         self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
+        self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
         return frame
 
     def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, height=1):
@@ -1395,9 +1404,7 @@ class ProfileByReferenceModule(CcpnModule):
             simSpec = self.simulatedSpectra[key].spectrum
             sumArray = sumArray + self.interpSimulatedSpectrumToRealSpectrum(simSpec, expSpec)
         self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape + sumArray
-        self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
         self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
-        self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
     def interpSimulatedSpectrumToRealSpectrum(self, simSpec, expSpec):
         """Takes two spectra and interpolates the first spectrum positions to fit the second spectrum shape."""
@@ -1411,9 +1418,7 @@ class ProfileByReferenceModule(CcpnModule):
         """
         for expSpec in self.expSpectra:
             self.sumSpectra[expSpec.pid].spectrum.intensities = self.sumSpectra[expSpec.pid].storedLineshape
-            self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
             self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
-            self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
     def _removeSimulatedSpectrum(self, simspec):
         """
@@ -1500,7 +1505,10 @@ class ProfileByReferenceModule(CcpnModule):
                 line.deleteLater()
 
     def _regenerateSpectraFromProfileTable(self):
-        """This method regenerates the simulation state, namely the sum and sub spectrum lineshapes from a dataTable."""
+        """
+        This method regenerates the simulation state, namely the sum and sub spectrum lineshapes from a dataTable.
+        Currently not used.
+        """
         self.simulatedSpectra = OD()
         self._resetControlPanel()
         expPids = [pid for pid in set(self.profileTable.data['spectrum']) if pid in [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]]
@@ -1542,8 +1550,10 @@ class ProfileByReferenceModule(CcpnModule):
         for index, row in self.activeSimulationsTable.data.iterrows():
             spectrum = self.project.application.get(row['spectrum_pid'])
             spectrumId = row['simulation_id']
+            if spectrumId not in json.loads(self._activeSimulationsRecordWidget.text()):
+                continue
             fileName = row['file_name']
-            self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum)
+            self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum, subFromSum=False)
         self._refreshAllSumSpectra()
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
@@ -1551,7 +1561,6 @@ class ProfileByReferenceModule(CcpnModule):
     def _closeModule(self):
         """
         Re-implementation of closeModule function from CcpnModule to unregister notification.
-        Also deletes any simulations as a temporary hack to avoid issues with loading HDF5 spectra.
         """
         for notifier in self.notifiers:
             if notifier is not None:
