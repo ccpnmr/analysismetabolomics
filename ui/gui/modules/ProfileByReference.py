@@ -509,7 +509,9 @@ class ProfileByReferenceModule(CcpnModule):
         # These line edit widgets store pids of other objects that are important to the module.
         # These widgets are hidden and are used to reconnect objects to the module upon restoring the module.
         self._profileTablePidWidget = LineEdit(self.settingsWidget, None, hidden=True)
+        self._profileTablePidWidget.hide()
         self._activeSimulationsTablePidWidget = LineEdit(self.settingsWidget, None, hidden=True)
+        self._activeSimulationsTablePidWidget.hide()
 
     ##############################
     # Settings Widgets callbacks #
