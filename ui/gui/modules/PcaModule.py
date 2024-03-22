@@ -21,7 +21,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-03-20 13:39:42 +0000 (Wed, March 20, 2024) $"
+__dateModified__ = "$dateModified: 2024-03-22 16:10:16 +0000 (Fri, March 22, 2024) $"
 __version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
@@ -1140,7 +1140,7 @@ class PcaModule(CcpnModule):
     def _closeModule(self):
         """Re-implementation of closeModule function from CcpnModule to unregister notification """
         if self._selectPCAcompNotifier is not None:
-            self._selectPCAcompNotifier.unRegister()
+            self._selectPCAcompNotifier.unRegisterNotifier()
         super(PcaModule, self)._closeModule()
 
 
