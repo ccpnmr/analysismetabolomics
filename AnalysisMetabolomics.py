@@ -15,7 +15,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-02-09 12:14:28 +0000 (Fri, February 09, 2024) $"
+__dateModified__ = "$dateModified: 2024-03-28 16:42:03 +0000 (Thu, March 28, 2024) $"
 __version__ = "$Revision: 3.2.2 $"
 #=========================================================================================
 # Created
@@ -72,7 +72,7 @@ class Metabolomics(Assign):
         mainWindow = self.ui.mainWindow
         guiPipeline = GuiPipeline(mainWindow=mainWindow, pipes=pipes)
 
-        mainWindow.moduleArea.addModule(guiPipeline, position='bottom')
+        mainWindow._addModule(guiPipeline, position='bottom')
 
     @logCommand('application.')
     def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
@@ -81,7 +81,7 @@ class Metabolomics(Assign):
         from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
 
         CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow.moduleArea.addModule(CreateDatabaseReferenceModule, position='bottom')
+        self.ui.mainWindow._addModule(CreateDatabaseReferenceModule, position='bottom')
 
     @logCommand('application.')
     def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
@@ -90,7 +90,7 @@ class Metabolomics(Assign):
         from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule
 
         profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow.moduleArea.addModule(profileByReferenceModule, position='bottom')
+        self.ui.mainWindow._addModule(profileByReferenceModule, position='bottom')
 
     @logCommand('application.')
     def showDecompositionModule(self):
@@ -100,4 +100,4 @@ class Metabolomics(Assign):
         from ccpn.AnalysisMetabolomics.ui.gui.modules.PcaModule import PcaModule
 
         pcaModule = PcaModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow.moduleArea.addModule(pcaModule, position='bottom')
+        self.ui.mainWindow._addModule(pcaModule, position='bottom')
