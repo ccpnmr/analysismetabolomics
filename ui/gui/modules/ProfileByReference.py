@@ -60,6 +60,7 @@ from ccpn.ui.gui.widgets.CheckBox import CheckBox
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
+from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
 from ccpn.ui.gui.widgets.FillBetweenRegions import FillBetweenRegions
@@ -210,6 +211,27 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumGroupWidget.listWidget.addItem(ALL)
         self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
+
+        self.spectrumViewNavigationFrame = Widget(self.spectrumWidgets,
+                                                  setLayout=True,
+                                                  grid=(0, 1),
+                                                  maximumWidth=50)
+        Spacer(self.spectrumViewNavigationFrame,
+               width=1,
+               height=30,
+               grid=(0, 0))
+        self.spectrumViewUpButton = Button(self.spectrumViewNavigationFrame,
+                                           icon=Icon('icons/yellow-arrow-up'),
+                                           grid=(1, 0),
+                                           callback=self.setSpectrumViewsUp)
+        self.spectrumViewUpButton = Button(self.spectrumViewNavigationFrame,
+                                           icon=Icon('icons/yellow-arrow-down'),
+                                           grid=(2, 0),
+                                           callback=self.setSpectrumViewsDown)
+        Spacer(self.spectrumViewNavigationFrame,
+               width=1,
+               height=30,
+               grid=(3, 0))
 
         # grid = _addRow(grid)
         # LabeledHLine(self.scrollAreaLayout,
@@ -624,6 +646,14 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectra = self.spectrumWidget.getSpectra()
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
+
+    def setSpectrumViewsUp(self):
+        print('up')
+        pass
+
+    def setSpectrumViewsDown(self):
+        print('down')
+        pass
 
     def _findMetaboliteFromChemicalShift(self):
         peaksData = self.caller.peaksData
