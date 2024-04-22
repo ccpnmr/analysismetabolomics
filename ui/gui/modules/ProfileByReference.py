@@ -216,22 +216,16 @@ class ProfileByReferenceModule(CcpnModule):
                                                   setLayout=True,
                                                   grid=(0, 1),
                                                   maximumWidth=50)
-        Spacer(self.spectrumViewNavigationFrame,
-               width=1,
-               height=30,
-               grid=(0, 0))
         self.spectrumViewUpButton = Button(self.spectrumViewNavigationFrame,
                                            icon=Icon('icons/yellow-arrow-up'),
                                            grid=(1, 0),
-                                           callback=self.setSpectrumViewsUp)
+                                           callback=self.setSpectrumViewsUp,
+                                           vAlign='bottom')
         self.spectrumViewUpButton = Button(self.spectrumViewNavigationFrame,
                                            icon=Icon('icons/yellow-arrow-down'),
                                            grid=(2, 0),
-                                           callback=self.setSpectrumViewsDown)
-        Spacer(self.spectrumViewNavigationFrame,
-               width=1,
-               height=30,
-               grid=(3, 0))
+                                           callback=self.setSpectrumViewsDown,
+                                           vAlign='top')
 
         # grid = _addRow(grid)
         # LabeledHLine(self.scrollAreaLayout,
