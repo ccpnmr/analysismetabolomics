@@ -61,6 +61,7 @@ from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
 from ccpn.ui.gui.widgets.Frame import Frame
+from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
 from ccpn.ui.gui.widgets.FillBetweenRegions import FillBetweenRegions
 from ccpn.ui.gui.widgets.HLine import LabeledHLine
 from ccpn.ui.gui.widgets.Slider import Slider
@@ -184,15 +185,19 @@ class ProfileByReferenceModule(CcpnModule):
         grid = (0, 0)
 
         # Widget for selecting the spectra to overlay on
-        LabeledHLine(self.scrollAreaLayout,
-                     grid=grid,
-                     colour=getColours()[DIVIDER],
-                     text='Spectra Selection',
-                     bold=True)
-        grid = _addRow(grid)
-        self.spectrumWidgets = Widget(self.scrollAreaLayout,
-                                      setLayout=True,
-                                      grid=grid)
+        mlf = MoreLessFrame(self.scrollAreaLayout,
+                            name='Spectra Selection',
+                            grid=grid)
+        self.spectrumWidgets = mlf.contentsFrame
+        # LabeledHLine(self.scrollAreaLayout,
+        #              grid=grid,
+        #              colour=getColours()[DIVIDER],
+        #              text='Spectra Selection',
+        #              bold=True)
+        # grid = _addRow(grid)
+        # self.spectrumWidgets = Widget(self.scrollAreaLayout,
+        #                               setLayout=True,
+        #                               grid=grid)
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
                                                                self.spectrumWidgets,
@@ -206,18 +211,19 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
-        grid = _addRow(grid)
-        LabeledHLine(self.scrollAreaLayout,
-                     grid=grid,
-                     colour=getColours()[DIVIDER],
-                     text='Simulation Selection',
-                     bold=True)
+        # grid = _addRow(grid)
+        # LabeledHLine(self.scrollAreaLayout,
+        #              grid=grid,
+        #              colour=getColours()[DIVIDER],
+        #              text='Simulation Selection',
+        #              bold=True)
 
         # Table widgets for selecting the current metabolite by name.
         grid = _addRow(grid)
-        self._selectionTableWidgets = Widget(self.scrollAreaLayout,
-                                             setLayout=True,
-                                             grid=grid)
+        mlf = MoreLessFrame(self.scrollAreaLayout,
+                            name='Simulation Selection',
+                            grid=grid)
+        self._selectionTableWidgets = mlf.contentsFrame
         tableSplitter = Splitter(horizontal=True, collapsible=False)
         self._selectionTableWidgets.getLayout().addWidget(tableSplitter)
         leftFrame = Widget(self.scrollAreaLayout,
@@ -318,37 +324,41 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
-        Spacer(self.scrollAreaLayout,
+        Spacer(self._selectionTableWidgets,
                width=1,
                height=30,
-               grid=grid)
-        # Horizontal line to clarify different widget groups.
-        grid = _addRow(grid)
-        LabeledHLine(self.scrollAreaLayout,
-                     grid=grid,
-                     colour=getColours()[DIVIDER],
-                     text='Simulation Parameters',
-                     bold=True)
+               grid=(4, 0))
+        # # Horizontal line to clarify different widget groups.
+        # grid = _addRow(grid)
+        # LabeledHLine(self.scrollAreaLayout,
+        #              grid=grid,
+        #              colour=getColours()[DIVIDER],
+        #              text='Simulation Parameters',
+        #              bold=True)
 
         # Simulation parameter tabs.
         grid = _addRow(grid)
-        self._specParamTabsWidget = Tabs(self.scrollAreaLayout, grid=grid)
+        mlf = MoreLessFrame(self.scrollAreaLayout,
+                            name='Simulation Parameters',
+                            grid=grid)
+        self._simParametersFrame = mlf.contentsFrame
+        self._specParamTabsWidget = Tabs(self._simParametersFrame, grid=(0, 0))
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
 
         # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
-        Spacer(self.scrollAreaLayout,
+        Spacer(self._simParametersFrame,
                width=1,
                height=20,
-               grid=grid)
+               grid=(1, 0))
 
         # Collective confirmation buttons for quick profiling.
         grid = _addRow(grid)
-        confirmationWidget = Widget(self.scrollAreaLayout,
+        confirmationWidget = Widget(self._simParametersFrame,
                                     setLayout=True,
-                                    grid=grid)
+                                    grid=(2, 0))
         Spacer(confirmationWidget,
                width=1,
                height=1,
@@ -364,6 +374,12 @@ class ProfileByReferenceModule(CcpnModule):
                                          callback=self._saveProfile,
                                          fixedWidth=130,
                                          enabled=False)
+
+        grid = _addRow(grid)
+        Spacer(self.scrollAreaLayout,
+               width=1,
+               height=30,
+               grid=grid)
 
         # Profile table widgets.
         # Set up profile tabs.
