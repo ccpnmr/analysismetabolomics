@@ -199,17 +199,18 @@ class ProfileByReferenceModule(CcpnModule):
         # self.spectrumWidgets = Widget(self.scrollAreaLayout,
         #                               setLayout=True,
         #                               grid=grid)
-        spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
                                                                self.spectrumWidgets,
                                                                self.mainWindow,
                                                                grid=(0, 0),
-                                                               texts=([ALL] + spText),
                                                                displayText=[ALL],
                                                                objectWidgetChangedCallback=self._spectrumWidgetChanged,
                                                                labelText='Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
+        spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
+        self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
+        self.currentSelectedSpectrum = ALL
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         self.spectrumViewNavigationFrame = Widget(self.spectrumWidgets,
@@ -642,11 +643,36 @@ class ProfileByReferenceModule(CcpnModule):
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
 
     def setSpectrumViewsUp(self):
-        print('up')
-        pass
+        if len(self.spectrumWidget.getSpectra()) < 1:
+            return
+        if len(self.spectrumWidget.listWidget.getTexts()) > 1:
+            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[2]
+        else:
+            currentIndex = self.spectrumWidget.pulldownList.getItemIndex(self.currentSelectedSpectrum)
+            if currentIndex == 1:
+                targetIndex = -1
+            else:
+                targetIndex = currentIndex - 1
+            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+        self.spectrumWidget.listWidget.clear()
+        self.spectrumWidget.addText(self.currentSelectedSpectrum)
 
     def setSpectrumViewsDown(self):
-        print('down')
+        if len(self.spectrumWidget.getSpectra()) < 1:
+            return
+        if len(self.spectrumWidget.listWidget.getTexts()) > 1:
+            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[-1]
+        else:
+            currentIndex = self.spectrumWidget.pulldownList.getItemIndex(self.currentSelectedSpectrum)
+            if currentIndex == len(self.spectrumWidget.pulldownList.texts) - 1:
+                targetIndex = 1
+            else:
+                targetIndex = currentIndex + 1
+            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+        self.spectrumWidget.listWidget.clear()
+        self.spectrumWidget.addText(self.currentSelectedSpectrum)
+
+    def setDisplaysToSelectedSpectrum(self):
         pass
 
     def _findMetaboliteFromChemicalShift(self):
