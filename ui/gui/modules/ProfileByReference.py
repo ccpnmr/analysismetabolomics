@@ -656,6 +656,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
         self.spectrumWidget.listWidget.clear()
         self.spectrumWidget.addText(self.currentSelectedSpectrum)
+        self.setDisplaysToSelectedSpectrum()
 
     def setSpectrumViewsDown(self):
         if len(self.spectrumWidget.getSpectra()) < 1:
@@ -671,9 +672,18 @@ class ProfileByReferenceModule(CcpnModule):
             self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
         self.spectrumWidget.listWidget.clear()
         self.spectrumWidget.addText(self.currentSelectedSpectrum)
+        self.setDisplaysToSelectedSpectrum()
 
     def setDisplaysToSelectedSpectrum(self):
-        pass
+        for display in self.displaysWidget.getDisplays():
+            for spectrumView in display.spectrumViews:
+                if self.currentSelectedSpectrum != ALL:
+                    if spectrumView.spectrum.pid == self.currentSelectedSpectrum or spectrumView.spectrum == self.sumSpectra[self.currentSelectedSpectrum].spectrum:
+                        spectrumView.setVisible(True)
+                    else:
+                        spectrumView.setVisible(False)
+                else:
+                    spectrumView.setVisible(True)
 
     def _findMetaboliteFromChemicalShift(self):
         peaksData = self.caller.peaksData
