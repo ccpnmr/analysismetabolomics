@@ -45,6 +45,7 @@ from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
 from ccpn.ui.gui.widgets.Splitter import Splitter
+from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo
 from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
@@ -75,6 +76,7 @@ from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
 from ccpn.util.Path import aPath, joinPath
 from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 
+ALL = '<Use all>'
 
 ############
 # Settings #
@@ -209,16 +211,28 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Pull down list for choosing the display for the infinite lines to be created on. If a spectrum display is
         # already open when the module is created, it will automatically pick the most recently created spectrum display
-        labelWidget = Label(self.settingsWidget,
-                            'Spectrum Display',
-                            grid=(0, 0))
-        displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
-        self.displayPulldown = PulldownList(self.settingsWidget,
-                                            grid=(0, 1),
-                                            texts=displays,
-                                            index=len(displays) - 1,
-                                            callback=self._setDisplay,
-                                            clickToShowCallback=self._populatedDisplayPulldown)
+        # labelWidget = Label(self.settingsWidget,
+        #                     'Spectrum Display',
+        #                     grid=(0, 0))
+        # displays = ['None'] + [display.id for display in self.mainWindow.spectrumDisplays]
+        # self.displayPulldown = PulldownList(self.settingsWidget,
+        #                                     grid=(0, 1),
+        #                                     texts=displays,
+        #                                     index=len(displays) - 1,
+        #                                     callback=self._setDisplay,
+        #                                     clickToShowCallback=self._populatedDisplayPulldown)
+
+        displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
+        self.displaysWidget = SpectrumDisplaySelectionWidget(self.settingsWidget,
+                                                             self.mainWindow,
+                                                             grid=(0, 0),
+                                                             texts=([ALL] + displayText),
+                                                             displayText=[],
+                                                             labelText='Display(s)',
+                                                             hAlign=None,
+                                                             vPolicy=None)
+        self.displaysWidget.listWidget.addItem(ALL)
+        self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
 
         labelWidget = Label(self.settingsWidget,
                             'Database Filepath',
@@ -255,6 +269,24 @@ class CreateDatabaseReferenceModule(CcpnModule):
         else:
             index = 0
         self.displayPulldown.setData(displays, index=index)
+
+    def _displayWidgetChanged(self):
+        """Handle adding/removing items from display selection
+        """
+        self._clearInfiniteLines()
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+        simulatedSpectra = [tabFrame.simulatedSpectrum for tabFrame in tabFrames]
+        for display in self.displaysWidget.getDisplays():
+            if any([simulatedSpectrum.spectrum in display.strips[0].spectra for simulatedSpectrum in simulatedSpectra]):
+                self._addInfiniteLinesToDisplay(display)
+
+    def _clearInfiniteLines(self):
+        """Properly deletes all infinite line widgets and removes them from the OD."""
+        for i in range(self._specParamTabsWidget.count()):
+            for key in list(self._specParamTabsWidget.widget(i).infiniteLines.keys()):
+                line = self._specParamTabsWidget.widget(i).infiniteLines.pop(key)
+                line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                line.deleteLater()
 
     def _browseForDatabase(self):
         dialog = NefFileDialog(_useDirectoryOnly=True)
@@ -487,6 +519,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self.refreshSsmGrid(frame)
             if self._getValue(frame.ssmStyleButtons) == 'List':
                 self.refreshSsmList(frame)
+            self._displayWidgetChanged()
 
         # Radio buttons for chosing what view the user whants to see the ssm grid in.
         labelWidget = Label(frame.spinSystemWidgets,
@@ -919,15 +952,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
-        if self.isSimulation:
-            if spectrumView.spectrum == self.simulatedSpectrum.spectrum and spectrumView.strip.spectrumDisplay == self.display:
-                # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a
-                #  display when a spectrum is added to a display with multiple strips.
-                if spectrumView.strip.id.endswith('1'):
-                    for strip in spectrumView.strip.spectrumDisplay.strips:
-                        self._addInfiniteLinesToStrip(strip)
-                else:
-                    self._addInfiniteLinesToStrip(spectrumView.strip)
+        if spectrumView.spectrum in [self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._specParamTabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
+            tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+            # Currently the notifier will only fire once if a new spectrum is added to a display with more than one strip.
+            # The following if clause checks if the spectrumView's strip is the first in the display.
+            # This only happens when we add a new spectrum to the spectrum display and not when creating a new strip.
+            if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
+                for strip in spectrumView.strip.spectrumDisplay.strips:
+                    self._addInfiniteLinesToStrip(strip, tabFrame)
+            else:
+                self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _peakCreated(self, data):
         print('peak created')
@@ -964,17 +998,23 @@ class CreateDatabaseReferenceModule(CcpnModule):
         #     if spinbox.value != peak.height:
         #         spinbox.setValue(peak.height)
 
+    def _getTabFrames(self):
+        return [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+
     def _addInfiniteLinesToDisplay(self, display):
-        # Adds all the infinite lines to all strips in a display.
-        for strip in display.strips:
-            self._addInfiniteLinesToStrip(strip)
+        """Adds all the infinite lines to all strips in a display."""
+        tabFrames = self._getTabFrames()
+        simulatedSpectra = [tabFrame.simulatedSpectrum for tabFrame in tabFrames]
+        for spectrumView in [spectrumView for spectrumView in display.spectrumViews if spectrumView.spectrum in [simspec.spectrum for simspec in simulatedSpectra]]:
+            tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
+            self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
-    def _addInfiniteLinesToStrip(self, strip):
+    def _addInfiniteLinesToStrip(self, strip, tabFrame):
         # Adds all the infinite lines to a strip.
-        for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('ChemicalShift')]):
-            self._addNewInfiniteLine(strip, index, spinbox)
+        for index, spinbox in enumerate([tabFrame.temporarySpinboxes[key] for key in tabFrame.temporarySpinboxes if key.endswith('ChemicalShift')]):
+            self._addNewInfiniteLine(strip, index, spinbox, tabFrame)
 
-    def _addNewInfiniteLine(self, strip, index, spinbox):
+    def _addNewInfiniteLine(self, strip, index, spinbox, tabFrame):
         # Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
         # which multiplet it manipulates and allows the spinbox to find it.
         def lineValueChange():
@@ -982,16 +1022,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
             if spinbox.value() != shift:
                 spinbox.setValue(shift)
 
-        brush = hexToRgbRatio(self.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
+        brush = hexToRgbRatio(tabFrame.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(values=spinbox.value(),
                                                             colour=brush,
                                                             movable=True,
                                                             lineStyle='dashed',
                                                             lineWidth=2.0,
-                                                            obj=self.simulatedSpectrum.spectrum,
+                                                            obj=tabFrame.simulatedSpectrum.spectrum,
                                                             orientation='v')
         newLineWidget.valuesChanged.connect(lineValueChange)
-        self.temporaryInfiniteLines[f'Line-{strip.id}-{index}'] = newLineWidget
+        tabFrame.infiniteLines[f'Line-{strip.id}-{index}'] = newLineWidget
 
 
 if __name__ == '__main__':
