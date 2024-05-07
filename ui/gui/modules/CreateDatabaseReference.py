@@ -65,7 +65,8 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator, SimulatedSpectrum
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
+from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum, signalColumns
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 import numpy as np
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
@@ -335,8 +336,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
         if self.simulationType == 'Spin System':
             self.setupSsmWidgets(frame, fileData)
-        # elif self.simulationType == 'Peak List':
-        #     self.setupPeakListWidgets(frame, fileData)
+        elif self.simulationType == 'Peak List':
+            self.setupPeakListWidgets(frame, fileData)
 
 
     def setupSimulationTab(self, substance, sample, simulatedSpectrum):
@@ -543,14 +544,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
 
-    def setupPeakListWidgets(self, frame):
+    def setupPeakListWidgets(self, frame, fileData):
         frame.addMultipletButton = Button(parent=frame.peakListWidgets,
                                           text='Add Multiplet',
                                           grid=(1, 0),
                                           gridSpan=(1, 2),
                                           callback=self._createNewMultiplet)
         if len(self.referenceSpectrum.peaks) > 0:
-            self.addSignalFromPeaks()
+            self.addSignalFromPeaks(frame)
         elif len(self.referenceSpectrum.peaks) < 1:
             raise Exception(f"Please pick at least one peak in spectrum {self.referenceSpectrum.pid}")
 
@@ -737,126 +738,148 @@ class CreateDatabaseReferenceModule(CcpnModule):
     # Peak-list based simulation subroutines #
     ##########################################
 
-    def _refreshPeakListWidgets(self):
-        self.clearAllTemporaryWidgets()
-        self.grid = (7, 0)
-        self.signalCount = 0
-        for index, multiplet in enumerate(self.simulatedSpectrum.multiplets):
-            self._buildPeakListMultipletHeaders(index + 1)
+    def _refreshPeakListWidgets(self, frame):
+        self.clearAllTemporaryWidgets(frame)
+        self.grid = (0, 0)
+        frame.signalCount = 0
+        for index, multiplet in enumerate(frame.simulatedSpectrum.multiplets):
+            # self._buildPeakListMultipletHeaders(index + 1)
+            frame.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
+                                                                          text=f'Multiplet {index}',
+                                                                          grid=(index + 1, 0))
             self.grid = _addRow(self.grid)
-            self._addPeakListMultipletGuiRow(index, self.simulatedSpectrum.multiplets[multiplet]['center'])
+            self._addPeakListMultipletGuiRow(frame, index, frame.simulatedSpectrum.multiplets[multiplet]['center'])
             self.grid = _addRow(self.grid)
-            self._buildPeakSimulationHeaders(index)
+            self._buildPeakSimulationHeaders(frame, index)
             self.grid = _addRow(self.grid)
-            for peak in [peak for peak in self.simulatedSpectrum.peakList if peak[-1] == multiplet]:
-                self._addPeakListPeakGuiRow(index, peak[0], peak[1])
+            for peak in [peak for peak in frame.simulatedSpectrum.signals.iterrows() if peak['multiplet_id'] == multiplet]:
+                self._addPeakListPeakGuiRow(frame, index, peak['chemical_shift'], peak['height'])
                 self.grid = _addRow(self.grid)
 
-    def _buildPeakListMultipletHeaders(self, index):
-        grid = self.grid
-        self.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(self.scrollAreaLayout, text=f'Multiplet {index}', grid=grid)
-        _setWidgetProperties(self.temporaryLabels[f'ChemicalShift_label_{index}'], _setWidth(columnWidths, grid))
-        self.grid = _addRow(grid)
+    def _buildPeakListMultipletHeaders(self, frame, index):
+        frame.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
+                                                                      text=f'Multiplet {index}',
+                                                                      grid=(index + 1, 0))
 
-    def _buildPeakSimulationHeaders(self, index):
+    def _buildPeakSimulationHeaders(self, frame, index):
         def createNewPeak():
-            self._addPeakListPeak(index, self.simulatedSpectrum.multiplets[str(index)]['center'], 1)
-            self._refreshPeakListWidgets()
+            self._addPeakListPeak(index, frame, frame.simulatedSpectrum.multiplets[str(index)]['center'], 1)
+            self._refreshPeakListWidgets(frame)
 
         grid = self.grid
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Chemical Shift (ppm)', grid=grid, gridSpan=(1, 2))
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        self.temporaryLabels['ChemicalShift_label'] = labelWidget
+        labelWidget = Label(frame.peakListWidgets,
+                            text='Chemical Shift (ppm)',
+                            grid=grid,
+                            gridSpan=(1, 2))
+        frame.temporaryLabels['ChemicalShift_label'] = labelWidget
         grid = _addColumn(grid)
-        labelWidget = Label(self.scrollAreaLayout, text='Relative Intensity', grid=grid, gridSpan=(1, 2))
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        self.temporaryLabels['RelativeIntensity_label'] = labelWidget
+        labelWidget = Label(frame.peakListWidgets,
+                            text='Relative Intensity',
+                            grid=grid,
+                            gridSpan=(1, 2))
+        frame.temporaryLabels['RelativeIntensity_label'] = labelWidget
         grid = _addColumn(_addColumn(grid))
-        buttonWidget = Button(parent=self.scrollAreaLayout, text='New Signal', grid=grid, gridSpan=(1, 2),
+        buttonWidget = Button(frame.peakListWidgets,
+                              text='New Signal',
+                              grid=grid,
+                              gridSpan=(1, 2),
                               callback=createNewPeak)
         _setWidgetProperties(buttonWidget, 200)
-        self.temporaryLabels['NewSignalButton'] = buttonWidget
+        frame.temporaryLabels['NewSignalButton'] = buttonWidget
 
-    def _createNewMultiplet(self):
-        self._addPeakListMultiplet(0)
-        self._addPeakListPeak(0, 0, 1)
-        self._refreshPeakListWidgets()
+    def _createNewMultiplet(self, frame):
+        self._addPeakListMultiplet(frame, 0)
+        self._addPeakListPeak(frame, 0, 0, 1)
+        self._refreshPeakListWidgets(frame)
 
-    def _addPeakListMultiplet(self, center):
-        count = len(self.simulatedSpectrum.multiplets) + 1
-        self.simulatedSpectrum.multiplets[f'{count}'] = {'center': center, 'indices': [count - 1]}
+    def _addPeakListMultiplet(self, frame, center):
+        count = len(frame.simulatedSpectrum.multiplets) + 1
+        frame.simulatedSpectrum.multiplets[f'{count}'] = {'center': center, 'indices': [count - 1]}
 
-    def _addPeakListPeak(self, multipletIndex, shift, intensity):
-        self.simulatedSpectrum.peakList.append((shift, intensity, self.simulatedSpectrum.width / self.simulatedSpectrum.frequency, str(multipletIndex)))
+    def _addPeakListPeak(self, frame, multipletIndex, shift, intensity):
+        # frame.simulatedSpectrum.peakList.append((shift, intensity, frame.simulatedSpectrum.width / frame.simulatedSpectrum.frequency, str(multipletIndex)))
+        frame.simulatedSpectrum.signals.append(pd.DataFrame(data=[[shift, intensity, frame.simulatedSpectrum.widthScale, multipletIndex]], columns=signalColumns))
+        # frame.simulatedSpectrum.signals.iloc[len(frame.simulatedSpectrum.signals)] = (shift, intensity, frame.simulatedSpectrum.widthScale, multipletIndex)
 
-    def _addPeakListMultipletGuiRow(self, multipletIndex, center):
+    def _addPeakListMultipletGuiRow(self, frame, multipletIndex, center):
         def centerChange():
-            multipletCenter = self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
-            self.simulatedSpectrum.moveMultiplet(str(multipletIndex + 1), multipletCenter)
-            for spinboxKey in [key for key in self.temporarySpinboxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
-                self.temporarySpinboxes[spinboxKey].setValue(multipletCenter)
-            for lineWidget in [self.temporaryInfiniteLines[key] for key in self.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex - 1))]:
+            multipletCenter = frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
+            frame.simulatedSpectrum.moveMultiplet(str(multipletIndex + 1), multipletCenter)
+            for spinboxKey in [key for key in frame.temporarySpinboxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
+                frame.temporarySpinboxes[spinboxKey].setValue(multipletCenter)
+            for lineWidget in [frame.temporaryInfiniteLines[key] for key in frame.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex - 1))]:
                 lineWidget.setValue(multipletCenter)
 
         grid = self.grid
         grid = _addColumn(grid)
-        self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(self.scrollAreaLayout, value=center,
-                                                                                             decimals=4, step=0.0001, grid=grid,
-                                                                                             gridSpan=(1, 1), min=0, max=100,
-                                                                                             callback=centerChange)
-        _setWidgetProperties(self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'], _setWidth(columnWidths, grid),
-                             hAlign='r')
+        frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(frame.multipletWidgets,
+                                                                                              value=center,
+                                                                                              decimals=4,
+                                                                                              step=0.0001,
+                                                                                              grid=grid,
+                                                                                              gridSpan=(1, 1),
+                                                                                              min=0,
+                                                                                              max=100,
+                                                                                              callback=centerChange)
         if self.display is not None:
-            if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
+            if frame.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
                 for strip in self.display.strips:
-                    self._addNewInfiniteLine(strip, multipletIndex, self.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'])
+                    self._addNewInfiniteLine(strip, multipletIndex, frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'])
 
-    def _addPeakListPeakGuiRow(self, multipletIndex, shift=0, intensity=1, spinboxes=True):
+    def _addPeakListPeakGuiRow(self, frame, multipletIndex, shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         # Also builds the unit labels if it's the first call.
         def shiftChange():
-            shift = self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'].value()
-            self.simulatedSpectrum.movePeak(str(count), shift)
+            shift = frame.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'].value()
+            frame.simulatedSpectrum.movePeak(str(count), shift)
 
         def heightChange():
-            height = self.temporarySpinboxes[f'Signal_{count}_Height'].value()
-            self.simulatedSpectrum.scaleMultiplet(str(count), height)
+            height = frame.temporarySpinboxes[f'Signal_{count}_Height'].value()
+            frame.simulatedSpectrum.scaleMultiplet(str(count), height)
 
         grid = self.grid
-        count = self.signalCount + 1
-        self.signalCount = count
+        count = frame.signalCount + 1
+        frame.signalCount = count
 
-        labelWidget = Label(self.scrollAreaLayout, text=f'Signal {count}', grid=grid)
-        _setWidgetProperties(labelWidget, _setWidth(columnWidths, grid))
-        self.temporaryLabels[f'Signal_{count}_label'] = labelWidget
+        labelWidget = Label(frame.signalWidgets,
+                            text=f'Signal {count}',
+                            grid=grid)
+        frame.temporaryLabels[f'Signal_{count}_label'] = labelWidget
         grid = _addColumn(grid)
-        self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(self.scrollAreaLayout, value=shift,
-                                                                                             decimals=4, step=0.0001, grid=grid,
-                                                                                             gridSpan=(1, 1), min=0, max=100,
-                                                                                             callback=shiftChange)
-        _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'], _setWidth(columnWidths, grid),
-                             hAlign='r')
+        frame.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(frame.signalWidgets,
+                                                                                              value=shift,
+                                                                                              decimals=4,
+                                                                                              step=0.0001,
+                                                                                              grid=grid,
+                                                                                              gridSpan=(1, 1),
+                                                                                              min=0,
+                                                                                              max=100,
+                                                                                              callback=shiftChange)
         grid = _addColumn(grid)
-        self.temporarySpinboxes[f'Signal_{count}_Height'] = DoubleSpinbox(self.scrollAreaLayout, value=intensity,
-                                                                          decimals=2, step=0.01, grid=grid,
-                                                                          gridSpan=(1, 1), min=-7, max=7,
-                                                                          callback=heightChange)
-        _setWidgetProperties(self.temporarySpinboxes[f'Signal_{count}_Height'], _setWidth(columnWidths, grid), hAlign='r')
+        frame.temporarySpinboxes[f'Signal_{count}_Height'] = DoubleSpinbox(frame.signalWidgets,
+                                                                           value=intensity,
+                                                                           decimals=2,
+                                                                           step=0.01,
+                                                                           grid=grid,
+                                                                           gridSpan=(1, 1),
+                                                                           min=-7,
+                                                                           max=7,
+                                                                           callback=heightChange)
 
-    def addSignalFromPeaks(self):
+    def addSignalFromPeaks(self, frame):
         # Sets the simulated spectrum peak-list to match the peaks picked in the current real spectrum.
         peakMax = max([peak.height for peak in self.referenceSpectrum.peaks])
         if len(self.referenceSpectrum.multiplets) > 0:
             for i, multiplet in enumerate(self.referenceSpectrum.multiplets):
-                self._addPeakListMultiplet(multiplet.position[0])
+                self._addPeakListMultiplet(frame, multiplet.position[0])
                 for j, peak in enumerate(multiplet.peaks):
-                    self._addPeakListPeak(i + 1, peak.position[0], peak.height / peakMax)
+                    self._addPeakListPeak(frame, i + 1, peak.position[0], peak.height / peakMax)
         else:
             self._addPeakListMultiplet(0)
             for peak in self.referenceSpectrum.peaks:
-                self._addPeakListPeak(0, 0, 1)
-        self._refreshPeakListWidgets()
+                self._addPeakListPeak(frame, 0, 0, 1)
+        self._refreshPeakListWidgets(frame)
 
     def _saveToDatabase(self):
         databasePath = self.databaseLocationLineEdit.text()
