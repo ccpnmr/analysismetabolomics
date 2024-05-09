@@ -54,6 +54,7 @@ from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
 from ccpn.ui.gui.widgets.Frame import Frame
+from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
@@ -197,8 +198,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         #                        setLayout=True,
         #                        grid=(3, 0))
         self._specParamTabsWidget = Tabs(self.scrollAreaLayout,
-                                         grid=(3, 0),
-                                         gridspan=(2, 2))
+                                         grid=(3, 0))
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
@@ -379,9 +379,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.substance = substance
         frame.sample = sample
         frame.simulatedSpectrum = simulatedSpectrum
-        frame.temporaryLabels = OD()
-        frame.temporarySpinboxes = OD()
-        frame.temporaryButtons = OD()
+        frame.multipletWidgetsFrames = OD()
+        frame.labels = OD()
+        frame.spinBoxes = OD()
+        frame.buttons = OD()
         frame.infiniteLines = OD()
         frame.multipletSpinboxLabel = None
         frame.multipletSpinbox = None
@@ -458,33 +459,33 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                          callback=frequencyChange)
 
         # Frames to store the widgets for manipulating the simulation
-        frame.spinSystemWidgets = Widget(frame,
-                                         setLayout=True,
-                                         grid=(4, 0),
-                                         gridSpan=(1, 2))
-        frame.peakListWidgets = Widget(frame,
-                                       setLayout=True,
-                                       grid=(5, 0),
-                                       gridspan=(1, 2))
-        frame.multipletWidgets = Widget(frame,
-                                        setLayout=True,
-                                        grid=(6, 0),
-                                        gridSpan=(1, 2))
-        frame.signalWidgets = Widget(frame,
-                                     setLayout=True,
-                                     grid=(7, 0),
-                                     gridSpan=(1, 2))
+        frame.simTypeUniqueWidgets = Widget(frame,
+                                            setLayout=True,
+                                            grid=(4, 0),
+                                            gridSpan=(1, 2))
+        # frame.peakListWidgets = Widget(frame,
+        #                                setLayout=True,
+        #                                grid=(5, 0),
+        #                                gridSpan=(1, 2))
+        # frame.multipletWidgets = Widget(frame,
+        #                                 setLayout=True,
+        #                                 grid=(6, 0),
+        #                                 gridSpan=(1, 2))
+        # frame.signalWidgets = Widget(frame,
+        #                              setLayout=True,
+        #                              grid=(7, 0),
+        #                              gridSpan=(1, 2))
 
         # Button to save the current simulation to the database
         exportSimulationButton = Button(parent=frame,
                                         text='Export Simulation',
-                                        grid=(8, 1),
+                                        grid=(5, 1),
                                         fixedWidth=130,
                                         callback=self._saveToDatabase)
         Spacer(frame,
                width=1,
                height=1,
-               grid=(9, 0))
+               grid=(6, 0))
         self._specParamTabsWidget.addTab(frame, substanceName)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         return frame
@@ -496,20 +497,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         pass
 
     def setupSsmWidgets(self, frame, fileData):
-        def setupSsmGrid():
-            # Sets up the core widgets for manipulating a Spin System Matrix, which is just the number of multiplets, aka:
-            # the size of the ssm grid.
-            self.clearAllTemporaryWidgets(frame)
-            frame.multipletSpinboxLabel = Label(frame.spinSystemWidgets,
-                                                text='Total Multiplets',
-                                                grid=(1, 0))
-            frame.multipletSpinbox = Spinbox(frame.spinSystemWidgets,
-                                             value=frame.ssmSize,
-                                             grid=(1, 1),
-                                             min=1,
-                                             max=10,
-                                             callback=multipletChange)
-            multipletChange(frame.ssmSize)
+        frame.ssmSize = 1
+        frame.protonCounts = [1] * 12
+        frame.ssmShifts = [0] * 12
+        frame.ssmValues = np.zeros((12, 12))
+        def changeSsmGuiStyle():
+            if self._getValue(frame.ssmStyleButtons) == 'Grid':
+                frame.ssmListStyleFrame.hide()
+                frame.ssmGridStyleFrame.show()
+            elif self._getValue(frame.ssmStyleButtons) == 'List':
+                frame.ssmGridStyleFrame.hide()
+                frame.ssmListStyleFrame.show()
 
         def multipletChange(multiplets):
             # Callback when changing the number of multiplets. Simply calls the methods to refresh the grid or list with new
@@ -521,27 +519,122 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self.refreshSsmList(frame)
             self._displayWidgetChanged()
 
+        def multipletChange(multiplets):
+            frame.ssmSize = multiplets
+            for key in frame.spinBoxes.keys():
+                keyNum = int(key.split('_')[-1])
+                if keyNum <= multiplets:
+                    frame.spinBoxes[key].show()
+                    if key.startswith('ListCoupling'):
+                        frame.labels[key].show()
+                else:
+                    frame.spinBoxes[key].hide()
+                    if key.startswith('ListCoupling'):
+                        frame.labels[key].hide()
+            for key in frame.multipletWidgetsFrames.keys():
+                keyNum = int(key.split('_')[-1])
+                if keyNum <= multiplets:
+                    frame.multipletWidgetsFrames[key].show()
+                else:
+                    frame.multipletWidgetsFrames[key].hide()
+
+
+
         # Radio buttons for chosing what view the user whants to see the ssm grid in.
-        labelWidget = Label(frame.spinSystemWidgets,
+        labelWidget = Label(frame.simTypeUniqueWidgets,
                             'Spin System Style',
                             grid=(0, 0))
-        frame.ssmStyleButtons = RadioButtons(frame.spinSystemWidgets,
+        frame.ssmStyleButtons = RadioButtons(frame.simTypeUniqueWidgets,
                                              grid=(0, 1),
                                              texts=['List', 'Grid'],
                                              selectedInd=0,
-                                             callback=setupSsmGrid)
-        frame.protonCounts = [1] * 12
-        frame.ssmShifts = [0] * 12
+                                             callback=changeSsmGuiStyle)
+        # Spinbox for the number of multiplets
+        frame.multipletSpinboxLabel = Label(frame.simTypeUniqueWidgets,
+                                            text='Total Multiplets',
+                                            grid=(1, 0))
+        frame.multipletSpinbox = Spinbox(frame.simTypeUniqueWidgets,
+                                         value=frame.ssmSize,
+                                         grid=(1, 1),
+                                         min=1,
+                                         max=10,
+                                         callback=multipletChange)
+
+        # Create the frames to store the simulation spinboxes
+        frame.ssmListStyleFrame = Widget(frame.simTypeUniqueWidgets,
+                                   setLayout=True,
+                                   grid=(2, 0),
+                                   gridSpan=(1, 2))
+        frame.ssmGridStyleFrame = Widget(frame.simTypeUniqueWidgets,
+                                   setLayout=True,
+                                   grid=(2, 0),
+                                   gridSpan=(1, 2),
+                                   hidden=True)
+
+        # Populate the ssmListStyleFrame
+        Label(frame.ssmListStyleFrame,
+              text='Proton Counts',
+              grid=(0, 1))
+        Label(frame.ssmListStyleFrame,
+              text='Chemical Shift (ppm)',
+              grid=(0, 2))
+        for rowNum in range(1, 13):
+            multipletFrame = Widget(frame.ssmListStyleFrame,
+                                    setLayout=True,
+                                    grid=(rowNum, 0),
+                                    gridSpan=(1, 3))
+            frame.multipletWidgetsFrames[f'Multiplet_{rowNum}'] = multipletFrame
+            Label(multipletFrame,
+                  text=f'Multiplet {rowNum}',
+                  grid=(0, 0))
+            widget = self.createProtonCountSpinbox(frame, multipletFrame, rowNum, (0, 1))
+            frame.spinBoxes[f'ListProtonCount_{rowNum}'] = widget
+            widget = self._createSsmGridSpinbox(frame, multipletFrame, rowNum, rowNum, (0, 2))
+            frame.spinBoxes[f'ListChemicalShift_{rowNum}'] = widget
+            mlf = MoreLessFrame(multipletFrame,
+                                name='Couplings',
+                                grid=(1, 1),
+                                gridSpan=(1, 2),
+                                showMore=False)
+            couplingsFrame = mlf.contentsFrame
+            for index in range(1, 13):
+                if index == rowNum:
+                    continue
+                label = Label(couplingsFrame,
+                              text=f'Multiplet {index}',
+                              grid=(index, 0))
+                frame.labels[f'ListCoupling_{rowNum}_{index}'] = label
+                widget = self._createSsmGridSpinbox(frame, couplingsFrame, rowNum, index, (index, 1))
+                frame.spinBoxes[f'ListCoupling_{rowNum}_{index}'] = widget
+
+        # Populate the ssmGridStyleFrame
+        Label(frame.ssmGridStyleFrame,
+              text=f'Proton Counts',
+              grid=(0, 0))
+        for rowNum in range(1, 13):
+            widget = self.createProtonCountSpinbox(frame, frame.ssmGridStyleFrame, rowNum, (0, rowNum + 2))
+            frame.spinBoxes[f'GridProtonCount_{rowNum}'] = widget
+            frame.simulatedSpectrum.multiplets[str(rowNum)] = {'center': float(0), 'indices': [rowNum]}
+            for colNum in range(1, 13):
+                if rowNum <= colNum:
+                    widget = self._createSsmGridSpinbox(frame, frame.ssmGridStyleFrame, rowNum, colNum, (rowNum + 1, colNum + 2))
+                    if rowNum == colNum:
+                        frame.spinBoxes[f'GridChemicalShift_{rowNum}'] = widget
+                    else:
+                        frame.spinBoxes[f'GridCoupling_{rowNum}_{colNum}'] = widget
+
         if fileData is not None:
             ssmTable = self.nefReader.load_ccpn_datatable(self.project, fileData['ccpn_datatable_ssmTable'])
             self.simplifySsmDataFromNef(ssmTable)
+            frame.ssmTable = ssmTable
         else:
             frame.ssmSize = 1
             frame.ssmValues = np.zeros((12, 12))
             columns = [f'multiplet_{i + 1}' for i in range(12)]
-            ssmTable = self.project.newDataTable(name='ssmTable', data=pd.DataFrame(frame.ssmValues, columns=columns))
-        frame.ssmTable = ssmTable
-        setupSsmGrid()
+            frame.ssmTable = pd.DataFrame(frame.ssmValues, columns=columns)
+        multipletChange(frame.ssmSize)
+
+        # setupSsmGrid()
 
 
 
@@ -564,7 +657,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def clearSignalWidgets(self, frame):
         # Properly deletes all temporary widgets that control multiplet location and removes them from their respective
         # ODs
-        for dict in [frame.temporaryLabels, frame.temporarySpinboxes, frame.temporaryButtons]:
+        for dict in [frame.labels, frame.spinBoxes, frame.buttons]:
             for key in list(dict.keys()):
                 widget = dict.pop(key)
                 widget.deleteLater()
@@ -631,7 +724,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                            gridSpan=(1, 2))
         _setWidgetProperties(self.multipletSpinboxLabel, 200)
         self.grid = _addColumn(_addColumn(self.grid))
-        self.multipletSpinbox = Spinbox(self.scrollAreaLayout, value=self.ssmSize, grid=self.grid, gridspan=(1, 1), min=1, max=10,
+        self.multipletSpinbox = Spinbox(self.scrollAreaLayout, value=self.ssmSize, grid=self.grid, gridSpan=(1, 1), min=1, max=10,
                                         callback=self._multipletChange)
         _setWidgetProperties(self.multipletSpinbox, 200)
         self._multipletChange(self.ssmSize)
@@ -650,7 +743,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # to add or delete the last row and column.
         self.clearSignalWidgets(frame)
         self._guiGridToRealSsm(frame)
-        frame.temporaryLabels['ProtonCountLabel'] = Label(frame.multipletWidgets,
+        frame.labels['ProtonCountLabel'] = Label(frame.multipletWidgets,
                                                           text='Proton Counts',
                                                           grid=(0, 1))
         for i in range(frame.ssmSize):
@@ -664,69 +757,72 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Refreshes the temporary widgets when the module is in the list style of viewing the ssm.
         self.clearSignalWidgets(frame)
         self._guiGridToRealSsm(frame)
-        frame.temporaryLabels['ProtonCountLabel'] = Label(frame.multipletWidgets,
+        frame.labels['ProtonCountLabel'] = Label(frame.multipletWidgets,
                                                           text='Proton Counts',
                                                           grid=(0, 2))
-        frame.temporaryLabels['ChemicalShiftLabel'] = Label(frame.multipletWidgets,
+        frame.labels['ChemicalShiftLabel'] = Label(frame.multipletWidgets,
                                                             text='Chemical Shift (ppm)',
                                                             grid=(0, 3))
         for i in range(frame.ssmSize):
-            frame.temporaryLabels[f'MultipletLabel_{i + 1}'] = Label(frame.multipletWidgets,
+            frame.labels[f'MultipletLabel_{i + 1}'] = Label(frame.multipletWidgets,
                                                                      text=f'Multiplet {i + 1}',
                                                                      grid=(i + 1, 0))
             self.createProtonCountSpinbox(frame, i, (i + 1, 2))
             frame.simulatedSpectrum.multiplets[str(i)] = {'center': float(0), 'indices': [i]}
             self._createSsmGridSpinbox(frame, i, i, (i + 1, 3))
 
-    def createProtonCountSpinbox(self, frame, index, grid):
+    def createProtonCountSpinbox(self, frame, multipletFrame, index, grid):
         # Creates a spinbox to change the proton count for a given multiplet.
         def changeProtonCount():
             count = widget.value()
             protonCounts = frame.protonCounts
-            protonCounts[index] = count
+            protonCounts[index-1] = count
             frame.protonCounts = protonCounts
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
 
-        widget = Spinbox(frame.multipletWidgets,
-                         value=frame.protonCounts[index],
+        widget = Spinbox(multipletFrame,
+                         value=frame.protonCounts[index-1],
                          step=1,
                          grid=grid)
         widget.setRange(1, 6)
         widget.valueChanged.connect(changeProtonCount)
-        frame.temporarySpinboxes[f'ProtonSpinbox-{index}'] = widget
+        return widget
+        frame.spinBoxes[f'ProtonSpinbox-{index}'] = widget
 
-    def _createSsmGridSpinbox(self, frame, row, column, grid):
+    def _createSsmGridSpinbox(self, frame, widgetFrame, row, column, grid):
         # Creates a spinbox widget for either multiplet center or coupling constant depending on its location in the
         # real ssm grid. If the widget is for multiplet center and there is an active display, it will call the method
         # to create the appropriate infinite lines.
+        ssmRow = row-1
+        ssmColumn = column-1
         def changeMultipletCenter():
             shift = widget.value()
             shifts = frame.ssmShifts
-            shifts[row] = shift
+            shifts[ssmRow] = shift
             frame.ssmShifts = shifts
-            frame.ssmValues[row][row] = shift
+            frame.ssmValues[ssmRow][ssmRow] = shift
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
             frame.simulatedSpectrum.multiplets[multipletId]['center'] = shift
-            for lineWidget in [frame.infiniteLines[key] for key in frame.infiniteLines if key.split('-')[-1] == (str(column))]:
+            for lineWidget in [frame.infiniteLines[key] for key in frame.infiniteLines if key.split('-')[-1] == (str(ssmColumn))]:
                 lineWidget.setValue(shift)
 
         def changeCouplingConstant():
             coupling = widget.value()
-            frame.ssmValues[column][row] = coupling
-            frame.ssmValues[row][column] = coupling
+            frame.ssmValues[ssmColumn][ssmRow] = coupling
+            frame.ssmValues[ssmRow][ssmColumn] = coupling
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
 
-        widget = DoubleSpinbox(frame.multipletWidgets,
-                               value=frame.ssmValues[row][column],
+        widget = DoubleSpinbox(widgetFrame,
+                               value=frame.ssmValues[ssmRow][ssmColumn],
                                decimals=4,
                                step=0.0001,
                                grid=grid,
-                               gridspan=(1, 1))
+                               gridSpan=(1, 1))
         if row == column:
-            frame.temporarySpinboxes[f'Signal_{column}_ChemicalShift'] = widget
+            # frame.spinBoxes[f'Signal_{column}_ChemicalShift'] = widget
             multipletId = str(column)
             widget.valueChanged.connect(changeMultipletCenter)
             widget.setRange(-2, 12)
@@ -734,11 +830,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 for strip in self.display.strips:
                     self._addNewInfiniteLine(strip, column, widget)
         else:
-            frame.temporarySpinboxes[f'Signals_{column}_{row}_CouplingConstant'] = widget
+            # frame.spinBoxes[f'Signals_{column}_{ssmRow}_CouplingConstant'] = widget
             widget.valueChanged.connect(changeCouplingConstant)
             widget.setRange(-20, 20)
             widget.setSingleStep(0.1)
-        widget.coordinates = (row, column)
+        widget.coordinates = (ssmRow, ssmColumn)
+        return widget
 
     def _guiGridToRealSsm(self, frame):
         # Converts the values in the spinbox widgets from a simplified view into the true ssm for signal calculation.
@@ -777,7 +874,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.signalCount = 0
         for index, multiplet in enumerate(frame.simulatedSpectrum.multiplets):
             # self._buildPeakListMultipletHeaders(index + 1)
-            frame.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
+            frame.labels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
                                                                           text=f'Multiplet {index}',
                                                                           grid=(index + 1, 0))
             self.grid = _addRow(self.grid)
@@ -790,7 +887,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self.grid = _addRow(self.grid)
 
     def _buildPeakListMultipletHeaders(self, frame, index):
-        frame.temporaryLabels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
+        frame.labels[f'ChemicalShift_label_{index}'] = Label(frame.signalWidgets,
                                                                       text=f'Multiplet {index}',
                                                                       grid=(index + 1, 0))
 
@@ -805,13 +902,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
                             text='Chemical Shift (ppm)',
                             grid=grid,
                             gridSpan=(1, 2))
-        frame.temporaryLabels['ChemicalShift_label'] = labelWidget
+        frame.labels['ChemicalShift_label'] = labelWidget
         grid = _addColumn(grid)
         labelWidget = Label(frame.peakListWidgets,
                             text='Relative Intensity',
                             grid=grid,
                             gridSpan=(1, 2))
-        frame.temporaryLabels['RelativeIntensity_label'] = labelWidget
+        frame.labels['RelativeIntensity_label'] = labelWidget
         grid = _addColumn(_addColumn(grid))
         buttonWidget = Button(frame.peakListWidgets,
                               text='New Signal',
@@ -819,7 +916,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                               gridSpan=(1, 2),
                               callback=createNewPeak)
         _setWidgetProperties(buttonWidget, 200)
-        frame.temporaryLabels['NewSignalButton'] = buttonWidget
+        frame.labels['NewSignalButton'] = buttonWidget
 
     def _createNewMultiplet(self, frame):
         self._addPeakListMultiplet(frame, 0)
@@ -837,16 +934,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
     def _addPeakListMultipletGuiRow(self, frame, multipletIndex, center):
         def centerChange():
-            multipletCenter = frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
+            multipletCenter = frame.spinBoxes[f'Multiplet_{multipletIndex}_ChemicalShift'].value()
             frame.simulatedSpectrum.moveMultiplet(str(multipletIndex + 1), multipletCenter)
-            for spinboxKey in [key for key in frame.temporarySpinboxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
-                frame.temporarySpinboxes[spinboxKey].setValue(multipletCenter)
+            for spinboxKey in [key for key in frame.spinBoxes if key.endswith('Position') and key.split('_')[2] == str(multipletIndex)]:
+                frame.spinBoxes[spinboxKey].setValue(multipletCenter)
             for lineWidget in [frame.temporaryInfiniteLines[key] for key in frame.temporaryInfiniteLines if key.split('-')[-1] == (str(multipletIndex - 1))]:
                 lineWidget.setValue(multipletCenter)
 
         grid = self.grid
         grid = _addColumn(grid)
-        frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(frame.multipletWidgets,
+        frame.spinBoxes[f'Multiplet_{multipletIndex}_ChemicalShift'] = DoubleSpinbox(frame.multipletWidgets,
                                                                                               value=center,
                                                                                               decimals=4,
                                                                                               step=0.0001,
@@ -858,17 +955,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if self.display is not None:
             if frame.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
                 for strip in self.display.strips:
-                    self._addNewInfiniteLine(strip, multipletIndex, frame.temporarySpinboxes[f'Multiplet_{multipletIndex}_ChemicalShift'])
+                    self._addNewInfiniteLine(strip, multipletIndex, frame.spinBoxes[f'Multiplet_{multipletIndex}_ChemicalShift'])
 
     def _addPeakListPeakGuiRow(self, frame, multipletIndex, shift=0, intensity=1, spinboxes=True):
         # Creates a row of spin-box widgets and a vertical infinite line for manipulating a single unknown signal.
         # Also builds the unit labels if it's the first call.
         def shiftChange():
-            shift = frame.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'].value()
+            shift = frame.spinBoxes[f'Signal_{count}_{multipletIndex}_Position'].value()
             frame.simulatedSpectrum.movePeak(str(count), shift)
 
         def heightChange():
-            height = frame.temporarySpinboxes[f'Signal_{count}_Height'].value()
+            height = frame.spinBoxes[f'Signal_{count}_Height'].value()
             frame.simulatedSpectrum.scaleMultiplet(str(count), height)
 
         grid = self.grid
@@ -878,9 +975,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         labelWidget = Label(frame.signalWidgets,
                             text=f'Signal {count}',
                             grid=grid)
-        frame.temporaryLabels[f'Signal_{count}_label'] = labelWidget
+        frame.labels[f'Signal_{count}_label'] = labelWidget
         grid = _addColumn(grid)
-        frame.temporarySpinboxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(frame.signalWidgets,
+        frame.spinBoxes[f'Signal_{count}_{multipletIndex}_Position'] = DoubleSpinbox(frame.signalWidgets,
                                                                                               value=shift,
                                                                                               decimals=4,
                                                                                               step=0.0001,
@@ -890,7 +987,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                                                               max=100,
                                                                                               callback=shiftChange)
         grid = _addColumn(grid)
-        frame.temporarySpinboxes[f'Signal_{count}_Height'] = DoubleSpinbox(frame.signalWidgets,
+        frame.spinBoxes[f'Signal_{count}_Height'] = DoubleSpinbox(frame.signalWidgets,
                                                                            value=intensity,
                                                                            decimals=2,
                                                                            step=0.01,
