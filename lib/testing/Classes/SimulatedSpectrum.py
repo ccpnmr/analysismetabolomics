@@ -180,7 +180,7 @@ class SimulatedSpectrum:
         if self.ssm is not None:
             return
         else:
-            self.signals.loc[peakIndex]['chemical_shift'] = newShift
+            self.signals.loc[peakIndex, 'chemical_shift'] = newShift
             self.setSpectrumLineshape()
 
     def resetPeakPosition(self, peakIndex):
