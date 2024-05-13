@@ -1069,7 +1069,7 @@ class ProfileByReferenceModule(CcpnModule):
             return
         else:
             tabFrame = tabFrames[0]
-        # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is removed from a display with multiple strips.
+        # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is removed from a display with multiple strips. Same for CDR.
         # See _spectrumViewCreated comments for details.
         if spectrumView.strip == spectrumView.strip.spectrumDisplay.strips[0]:
             for strip in spectrumView.strip.spectrumDisplay.strips:
