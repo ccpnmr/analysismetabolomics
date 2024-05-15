@@ -58,6 +58,11 @@ class NefDatabaseCaller:
             print('No peaks.json file found in directory. Creating a peaks.json file...')
             self.refreshDatabasePeakData()
             print('Done.')
+        if any([os.stat(self.directoryPath.joinpath(filepath)).st_mtime > os.stat(self.directoryPath.joinpath('metabolites.json')).st_mtime for filepath in os.listdir(self.directoryPath) if filepath not in ['metabolites.json', 'peaks.json']]):
+            print('New files detected in database directory. Refreshing metadata files...')
+            self.refreshDatabaseMetaDataFile()
+            self.refreshDatabasePeakData()
+            print('Done.')
         with open(self.directoryPath.joinpath('peaks.json')) as file:
             self.peaksData = json.load(file)
 
