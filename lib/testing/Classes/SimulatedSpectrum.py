@@ -191,7 +191,7 @@ class SimulatedSpectrum:
         if self.ssm is not None:
             return
         else:
-            self.signals.loc[peakIndex]['height'] = newHeight
+            self.signals.loc[peakIndex, 'height'] = newHeight
             self.setSpectrumLineshape()
 
     def resetPeakHeight(self, peakIndex):

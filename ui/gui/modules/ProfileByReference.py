@@ -74,6 +74,7 @@ from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
 from ccpn.ui.gui.widgets.ListWidget import ListWidget
+from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
@@ -490,6 +491,12 @@ class ProfileByReferenceModule(CcpnModule):
                                                                entryText=databaseDirectoryPath,
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'})
+        sGrid = _addColumn(sGrid)
+        self.databaseUpdateButton = Button(self.settingsWidget,
+                                           self.mainWindow,
+                                           icon=Icon('icons/update'),
+                                           grid=sGrid,
+                                           callback=self._updateDatabasePath)
 
         # Spectrum group selection
         sGrid = _addRow(sGrid)
@@ -565,6 +572,13 @@ class ProfileByReferenceModule(CcpnModule):
         if databaseDirectoryPath is None:
             return
         self.databaseLocationLineEdit.setText(databaseDirectoryPath)
+
+    def _updateDatabasePath(self):
+        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.entry.getText())
+        metabolites = self.caller.getDatabaseMetaData()
+        self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
+        self._resetMetaboliteTable()
+        self.mainWindow.application.preferences.modules.profileByReference.databasePath = self.databaseDirectoryWidget.entry.getText()
 
     ##########################
     # Core Widgets Callbacks #
