@@ -140,8 +140,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.nefReader = CcpnNefReader(self.project.application)
         self.nefReader.project = self.project
         self.nefWriter = CcpnNefWriter(self.project)
-        self.display = None
-        self.isSimulation = False
 
         # Create the GUI
         grid = (0, 0)
@@ -162,7 +160,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if len(self.spectra) > 0:
             self._selectSpectrum(self.spectra[0])
 
-        # Pull down to select simulation type
+        # Radio buttons to select simulation type
         Label(self.setupWidgets,
               text='Simulation Type',
               grid=(1, 0),
@@ -227,25 +225,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                    callback=self._browseForDatabase,
                                                    enabled=False)
 
-    def _setDisplay(self, displayId):
-        for frame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
-            self._deleteFrameInfiniteLines(frame)
-        if displayId != 'None':
-            self.display = self.project.getByPid(f'GD:{displayId}')
-            if self.isSimulation:
-                if self.simulatedSpectrum.spectrum in self.display.strips[0].spectra:
-                    self._addInfiniteLinesToDisplay(self.display)
-        else:
-            self.display = None
-
-    def _populatedDisplayPulldown(self):
-        displays = ['None'] + [spectrumDisplay.id for spectrumDisplay in self.mainWindow.spectrumDisplays]
-        if self.display is not None:
-            index = displays.index(self.display.id)
-        else:
-            index = 0
-        self.displayPulldown.setData(displays, index=index)
-
     def _displayWidgetChanged(self):
         """Handle adding/removing items from display selection
         """
@@ -257,28 +236,37 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self._addInfiniteLinesToDisplay(display)
 
     def _browseForDatabase(self):
+        """
+        Opens a dialog for the selection of the database directory.
+        Fills in the database line edit in the settings frame.
+        """
         dialog = NefFileDialog(_useDirectoryOnly=True)
         dialog.exec_()
         self.databaseLocationLineEdit.setText(dialog.selectedFile())
 
     def _selectSpectrum(self, spectrumID):
+        """
+        Callback for the referenceSpectrum selection pull down widget.
+        Selects which experimental spectrum is the reference to make simulations from.
+        """
         self.referenceSpectrum = self.project.getByPid('SP:' + spectrumID)
-        if not self.referenceSpectrum:
-            return
-        if self.isSimulation:
-            self.clearAllTemporaryWidgets()
 
     def _chooseSimulationType(self):
+        """
+        Callback for the simulation type radio buttons
+        Sets the self.simulationType variable.
+        """
         simType = self.simTypeRadioButtons.getSelectedText()
         self.simulationType = simType
 
     def _createNewSimulation(self, fileData=None):
-        # Enables the core widgets for use, creates the simulated spectrum objects for manipulation and calls the
-        # correct methods for the chosen style of simulation to make.
+        """
+        The callback for the createNewSimulation button.
+        Creates the simulated spectrum objects, as well as spectrum, sample and substance objects.
+        Calls the methods to build the appropriate GUI at the end of this method.
+        """
         if type(fileData) == bool:
             fileData = None
-        # if self.isSimulation:
-            # self.clearAllTemporaryWidgets()
         referenceSpectrum = self.project.getByPid(f'SP:{self.spectrumIdPullDown.getText()}')
         self.multipletSpinboxLabel = None
         self.multipletSpinbox = None
@@ -345,7 +333,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.setupPeakListWidgets(frame, fileData)
 
     def setupSimulationTab(self, substance, sample, simulatedSpectrum):
-        # Set up the tab frame where everything is stored
+        """
+        Creates a tab frame for the tab widget which will store all the simulation widgets.
+        Contains nested functions for the callbacks of each widget that is built for this specific tab.
+        """
         frame = Frame(self.scrollAreaLayout,
                       setLayout=True)
         frame.substance = substance
@@ -361,26 +352,33 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Callbacks for tab-based widgets
         def nameChange(name):
+            """Substance name line edit callback."""
             substanceName = name.replace(' ', '_')
             frame.substance.rename(name=f'{name}_substance', labelling='metabolite')
             frame.sample.name = f'pure_{name}'
             frame.simulatedSpectrum.spectrum.name = f'{name}_spectrum'
 
         def widthChange(width):
+            """Global peak width scale spinbox callback."""
             simulatedSpectrum.setGlobalWidthScale(width)
 
         def scaleChange(scale):
+            """Simulated spectrum scale spinbox callback."""
             scale = 10**scale
             simulatedSpectrum.spectrum.scale = scale
 
         def frequencyChange(frequency):
+            """Frequency spinbox callback"""
             simulatedSpectrum.setFrequency(frequency)
 
         def exportToNef():
+            """
+            Export simulation button callback.
+            Sets up the necessary requirements for the NEF exporter to create a NEF file that can be read by PBR.
+            This requires the simulated spectrum to have peak and multiplet objects, so this method creates them (bit of a hack).
+            """
             dialog = NefFileDialog(acceptMode='save',
-                                   _useDirectoryOnly=True,
-                                   # fileFilter='*.nef'
-                                   )
+                                   _useDirectoryOnly=True)
             dialog.exec_()
             directoryPath = dialog.selectedFile()
             if directoryPath is None:
@@ -403,12 +401,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
                             'iupac_name'    : None
                             }
 
-            # Get the samples data ###
-            # Create the ccpn sample object ###
+            # Get the samples data
+            # Create the ccpn sample object
             pids.append(frame.sample.pid)
             samplesMod[frame.sample.id] = {'frameCode': f'ccpn_sample_{frame.sample.pid}'}
 
-            # Get the spectra data ###
+            # Get the spectra data
             spectrumObject = frame.simulatedSpectrum.spectrum
             signals = frame.simulatedSpectrum.signals
             pl = spectrumObject.peakLists[0]
@@ -420,11 +418,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     peaks.append(peak)
                 ml.newMultiplet(peaks)
             spectrumObject.sample = frame.sample
-            # Get the peak data for this spectrum ###
+            # Get the peak data for this spectrum
             pids.append(pl.pid)
             pids.append(ml.pid)
 
-            # Prepare special data for post modification of the NefIo data block ###
+            # Prepare special data for post modification of the NefIo data block
             spectrumType = frame.simType
             fileType = None
             spectraMod[f'{spectrumObject.pid}'] = {
@@ -437,9 +435,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 'ccpn_file_path'       : spectrumObject.path,
                 'ccpn_file_type'       : fileType,
                 'ccpn_similarity_score': None}
-            # Assign all spectra to the current substance ###
+            # Assign all spectra to the current substance
             frame.substance.refrenceSpectra = tuple([spectrumObject])
-            # Create the data block for saving to Nef ###
+            # Create the data block for saving to Nef
             if not frame.sample.name.startswith('pure_'):
                 frame.sample.name = f'pure_{frame.sample.name}'
             block = self.nefWriter.exportObjects(substances=[frame.substance],
@@ -447,7 +445,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                  peakLists=[pl],
                                                  multipletLists=[ml],
                                                  dataTables=[])
-            # Modify the data block ###
+            # Modify the data block
             saveFrame = block[f'ccpn_substance_{frame.substance.name}.metabolite']
             saveFrame.update(substanceMod)
             for key in [key for key in saveFrame.keys() if isinstance(saveFrame[key], NmrLoop)]:
@@ -461,12 +459,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     saveFrame.newLoop('ccpn_spin_system_matrix', tuple(spectrumMod[1]['ssMatrix'].columns))
                     for cIndex, row in spectrumMod[1]['ssMatrix'].iterrows():
                         saveFrame['ccpn_spin_system_matrix'].newRow(dict(row))
-            # Convert data block to string and save to file ###
+            # Convert data block to string and save to file
             filepath = directoryPath + f'/{frame.substance.name}.nef'
             with open(filepath, 'w') as f:
                 f.write(block.toString())
             showInfo('Simulation Saved', f'Filepath: {filepath}')
-
 
         # Add a widget for setting the metabolite name
         substanceName = substance.name
@@ -548,6 +545,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         pass
 
     def _closeTab(self, index):
+        """
+        Callback for the tab close button.
+        """
         tabFrame = self._specParamTabsWidget.widget(index)
         # Clean up infinite line associated with the tab.
         for key in list(tabFrame.infiniteLines.keys()):
@@ -557,12 +557,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._specParamTabsWidget.removeTab(index)
 
     def setupSsmWidgets(self, frame, fileData):
+        """
+        Called from the _createNewSimulation method.
+        Creates the simulation widgets for a spin-system based simulation.
+        """
         frame.ssmSize = 1
         frame.protonCounts = [1] * 12
         frame.ssmShifts = [0] * 12
         frame.ssmValues = np.zeros((12, 12))
 
         def changeSsmGuiStyle():
+            """Callback for the select ssm style radio buttons."""
             if self._getValue(frame.ssmStyleButtons) == 'Grid':
                 frame.ssmListStyleFrame.hide()
                 frame.ssmGridStyleFrame.show()
@@ -571,6 +576,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.ssmListStyleFrame.show()
 
         def multipletChange(multiplets):
+            """
+            Callback for the multiplet count spinbox.
+            This callback controls which spinboxes and frames are shown or hidden.
+            """
             frame.ssmSize = multiplets
             for key in frame.spinBoxes.keys():
                 keyNum = int(key.split('_')[-1])
@@ -629,7 +638,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                    gridSpan=(1, 2),
                                    hidden=True)
 
-        # Populate the ssmListStyleFrame
+        # Labels and spinboxes for the list style frame.
         Label(frame.ssmListStyleFrame,
               text='Proton Counts',
               grid=(0, 1),
@@ -669,7 +678,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 widget = self._createSsmGridSpinbox(frame, couplingsFrame, rowNum, index, (index, 1))
                 frame.spinBoxes[f'ssmList_coupling_{rowNum}_{index}'] = widget
 
-        # Populate the ssmGridStyleFrame
+        # Labels and spinboxes for the ssmGridStyleFrame.
         Label(frame.ssmGridStyleFrame,
               text=f'Proton Counts',
               grid=(0, 0),
@@ -685,7 +694,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                         frame.spinBoxes[f'ssmGrid_chemicalShift_{rowNum}'] = widget
                     else:
                         frame.spinBoxes[f'ssmGrid_coupling_{rowNum}_{colNum}'] = widget
-
+        # If there is loaded data, set the values of the created spinboxes (to be implemented). Or default to one spin at 0ppm.
         if fileData is not None:
             ssmTable = self.nefReader.load_ccpn_datatable(self.project, fileData['ccpn_datatable_ssmTable'])
             self.simplifySsmDataFromNef(ssmTable)
@@ -695,9 +704,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
             frame.ssmValues = np.zeros((12, 12))
             columns = [f'multiplet_{i + 1}' for i in range(12)]
             frame.ssmTable = pd.DataFrame(frame.ssmValues, columns=columns)
+        # Call the multipletChange function to hide any spinboxes that are not needed.
         multipletChange(frame.ssmSize)
 
     def setupPeakListWidgets(self, frame, fileData):
+        """
+        Called from the _createNewSimulation method.
+        Creates the simulation widgets for a peak list based simulation.
+        Contains many nested functions for the multiple levels of nested frames and their spinboxes.
+        As the number of peaks is unlimited, we have to allow creation of widgets as needed.
+        """
+        # If peaks and multiplets are detected in the reference spectrum. Offer to automatically create a simulation.
         if len(self.referenceSpectrum.multiplets) > 0 and len(self.referenceSpectrum.peaks) > 0:
             frame.autoGenerated = showYesNo(title='Build simulation from peaks?',
                                             message='Reference spectrum contains peak and multiplets. Would you like to automatically generate the simulation from these?')
@@ -707,16 +724,21 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.unassignedPeakCount = 0
 
         def addMultiplet():
+            """Callback for the add multiplet button."""
             def addPeak():
+                """Callback for the add peak buttons in the multiplet frames."""
                 def changePeakCenter():
+                    """Callback for the peak chemical shift spinboxes."""
                     peakCenter = peakCenterSpinbox.value()
                     frame.simulatedSpectrum.movePeak(peakId, peakCenter)
 
                 def changePeakHeight():
+                    """Callback for the peak height spinboxes."""
                     peakHieght = peakHeightSpinbox.value()
                     frame.simulatedSpectrum.setPeakHeight(peakId, peakHieght)
 
                 def deletePeak():
+                    """Callback for the delete peak buttons."""
                     frame.simulatedSpectrum.signals = frame.simulatedSpectrum.signals.drop(peakId)
                     frame.simulatedSpectrum.setSpectrumLineshape()
                     peakLabel.deleteLater()
@@ -760,9 +782,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                           callback=deletePeak,
                                           hAlign='right')
                 frame.simulatedSpectrum.setSpectrumLineshape()
+                # Returns the peakId to allow the automated creation of simulation from an annotated spectrum.
                 return peakId
 
             def changeMultipletCenter():
+                """
+                Callback for the multiplet chemical shift spinboxes.
+                Also changes the appropriate peak widgets and infinite lines by the same amount.
+                """
                 oldMultipletCenter = frame.simulatedSpectrum.multiplets.loc[multipletId, 'center']
                 multipletCenter = multipletCenterSpinbox.value()
                 frame.simulatedSpectrum.moveMultiplet(multipletId, multipletCenter)
@@ -775,6 +802,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     lineWidget.setValue(multipletCenter)
 
             def removeMultiplet():
+                """Callbck for the delete multiplet button."""
                 frame.simulatedSpectrum.multiplets = frame.simulatedSpectrum.multiplets.drop(multipletId)
                 frame.simulatedSpectrum.signals = frame.simulatedSpectrum.signals.drop(frame.simulatedSpectrum.signals.loc[frame.simulatedSpectrum.signals['multiplet_id'] == multipletId].index)
                 frame.simulatedSpectrum.setSpectrumLineshape()
@@ -784,6 +812,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     if key.split('-')[-1] == str(multipletId):
                         self._deleteInfiniteLine(frame, key)
 
+            # Create the widgets for the multiplet frame.
             multipletFrame = Widget(frame.multipletsFrame,
                                     setLayout=True,
                                     grid=(frame.multipletCount, 0))
@@ -828,15 +857,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
             Label(peaksFrame,
                   text='Height',
                   grid=(0, 2))
+            # Add ifinite lines to any open displays that are in the displays widget.
             for display in self.displaysWidget.getDisplays():
                 if frame.simulatedSpectrum.spectrum in display.strips[0].spectra:
                     for strip in display.strips:
                         self._addNewInfiniteLine(strip, multipletId, multipletCenterSpinbox, frame)
+            # Returns the multipletId and the addPeak function to allow the automated creation of simulation from an annotated spectrum.
             return multipletId, addPeak
 
         def addUnassignedPeak():
+            """Placeholder callback for adding peaks that are not assigned to multiplets."""
             pass
 
+        # Create the core widgets for this frame.
         frame.addMultipletButton = Button(parent=frame.simTypeUniqueWidgets,
                                           text='Add multiplet',
                                           grid=(0, 2),
@@ -855,6 +888,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                            setLayout=True,
                                            grid=(2, 0),
                                            gridSpan=(1, 4))
+        # Use the above widgets and methods to automatically build a simulation if requested.
         if frame.autoGenerated:
             for multiplet in self.referenceSpectrum.multiplets:
                 multipletId, addPeak = addMultiplet()
@@ -864,31 +898,27 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     frame.spinBoxes[f'peakList_peak_chemicalShift_{peakId}'].setValue(peak.position[0])
                     frame.spinBoxes[f'peakList_peak_height_{peakId}'].setValue(peak.height/10**frame.scaleWidget.value())
 
-    def clearAllTemporaryWidgets(self, frame):
-        # Properly deletes all temporary widgets
-        self.clearSignalWidgets(frame)
-        if frame.multipletSpinboxLabel is not None and frame.multipletSpinbox is not None:
-            frame.multipletSpinboxLabel.deleteLater()
-            frame.multipletSpinbox.deleteLater()
-            frame.multipletSpinboxLabel = None
-            frame.multipletSpinbox = None
-
     def _deleteAllInfiniteLines(self):
-        """Properly deletes all infinite line widgets and removes them from the OD."""
+        """Properly deletes all infinite line widgets from all frames and removes them from the ODs."""
         for frame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._deleteFrameInfiniteLines(frame)
 
     def _deleteFrameInfiniteLines(self, frame):
-        # Properly deletes all infinite line widgets and removes them from the OD
+        """Properly deletes all infinite line widgets from a frame and removes them from the OD"""
         for key in list(frame.infiniteLines.keys()):
             self._deleteInfiniteLine(frame, key)
 
     def _deleteInfiniteLine(self, frame, key):
+        """Properly deletes a single infinite line and removes it from the OD"""
         line = frame.infiniteLines.pop(key)
         line.parent()._CcpnGLWidget.removeInfiniteLine(line)
         line.deleteLater()
 
     def simplifySsmDataFromNef(self, ssmTable):
+        """
+        Converts the ssm data that is stored in a NEF file to a useable state. Aka a dense numpy array.
+        Only used when reading from a database entry. Not currently in use.
+        """
         groups = {}
         shiftsCollected = []
         count = 1
@@ -922,8 +952,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.ssmValues = np.pad(relevantArray, [(0, 12 - self.ssmSize), (0, 12 - self.ssmSize)], mode='constant')
 
     def createProtonCountSpinbox(self, frame, multipletFrame, index, grid):
+        """
+        Method for creating a single spinbox that controls proton counts in the ssm layout.
+        This allows for simplification of the ssm gui.
+        Prevents the need for adding the same chemical shift and couplings for multiple spins, such as with methyl groups.
+        """
         # Creates a spinbox to change the proton count for a given multiplet.
         def changeProtonCount():
+            """Callback for the proton count spinbox."""
             count = widget.value()
             protonCounts = frame.protonCounts
             protonCounts[index-1] = count
@@ -941,13 +977,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.spinBoxes[f'ProtonSpinbox-{index}'] = widget
 
     def _createSsmGridSpinbox(self, frame, widgetFrame, row, column, grid):
-        # Creates a spinbox widget for either multiplet center or coupling constant depending on its location in the
-        # real ssm grid. If the widget is for multiplet center and there is an active display, it will call the method
-        # to create the appropriate infinite lines.
+        """
+        Creates a single spinbox that represents a location in the functional ssm grid.
+        Controls chemical shift of a multiplet if row == column.
+        Otherwise it controls a coupling constant between spins [row] and [column].
+        """
         ssmRow = row-1
         ssmColumn = column-1
 
         def changeMultipletCenter():
+            """
+            Callback for the spinbox if row == column.
+            Also calls the production of the appropriate infinite lines.
+            """
             shift = widget.value()
             shifts = frame.ssmShifts
             shifts[ssmRow] = shift
@@ -962,6 +1004,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.spinBoxes[f'ssmList_chemicalShift_{row}'].setValue(shift)
 
         def changeCouplingConstant():
+            """Callback for the spinbox if row != column."""
             coupling = widget.value()
             frame.ssmValues[ssmColumn][ssmRow] = coupling
             frame.ssmValues[ssmRow][ssmColumn] = coupling
@@ -973,13 +1016,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
             elif row < column:
                 frame.spinBoxes[f'ssmGrid_coupling_{row}_{column}'].setValue(coupling)
 
-
+        # Create the spinbox widget.
         widget = DoubleSpinbox(widgetFrame,
                                value=frame.ssmValues[ssmRow][ssmColumn],
                                decimals=4,
                                step=0.0001,
                                grid=grid,
                                gridSpan=(1, 1))
+        # Choose the appropriate callback.
         if row == column:
             multipletId = str(column)
             widget.valueChanged.connect(changeMultipletCenter)
@@ -992,7 +1036,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         return widget
 
     def _guiGridToRealSsm(self, frame):
-        # Converts the values in the spinbox widgets from a simplified view into the true ssm for signal calculation.
+        """Converts the values in the spinbox widgets from a simplified view into the true ssm for signal calculation."""
         multiplets = frame.ssmSize
         guiGrid = frame.ssmValues[:multiplets, :multiplets]
         protonCounts = frame.protonCounts[:multiplets]
@@ -1019,13 +1063,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i + 1}' for i in range(len(ss_matrix))])
 
     def _loadDatabaseEntry(self):
+        """Method for loading a simulation from a database entry. Currently not in use."""
         self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
         self.dialog.exec_()
         fileData = self.nefReader.getNefData(path=self.dialog.selectedFile())
         self._createNewSimulation(fileData=fileData)
 
     def _getValue(self, widget):
-        # Get the current value of the widget:
+        """Get the current value of the widget:"""
         if isinstance(widget, str):
             value = widget
         if not isinstance(widget, Button) and not isinstance(widget, ButtonList):
@@ -1038,19 +1083,27 @@ class CreateDatabaseReferenceModule(CcpnModule):
         return value
 
     def _displayCreated(self, data):
-        # empty callback method reserved for an instance where creating a display needs to notify
+        """Empty callback method reserved for an instance where creating a display needs to notify."""
         pass
 
     def _stripCreated(self, data):
-        # empty callback method reserved for an instance where creating a strip needs to notify
+        """Empty callback method reserved for an instance where creating a strip needs to notify."""
         pass
 
     def _spectrumViewCreated(self, data):
-        """Sets up a QTimer before calling _defferedSpectrumViewCreate.
-        This allows the GUI to finish setting up before """
+        """
+        Callback for the spectrum view creation notifier.
+        Sets up a QTimer before calling _defferedSpectrumViewCreate.
+        This allows the GUI to finish setting up before trying to create any infinite lines.
+        """
         QtCore.QTimer.singleShot(0, partial(self._defferedSpectrumViewCreate, data))
 
     def _defferedSpectrumViewCreate(self, data):
+        """
+        Deffered callback for the spectrum view creation notifier.
+        Checks if the spectrum view is in the spectrum displays widget and if it contains a simulated spectrum.
+        If so, the infinite line method is called.
+        """
         spectrumView = data[Notifier.OBJECT]
         if spectrumView.spectrum in [self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._specParamTabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
             tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
@@ -1064,19 +1117,23 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _peakCreated(self, data):
+        """Empty callback method reserved for an instance where creating a peak needs to notify."""
         # print('peak created')
         pass
 
     def _displayDeleted(self, data):
-        display = data[Notifier.OBJECT]
-        if display == self.display:
-            self.displayPulldown.setIndex(0)
+        """Empty callback method reserved for an instance where deleting a display needs to notify."""
+        pass
 
     def _stripDeleted(self, data):
-        # empty callback method reserved for an instance where deleting a strip a display needs to notify
+        """Empty callback method reserved for an instance where deleting a strip a display needs to notify"""
         pass
 
     def _spectrumViewDeleted(self, data):
+        """
+        Callback for the spectrum view deletion notifier.
+        Handles the proper deletion of the appropriate infinite lines when a spectrum view is deleted.
+        """
         spectrumView = data[Notifier.OBJECT]
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum]
         if len(tabFrames) < 1:
@@ -1098,10 +1155,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     line.deleteLater()
 
     def _peakDeleted(self, data):
+        """Empty callback method reserved for an instance where deleting a peak needs to notify."""
         # print('peak deleted')
         pass
 
     def _peakChanged(self, data):
+        """Empty callback method reserved for an instance where changing a peak needs to notify."""
         # Callback method for if a peak is moved. Idea was to be able to edit the simulations using peak objects but
         # this added a lot of complications.
         # print('peak changed')
@@ -1115,6 +1174,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         #         spinbox.setValue(peak.height)
 
     def _getTabFrames(self):
+        """Convenience method for returning a list of all the currently open tab frames in the module."""
         return [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
 
     def _addInfiniteLinesToDisplay(self, display):
@@ -1126,20 +1186,24 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._addInfiniteLinesToStrip(spectrumView.strip, tabFrame)
 
     def _addInfiniteLinesToStrip(self, strip, tabFrame):
-        # Adds all the infinite lines to a strip.
+        """Adds all the infinite lines to a strip."""
         for key in [key for key in tabFrame.spinBoxes if key.split('_')[1] == 'chemicalShift' and not key.startswith('ssmList')]:
             multipletNum = key.split('_')[-1]
             spinbox = tabFrame.spinBoxes[key]
             self._addNewInfiniteLine(strip, multipletNum, spinbox, tabFrame)
 
     def _addNewInfiniteLine(self, strip, multipletNum, spinbox, tabFrame):
-        # Creates a single infinite line in a given strip. Must also be given a spinbox to manipulate. Index refers to
-        # which multiplet it manipulates and allows the spinbox to find it.
+        """
+        Creates a single infinite line in a given strip.
+        Must also be given a spinbox to manipulate.
+        Index refers to which multiplet it manipulates and allows the spinbox to find it.
+        """
         def lineValueChange():
+            """Callback for moving the infinite line widget."""
             shift = newLineWidget.values
             if spinbox.value() != shift:
                 spinbox.setValue(shift)
-
+        # Create the infinite line widget and set its colour to match the spectrum.
         brush = hexToRgbRatio(tabFrame.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(values=spinbox.value(),
                                                             colour=brush,
@@ -1149,18 +1213,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                             obj=tabFrame.simulatedSpectrum.spectrum,
                                                             orientation='v')
         newLineWidget.valuesChanged.connect(lineValueChange)
-        # Have to create a regionList here to allow the hiding of infinite lines:
-        # See CcpnOpenGLWidgets @visible.setter
-        # newLineWidget._glList would normally take the _regionList from the strip but this is None for some reason.
-        # Commented out for now as this creates a strange error on module close
-        # _regionList = GLVertexArray(numLists=1,
-        #                             renderMode=GLRENDERMODE_REBUILD,
-        #                             blendMode=True,
-        #                             drawMode=GL.GL_QUADS,
-        #                             dimension=2,
-        #                             GLContext=self)
-        # newLineWidget._glList = _regionList
-        # newLineWidget._glList = strip._CcpnGLWidget._regionList
         tabFrame.infiniteLines[f'Line-{strip.id}-{multipletNum}'] = newLineWidget
         if tabFrame.simType == 'Spin System':
             if int(multipletNum) > tabFrame.multipletSpinbox.value():
