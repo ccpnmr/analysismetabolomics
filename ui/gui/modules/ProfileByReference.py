@@ -142,6 +142,7 @@ class ProfileByReferenceModule(CcpnModule):
             showInfo('Info', 'Select database directory location')
             databaseDirectoryPath = getNefDatabase()
             if databaseDirectoryPath is None:
+                showInfo('Info', 'ProfileByReference requires a Database Directory. Download location tbc.')
                 self._closeModule()
             mainWindow.application.preferences.modules.profileByReference.databasePath = databaseDirectoryPath
 
@@ -158,6 +159,13 @@ class ProfileByReferenceModule(CcpnModule):
         self.activeSimulationsTable = None
         self.unsavedChanges = False
         self.firstCallStatus = True
+
+        # Open the spectrum group editor popup if no spectrum groups are made.
+        if len(self.project.spectrumGroups) < 1:
+            from ccpn.ui.gui.lib.MenuActions import _raiseSpectrumGroupEditorPopup
+            _raiseSpectrumGroupEditorPopup(editMode=False, useNone=True)._execOpenItem(mainWindow)
+            if len(self.project.spectrumGroups) < 1:
+                showInfo('Info', 'ProfileByReference requires at least one spectrum group.\nSimulated spectra will not display until at least one spectrum group is created.')
 
         # Set up main tabs for the two halves of the module.
         self.mainTabsWidget = Tabs(self.mainWidget, grid=(0, 0))
