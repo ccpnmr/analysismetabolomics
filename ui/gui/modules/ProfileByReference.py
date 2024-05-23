@@ -156,7 +156,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectra = []
         self.refSpecGroup = None
         self.profileTable = None
-        self.tempProfileTable = None
+        self.tempProfileDataFrame = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
         self.simulationsInProfileTable = None
         self.unsavedChanges = False
         self.firstCallStatus = True
@@ -836,11 +836,33 @@ class ProfileByReferenceModule(CcpnModule):
         self._setUnsavedStatus(True)
 
     def _createNewSimulatedSpectrum(self, spectrumId, simTableRow):
-        """Generate a new simulated spectrum and add its record to the simulationsInProfileTable."""
+        """Generate a new simulated spectrum."""
         fileName = simTableRow['file_name'].iloc[0]
         simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName)
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
         tabFrame.simulationMetaData = simTableRow
+        # Add data to the temporary data frame.
+        # Saves to all the focused spectra
+        for expSpec in self.expSpectra:
+            # Index is always len because it's a new substance by definition.
+            index = len(self.tempProfileDataFrame)
+            # Prep the core sim data in a dictionary.
+            data = {'simulated_spectrum': tabFrame.databaseId,
+                    'origin'            : tabFrame.origin,
+                    'spectrum'          : expSpec.pid,
+                    'substance'         : tabFrame.substance.pid,
+                    'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
+                    'reference_offset'  : tabFrame.simulatedSpectrum.globalShift,
+                    'line_width'        : tabFrame.simulatedSpectrum.widthScale}
+            # Control the variable number of multiplet columns in the temp df.
+            for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
+                if f'multiplet_{i + 1}_center' not in self.tempProfileDataFrame.columns:
+                    self.tempProfileDataFrame[f'multiplet_{i + 1}_center'] = None
+                if f'multiplet_{i + 1}_width' not in self.tempProfileDataFrame.columns:
+                    self.tempProfileDataFrame[f'multiplet_{i + 1}_width'] = None
+                data[f'multiplet_{i + 1}_center'] = multiplet['center']
+            # Add the row to the temp df.
+            self.tempProfileDataFrame.loc[index] = data
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
@@ -1472,7 +1494,6 @@ class ProfileByReferenceModule(CcpnModule):
         profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
         profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
         self.profileTable = profileTable
-        self.tempProfileTable = profileTableData
         self._profileTablePidWidget.setText(profileTable.pid.asString)
 
     def _createNewSimulationsInProfileTable(self):
@@ -1671,7 +1692,7 @@ class ProfileByReferenceModule(CcpnModule):
         if self._profileTablePidWidget.text() != '':
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
-            self.tempProfileTable = self.profileTable._df.copy()
+            self.tempProfileDataFrame = self.profileTable._df.copy()
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
