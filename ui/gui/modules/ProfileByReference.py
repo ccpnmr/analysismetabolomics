@@ -600,6 +600,16 @@ class ProfileByReferenceModule(CcpnModule):
         pass
 
     def _closeTab(self, index):
+        """
+        Method called when a simulation tab is closed.
+        If the tab has a record of unsaved changes, a show save, discard, cancel dialog is produced:
+        Save -      Calls save tab to profile. Adds the simulation line to the sum spectrum stored line.
+        Cancel -    Method returns with no further action.
+        Discard -   Sets temporary record to match the profile table for this substance.
+                    Can be None (aka removed from temp record) in the case of a new and unsaved simulation.
+        Removes any unused infinite lines.
+        Updates the active sim record; for module restoration.
+        """
         tabFrame = self._specParamTabsWidget.widget(index)
         # Check if there are any unsaved changes.
         if any(tabFrame.unsavedChanges.values()):
@@ -611,23 +621,17 @@ class ProfileByReferenceModule(CcpnModule):
             # If save is selected.
             if dialog:
                 self._saveTabToProfile(tabFrame)
-        # If discard is chosen.
-        if any(tabFrame.unsavedChanges.values()):
-            # Remove the simulation from the sims in profile box if there is no saved profile.
-            if tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
-                self.simulationsInProfileTable.data = self.simulationsInProfileTable.data.drop(self.simulationsInProfileTable.data[self.simulationsInProfileTable.data['simulation_id'] == tabFrame.simulatedSpectrumId].index)
-                self.simulationsInProfileTable.data.index = range(len(self.simulationsInProfileTable.data))
-                self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
-            # Revert the simulation shape if the profile has been previously saved.
-            else:
-                self._revertChangesTab(tabFrame, save=True)
-                for expSpec in self.expSpectra:
-                    self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
-        # Update the baseline of the sum spectra if the closed tab was saved.
+                self._updateSumSpectraBaselines(tabFrame)
+            # If discard is selected.
+            if not dialog:
+                # Update the baseline of the sum spectra if the closed tab was saved.
+                if not self.profileTableWidget._df.empty:
+                    if tabFrame.simulatedSpectrumId in list(self.profileTableWidget._df['simulated_spectrum']):
+                        for expSpec in self.expSpectra:
+                            self._revertSimulationChanges(tabFrame, expSpec.pid)
+                        self._updateSumSpectraBaselines(tabFrame)
         else:
-            for expSpec in self.expSpectra:
-                self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + self.interpSimulatedSpectrumToRealSpectrum(tabFrame.simulatedSpectrum.spectrum, expSpec)
-                self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
+            self._updateSumSpectraBaselines(tabFrame)
         self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
         tabFrame.simulatedSpectrum.spectrum.delete()
         self._refreshAllSumSpectra()
@@ -639,6 +643,20 @@ class ProfileByReferenceModule(CcpnModule):
         self._specParamTabsWidget.removeTab(index)
         # Update the record of what simulations are active.
         self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+        # Check module unsavedChange status and update to appropriate.
+        if len(tabFrames) < 1:
+            self._setUnsavedStatus(False)
+        elif any([item for sublist in [list(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames] for item in sublist]):
+            self._setUnsavedStatus(True)
+        else:
+            self._setUnsavedStatus(False)
+
+    def _updateSumSpectraBaselines(self, tabFrame):
+        for expSpec in self.expSpectra:
+            self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + self.interpSimulatedSpectrumToRealSpectrum(tabFrame.simulatedSpectrum.spectrum, expSpec)
+            self.sumSpectra[expSpec.pid].spectrum.setSliceData(self.sumSpectra[expSpec.pid].spectrum.intensities)
+            self.subSpectra[expSpec.pid].spectrum.setSliceData(self.subSpectra[expSpec.pid].spectrum.intensities)
 
     def _spectrumGroupWidgetChanged(self):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
@@ -828,6 +846,8 @@ class ProfileByReferenceModule(CcpnModule):
         if spectrumId not in self.simulationsInProfileTable.data['simulation_id'].tolist():
             tabFrame = self._createNewSimulatedSpectrum(spectrumId, selectedRow)
             self._setUnsavedStatus(True)
+            if self._specParamTabsWidget.count() == 1:
+                self._revertProfileButton.setEnabled(False)
         else:
             tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId, fileName)
             self._setUnsavedStatus(False)
@@ -1076,6 +1096,27 @@ class ProfileByReferenceModule(CcpnModule):
                     self.sumSpectra[expSpec.pid].storedLineshape = self.sumSpectra[expSpec.pid].storedLineshape + tabFrame.simulatedSpectrum.spectrum.intensities
         self._setFrameUnsavedStatus(tabFrame, False)
 
+    def _revertSimulationChanges(self, tabFrame, spectrumId, setGui=False):
+        """
+        Method for reverting changes to the sum spectra from a given simulation.
+        Does not change the GUI of the tab.
+        """
+        simSpec = tabFrame.simulatedSpectrum
+        ptl = self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrumId)].iloc[0]
+        simSpec.spectrum.scale = 10 ** ptl['intensity']
+        simSpec.setGlobalShift(ptl['reference_offset'])
+        simSpec.setGlobalWidthScale(ptl['line_width'])
+        if setGui:
+            with SimulationSuppressor(simSpec):
+                tabFrame.scaleWidget.setValue(ptl['intensity'])
+                tabFrame.referenceOffsetWidget.setValue(ptl['reference_offset'])
+                tabFrame.widthWidget.setValue(ptl['line_width'])
+        for index in range(len(simSpec.multiplets)):
+            simSpec.moveMultiplet(index, ptl[f'multiplet_{index + 1}_center'])
+            if setGui:
+                with SimulationSuppressor(simSpec):
+                    tabFrame.spinBoxes[f'multiplet_{index + 1}_center'].setValue(ptl[f'multiplet_{index + 1}_center'])
+
     def _exportProfile(self):
         """Exports the profile table."""
         pass
@@ -1263,7 +1304,22 @@ class ProfileByReferenceModule(CcpnModule):
 
         def revertChanges():
             """Calls the module-level method to allow Revert All to follow the same route."""
-            self._revertChangesTab(frame)
+            # Loop through each spectrum and reset the simulation values as recorded for that spectrum.
+            for spectrumId in list(self.profileTableWidget._df['spectrum']):
+                setGui = False
+                # Check if the spectrum is the first of the focused spectra.
+                if len(self.spectrumWidget.getSpectra()) > 0:
+                    if self.spectrumWidget.getSpectra()[0].pid == spectrumId:
+                        setGui = True
+                # Call to revert changes. Sets the GUI to the values if it is the first focused spectrum.
+                self._revertSimulationChanges(frame, spectrumId, setGui)
+                self._setFrameUnsavedStatus(frame, spectrumId, False)
+            # Make the changes to the sum and sub spectra
+            self._refreshAllSumSpectra()
+            # Set the temp profile table values and profile table colours.
+            for i in self.tempProfileDataFrame.loc[self.tempProfileDataFrame['simulated_spectrum'] == frame.simulatedSpectrumId].index:
+                self.tempProfileDataFrame.loc[i] = self.profileTable.data.loc[i]
+            self._resetProfileTableColour(frame.simulatedSpectrumId, frame.substance.name)
             # Check if there are any unsaved changes in the module.
             if not self.getProfileUnsavedChangesStatus():
                 self._setUnsavedStatus(False)
@@ -1375,7 +1431,8 @@ class ProfileByReferenceModule(CcpnModule):
                                     text='Revert Changes',
                                     callback=revertChanges,
                                     grid=(0, 1),
-                                    fixedWidth=130)
+                                    fixedWidth=130,
+                                    enabled=False)
         frame.saveButton = Button(buttonsWidget,
                                   text='Save fit',
                                   callback=saveSimulation,
@@ -1444,8 +1501,8 @@ class ProfileByReferenceModule(CcpnModule):
             for j in range(self.profileTableWidget._df.shape[-1]):
                 self.profileTableWidget.setBackground(i, j, None)
         ptci = self.simplifiedProfileTableWidget._df.columns.get_loc(substanceName)
-        for i in range(self.profileTableWidget._df.shape[0]):
-            self.profileTableWidget.setBackground(i, ptci, None)
+        for i in range(self.simplifiedProfileTableWidget._df.shape[0]):
+            self.simplifiedProfileTableWidget.setBackground(i, ptci, None)
 
 
     def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, height=1):

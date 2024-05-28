@@ -127,17 +127,19 @@ class SimulatedSpectrum:
         for multipletId in self.multiplets.index:
             newShift = self.originalMultiplets.loc[multipletId, 'center'] + totalShift
             self.moveMultiplet(multipletId, newShift, update=False)
-        self.setSpectrumLineshape()
+        if self.ssm is not None:
+            self.updateLineshapeFromSpinSystem()
 
     ##################################
     # Multiplet manipulation methods #
     ##################################
 
-    def moveMultiplet(self, multipletId, newShift):
+    def moveMultiplet(self, multipletId, newShift, update=True):
         if self.ssm is not None:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
-            self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
+            if update:
+                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
         else:
             oldShift = self.multiplets.loc[multipletId]['center']
             diff = newShift - oldShift
