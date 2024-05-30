@@ -68,6 +68,7 @@ from ccpn.ui.gui.widgets.HLine import LabeledHLine
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
+from ccpn.ui.gui.widgets.table._TableAdditions import TableMenuABC
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
@@ -419,22 +420,22 @@ class ProfileByReferenceModule(CcpnModule):
         profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
         resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
         # Table widgets.
-        self.profileTableWidget = Table(self.advancedProfileFrame,
-                                        multiSelect=False,
-                                        df=profileTableData,
-                                        grid=(0, 0),
-                                        selectionCallbackEnabled=False,
-                                        actionCallbackEnabled=False,
-                                        borderWidth=4,
-                                        enableSearch=True)
-        self.simplifiedProfileTableWidget = Table(self.simplifiedProfileFrame,
-                                                  multiSelect=False,
-                                                  df=None,
-                                                  grid=(0, 0),
-                                                  selectionCallbackEnabled=False,
-                                                  actionCallbackEnabled=False,
-                                                  borderWidth=4,
-                                                  enableSearch=True)
+        self.profileTableWidget = AdvancedProfileTable(self.advancedProfileFrame,
+                                                       multiSelect=False,
+                                                       df=profileTableData,
+                                                       grid=(0, 0),
+                                                       selectionCallbackEnabled=False,
+                                                       actionCallbackEnabled=False,
+                                                       borderWidth=4,
+                                                       enableSearch=True)
+        self.simplifiedProfileTableWidget = SimplifiedProfileTable(self.simplifiedProfileFrame,
+                                                                   multiSelect=False,
+                                                                   df=None,
+                                                                   grid=(0, 0),
+                                                                   selectionCallbackEnabled=False,
+                                                                   actionCallbackEnabled=False,
+                                                                   borderWidth=4,
+                                                                   enableSearch=True)
         self.simplifiedProfileTableWidget.setObjectName('ResultsTable')
         # Buttons to load and export profiles.
         self.profileButtons = Frame(self.profileFrame,
@@ -1961,13 +1962,222 @@ class SubstanceSelectionTable(Table):
             #   catches singleSelect if doesn't fire from super() - weird
             self.clearSelection()
 
+_REMOVECELL_OPTION = 'Remove Clicked Cell Value'
+_REMOVEROW_OPTION = 'Remove Clicked Row'
+_REMOVECOLUMN_OPTION = 'Remove Clicked Column'
 
-class ProfileTable(Table):
-    def _setSavedState(self, value):
-        self.updateDf(pd.DataFrame(value))
 
-    def _getSaveState(self):
-        return self._df.to_dict()
+class TableCellRemoveValue(TableMenuABC):
+    """Class to handle value removal option on a menu
+    """
+    name = "RemoveValue"
+
+    def addMenuOptions(self, menu: QtWidgets.QMenu):
+        """Add remove-value option to the right-mouse menu
+        """
+        self._removeSelectedCellValue = menu.addAction(_REMOVECELL_OPTION, self._removeSelectedCellValue)
+
+    def setMenuOptions(self, menu: QtWidgets.QMenu):
+        """Update copy-cell option in the right-mouse menu
+        """
+        # disable the copyCell options if not available
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVECELL_OPTION]):
+            actions[0].setEnabled(self._enabled)
+
+    #=========================================================================================
+    # Properties
+    #=========================================================================================
+
+    @property
+    def isEnabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @property
+    def enabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value: bool):
+        """Enable/disable the option.
+
+        :param bool value: enabled True/False
+        """
+        if not isinstance(value, bool):
+            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
+
+        self._enabled = value
+
+    #=========================================================================================
+    # Class methods
+    #=========================================================================================
+
+    pass
+
+    #=========================================================================================
+    # Implementation
+    #=========================================================================================
+
+    def _removeSelectedCellValue(self):
+        """Copy the current cell-value to the clipboard
+        """
+        idx = self._parent.currentIndex()
+        if idx is not None and (data := idx.data()) is not None:
+            print(idx.column())
+            print(idx.row())
+            text = data.strip()
+            print(text)
+
+
+class TableRemoveRow(TableMenuABC):
+    """Class to handle value removal option on a menu
+    """
+    name = "RemoveRow"
+
+    def addMenuOptions(self, menu: QtWidgets.QMenu):
+        """Add remove-row option to the right-mouse menu
+        """
+        self._removeSelectedRow = menu.addAction(_REMOVEROW_OPTION, self._removeSelectedRow)
+
+    def setMenuOptions(self, menu: QtWidgets.QMenu):
+        """Update copy-cell option in the right-mouse menu
+        """
+        # disable the removeRow options if not available
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVEROW_OPTION]):
+            actions[0].setEnabled(self._enabled)
+
+    #=========================================================================================
+    # Properties
+    #=========================================================================================
+
+    @property
+    def isEnabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @property
+    def enabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value: bool):
+        """Enable/disable the option.
+
+        :param bool value: enabled True/False
+        """
+        if not isinstance(value, bool):
+            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
+
+        self._enabled = value
+
+    #=========================================================================================
+    # Class methods
+    #=========================================================================================
+
+    pass
+
+    #=========================================================================================
+    # Implementation
+    #=========================================================================================
+
+    def _removeSelectedRow(self):
+        """Copy the current cell-value to the clipboard
+        """
+        idx = self._parent.currentIndex()
+        if idx is not None and (data := idx.data()) is not None:
+            print(idx.column())
+            print(idx.row())
+            text = data.strip()
+            print(text)
+
+
+class TableRemoveColumn(TableMenuABC):
+    """Class to handle value removal option on a menu
+    """
+    name = "RemoveColumn"
+
+    def addMenuOptions(self, menu: QtWidgets.QMenu):
+        """Add remove-value option to the right-mouse menu
+        """
+        self._removeSelectedColumn = menu.addAction(_REMOVECOLUMN_OPTION, self._removeSelectedColumn)
+
+    def setMenuOptions(self, menu: QtWidgets.QMenu):
+        """Update copy-cell option in the right-mouse menu
+        """
+        # disable the removeColumn options if not available
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVECOLUMN_OPTION]):
+            actions[0].setEnabled(self._enabled)
+
+    #=========================================================================================
+    # Properties
+    #=========================================================================================
+
+    @property
+    def isEnabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @property
+    def enabled(self) -> bool:
+        """Return True if the options are enabled in the table menu
+        """
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value: bool):
+        """Enable/disable the option.
+
+        :param bool value: enabled True/False
+        """
+        if not isinstance(value, bool):
+            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
+
+        self._enabled = value
+
+    #=========================================================================================
+    # Class methods
+    #=========================================================================================
+
+    pass
+
+    #=========================================================================================
+    # Implementation
+    #=========================================================================================
+
+    def _removeSelectedColumn(self):
+        """Copy the current cell-value to the clipboard
+        """
+        idx = self._parent.currentIndex()
+        if idx is not None and (data := idx.data()) is not None:
+            print(idx.column())
+            print(idx.row())
+            text = data.strip()
+            print(text)
+
+
+class SimplifiedProfileTable(Table):
+    def addTableMenuOptions(self, menu):
+        self.rowRemovalMenu = TableRemoveRow(self, True)
+        self.columnRemovalMenu = TableRemoveColumn(self, True)
+        self.cellValueRemovalMenu = TableCellRemoveValue(self, True)
+        self._tableMenuOptions.append(self.rowRemovalMenu)
+        self._tableMenuOptions.append(self.columnRemovalMenu)
+        self._tableMenuOptions.append(self.cellValueRemovalMenu)
+        super().addTableMenuOptions(menu)
+
+
+class AdvancedProfileTable(Table):
+    def addTableMenuOptions(self, menu):
+        self.rowRemovalMenu = TableRemoveRow(self, True)
+        self._tableMenuOptions.append(self.rowRemovalMenu)
+        super().addTableMenuOptions(menu)
 
 
 class SimulationSuppressor:
