@@ -156,7 +156,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.subSpectra = OD()
         self.expSpectrumGroups = []
         self.expSpecGroup = None
-        self.expSpectra = []
         self.refSpecGroup = None
         self.profileTable = None
         self.tempProfileDataFrame = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
@@ -209,12 +208,12 @@ class ProfileByReferenceModule(CcpnModule):
                                                                self.mainWindow,
                                                                grid=(0, 0),
                                                                displayText=[ALL],
-                                                               objectWidgetChangedCallback=self._spectrumWidgetChanged,
                                                                labelText='Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
+        self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
         self.currentSelectedSpectrum = ALL
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
@@ -377,7 +376,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTableTabsWidget.addTab(self.advancedProfileFrame, 'Advanced')
         # Make a pair of dataframes to store the data in. Widgets are visualisations of these.
         profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
-        resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.id for spectrum in self.expSpectra]})
         # Table widgets.
         self.profileTableWidget = AdvancedProfileTable(self.advancedProfileFrame,
                                                        multiSelect=False,
@@ -627,7 +625,6 @@ class ProfileByReferenceModule(CcpnModule):
     #                                     headerEnabled=True, )
 
     def _spectrumWidgetChanged(self):
-        self.expSpectra = self.spectrumWidget.getSpectra()
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         self._setTabWidgetsToMatchRecord()
@@ -704,7 +701,7 @@ class ProfileByReferenceModule(CcpnModule):
         Populates the simulation table widget with the simulation options based on the substance chosen.
         Shows the simulation speech balloon at the point of click.
         """
-        if len(self.expSpectra) == 0:
+        if len(self.spectrumGroupWidget.getSpectra()) == 0:
             return
         selectedRow = self.metabolitesTableWidget.selectedRows()
         pos = QtGui.QCursor().pos()
@@ -790,7 +787,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Stop the sidebar from building and generate sum spectra if they are not already present.
         with rebuildSidebar():
-            for expSpec in self.expSpectra:
+            for expSpec in self.spectrumGroupWidget.getSpectra():
                 if expSpec.pid not in self.sumSpectra.keys():
                     self._generateSubAndSumSpectra(expSpec)
 
@@ -874,12 +871,19 @@ class ProfileByReferenceModule(CcpnModule):
         # Set up the tab.
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database', True)
         for spectrum in self.spectrumGroupWidget.getSpectra():
+            # Re-create the simulation line.
+            dfLine = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == spectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)].iloc[0]
+            simulatedSpectrum.spectrum.scale = 10**dfLine['intensity']
+            simulatedSpectrum.setGlobalShift(dfLine['reference_offset'])
+            simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
+            for index, multiplet in simulatedSpectrum.multiplets.iterrows():
+                simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index + 1}_center'])
             # Add the intensities to the current record
-            tabFrame.currentIntensities[spectrum.pid] = self.sumSpectraArrays[spectrum.pid][tabFrame.simulatedSpectrumId]
+            tabFrame.currentIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
             # Establish the backup intensities.
             tabFrame.backupIntensities[spectrum.pid] = tabFrame.currentIntensities[spectrum.pid]
             tabFrame.unsavedChanges[spectrum.pid] = False
-        # Restore the simulated spectrum to an appropriate shape.
+        # Restore the simulated spectrum to an appropriate shape, aka the first spectrum in the focused spectra.
         if len(self.spectrumWidget.getSpectra()) > 0:
             dfLine = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == spectrumId) & (self.profileTable.data['spectrum'] == self.spectrumWidget.getSpectra()[0].pid)].iloc[0]
             simulatedSpectrum.spectrum.scale = 10 ** dfLine['intensity']
@@ -898,7 +902,7 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             origin = 'database'
             sampleId = f'pure_{metaboliteName}'
-        frequency = round(self.expSpectra[0].spectrometerFrequencies[0] / 10) * 10
+        frequency = round(self.spectrumGroupWidget.getSpectra()[0].spectrometerFrequencies[0] / 10) * 10
         # Todo: fix datatype problem if there is no recorded frequency
         if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
             fileData = self.caller.getFileData(f'{metaboliteName}.nef')
@@ -908,8 +912,8 @@ class ProfileByReferenceModule(CcpnModule):
             self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{metaboliteName}.metabolite'])
             self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
             multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
-            points = len(self.expSpectra[0].positions)
-            limits = (max(self.expSpectra[0].positions), min(self.expSpectra[0].positions))
+            points = len(self.spectrumGroupWidget.getSpectra()[0].positions)
+            limits = (max(self.spectrumGroupWidget.getSpectra()[0].positions), min(self.spectrumGroupWidget.getSpectra()[0].positions))
             simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
                                                                        multiplets=multiplets,
                                                                        signals=signals,
@@ -1208,19 +1212,19 @@ class ProfileByReferenceModule(CcpnModule):
         Aligns all the spectra by picking a central point on the first spectrum and moving all other spectra so that the closest point matches.
         Then adds zeros to the ends of spectra as appropriate to make all positions arrays have similar limits with the same number of points.
         """
-        if len(self.expSpectra) < 1:
+        if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
-        centerTargetPpm = self.expSpectra[0].positions[round(len(self.expSpectra[0].positions) / 2)]
-        for spectrum in self.expSpectra:
+        centerTargetPpm = self.spectrumGroupWidget.getSpectra()[0].positions[round(len(self.spectrumGroupWidget.getSpectra()[0].positions) / 2)]
+        for spectrum in self.spectrumGroupWidget.getSpectra():
             # Align the spectrum by the center point.
             closestPointVal = spectrum.positions[(np.abs(spectrum.positions - centerTargetPpm)).argmin()]
             diff = closestPointVal - centerTargetPpm
             spectrum.positions = spectrum.positions - diff
             # Add zeros to either end.
-            targetMin = min([min(spectrum.positions) for spectrum in self.expSpectra])
+            targetMin = min([min(spectrum.positions) for spectrum in self.spectrumGroupWidget.getSpectra()])
             minDiff = min(spectrum.positions) - targetMin
             zerosToAddBehind = round(minDiff / spectrum.ppmPerPoints[0])
-            targetMax = max([max(spectrum.positions) for spectrum in self.expSpectra])
+            targetMax = max([max(spectrum.positions) for spectrum in self.spectrumGroupWidget.getSpectra()])
             maxDiff = targetMax - max(spectrum.positions)
             zerosToAddFront = round(maxDiff / spectrum.ppmPerPoints[0])
             spectrum.intensities = np.pad(spectrum.intensities, (zerosToAddFront, zerosToAddBehind), 'constant', constant_values=(0, 0))
@@ -1328,7 +1332,7 @@ class ProfileByReferenceModule(CcpnModule):
         frame.infiniteLines = OD()
         frame.substance = self.substance
         frame.databaseId = simulatedSpectrumId
-        frame.unsavedChanges = OD({expSpec.pid: True for expSpec in self.expSpectra})
+        frame.unsavedChanges = OD({expSpec.pid: True for expSpec in self.spectrumGroupWidget.getSpectra()})
         frame.currentIntensities = OD()
         frame.backupIntensities = OD()
         frame.updateActiveRecord = True
@@ -1570,7 +1574,7 @@ class ProfileByReferenceModule(CcpnModule):
             if self.autoScaleHeightWidget.checkBox.isChecked() and tabFrame.simulatedSpectrum.ssm is None:
                 maxPeakId = tabFrame.simulatedSpectrum.signals.loc[tabFrame.simulatedSpectrum.signals['multiplet_id'] == multipletId]['height'].idxmax()
                 maxPeakShift = tabFrame.simulatedSpectrum.signals.loc[maxPeakId]['chemical_shift']
-                heightTarget = np.interp(maxPeakShift, np.flip(self.expSpectra[0].positions), np.flip(self.expSpectra[0].intensities))
+                heightTarget = np.interp(maxPeakShift, np.flip(self.spectrumGroupWidget.getSpectra()[0].positions), np.flip(self.spectrumGroupWidget.getSpectra()[0].intensities))
                 scale = heightTarget / tabFrame.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
                 tabFrame.scaleWidget.setValue(math.log10(scale))
             self._updateActiveRecord(tabFrame.simulatedSpectrumId, f'multiplet_{index}_center', shift, tabFrame)
@@ -1591,8 +1595,8 @@ class ProfileByReferenceModule(CcpnModule):
         def autoFitMultiplet():
             multipletCenter = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
             minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-            minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
+            minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
+            maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
             bestShift = multipletCenter
             bestScore = self._scoreSumSpectrumToReal(minIndex, maxIndex)
             for value in numpy.arange(minShift, maxShift, 0.001):
@@ -1655,7 +1659,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _updateResultsTable(self):
         """Scans through the profileTable and creates the simplified version called resultsTable"""
         if self.simplifiedProfileTableWidget._df.empty:
-            resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.pid for spectrum in self.expSpectra]})
+            resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]})
         else:
             resultsTableData = self.simplifiedProfileTableWidget._df
         for index, row in self.profileTable.data.iterrows():
@@ -1749,7 +1753,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.unsavedChanges = status
 
     def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
-        spectrumId = self.expSpectra[0].pid
+        spectrumId = self.spectrumGroupWidget.getSpectra()[0].pid
         realSpectrumArray = self.project.getByPid(spectrumId).intensities[maxIndex:minIndex]
         sumSpectrumArray = self.sumSpectra[spectrumId].spectrum.intensities[maxIndex:minIndex]
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
@@ -1760,8 +1764,8 @@ class ProfileByReferenceModule(CcpnModule):
     #     scores = []
     #     for center in centers:
     #         minShift, maxShift = (center - 0.05, center + 0.05)
-    #         minIndex = (numpy.abs(self.expSpectra[0].positions - minShift)).argmin()
-    #         maxIndex = (numpy.abs(self.expSpectra[0].positions - maxShift)).argmin()
+    #         minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
+    #         maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
     #         scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
     #     return sum(scores) / len(scores)
 
@@ -1862,7 +1866,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         self._updateResultsTable()
-        for expSpec in self.expSpectra:
+        for expSpec in self.spectrumGroupWidget.getSpectra():
             sumSpec = self.project.application.get(f'{expSpec.pid}_profile_sum')
             subSpec = self.project.application.get(f'{expSpec.pid}_profile_subtraction')
             self.restoreSubAndSumLinks(expSpec, sumSpec, subSpec)
