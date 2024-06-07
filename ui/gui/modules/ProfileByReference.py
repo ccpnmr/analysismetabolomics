@@ -385,6 +385,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                        actionCallbackEnabled=False,
                                                        borderWidth=4,
                                                        enableSearch=True)
+        self.profileTableWidget.pbr = self
         self.simplifiedProfileTableWidget = SimplifiedProfileTable(self.simplifiedProfileFrame,
                                                                    multiSelect=False,
                                                                    df=None,
@@ -393,6 +394,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                                    actionCallbackEnabled=False,
                                                                    borderWidth=4,
                                                                    enableSearch=True)
+        self.simplifiedProfileTableWidget.pbr = self
         self.simplifiedProfileTableWidget.setObjectName('ResultsTable')
         # Buttons to load and export profiles.
         self.profileButtons = Frame(self.profileFrame,
@@ -604,9 +606,13 @@ class ProfileByReferenceModule(CcpnModule):
         self._specParamTabsWidget.removeTab(index)
 
     def _spectrumGroupWidgetChanged(self):
+        """
+        Callback for the spectrum group widget in settings.
+        """
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
+
 
     def _importProfile(self):
         """Placeholder method for when importing profile tables becomes available."""
@@ -995,10 +1001,10 @@ class ProfileByReferenceModule(CcpnModule):
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._saveToProfile(tabFrame, spectrum.pid)
                 self._setBackupIntensitiesToCurrent(tabFrame, spectrum.pid)
-                if not self.profileTableWidget._df.empty:
-                    self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
         self._consolidateSave(tabFrame)
         self._updateTabButtonsStatus(tabFrame)
+        for spectrum in self.spectrumWidget.getSpectra():
+            self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
 
     def _saveAll(self, tabFrame):
         """Save any changes related to all biosample spectra of the tab."""
@@ -1042,7 +1048,27 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = simTableRow.iloc[0]
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         # Derive the simplified profile table from the advanced profile table.
-        self._updateResultsTable()
+        self._refreshSimplifiedResultsTable()
+
+    def _removeRecordFromProfile(self, spectrumPid, simulationId):
+        """Action to remove a record (aka a single cell from the simplified profile table) from the profile."""
+        index = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulationId) & (self.profileTable.data['spectrum'] == spectrumPid)].index[0]
+        self.profileTable.data = self.profileTable.data.drop(index)
+        # Refresh the index.
+        self.profileTable.data.index = range(len(self.profileTable.data))
+        # Update the widget data.
+        self.profileTableWidget.updateDf(self.profileTable.data)
+        # Derive the simplified profile table from the advanced profile table.
+        self._refreshSimplifiedResultsTable()
+        # Set saved statuses if active. Otherwise, remove from the sum spectra.
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrumId == simulationId]
+        if len(tabFrames) > 0:
+            tabFrames[0].unsavedChanges[spectrumPid] = True
+        else:
+            self.sumSpectraArrays[spectrumPid].pop(simulationId)
+            self._refreshSumAndSubSpectrum(self.project.application.get(spectrumPid))
+        # Update the tab buttons.
+        self._updateTabButtonsStatus(tabFrames[0])
 
     def _updateTabButtonsStatus(self, tabFrame):
         """
@@ -1050,16 +1076,21 @@ class ProfileByReferenceModule(CcpnModule):
         If there are any unsaved changes, all buttons are active.
         Unless there is no record in the profile table, wherein the record cannot be reverted.
         """
+        # Enable/disable save and revert all buttons if any/no unsaved changes.
         if any(tabFrame.unsavedChanges.values()):
-            tabFrame.saveFocusedButton.setEnabled(True)
             tabFrame.saveAllButton.setEnabled(True)
-            tabFrame.revertFocusedButton.setEnabled(True)
             tabFrame.revertAllButton.setEnabled(True)
         else:
-            tabFrame.saveFocusedButton.setEnabled(False)
             tabFrame.saveAllButton.setEnabled(False)
-            tabFrame.revertFocusedButton.setEnabled(False)
             tabFrame.revertAllButton.setEnabled(False)
+        # Enable/disable save and revert focused buttons if the unsaved changes are in the focused spectra.
+        if any([tabFrame.unsavedChanges[key] for key in tabFrame.unsavedChanges.keys() if key in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]]):
+            tabFrame.saveFocusedButton.setEnabled(True)
+            tabFrame.revertFocusedButton.setEnabled(True)
+        else:
+            tabFrame.saveFocusedButton.setEnabled(False)
+            tabFrame.revertFocusedButton.setEnabled(False)
+        # Disable revert buttons if there is no record in the profile or there is no profile table.
         if self.profileTable is None:
             tabFrame.revertFocusedButton.setEnabled(False)
             tabFrame.revertAllButton.setEnabled(False)
@@ -1656,19 +1687,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.simulationsInProfileTable = simsInProfileTable
         self._simulationsInProfileTablePidWidget.setText(simsInProfileTable.pid.asString)
 
-    def _updateResultsTable(self):
-        """Scans through the profileTable and creates the simplified version called resultsTable"""
-        if self.simplifiedProfileTableWidget._df.empty:
-            resultsTableData = pd.DataFrame(data={'spectrum': [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]})
-        else:
-            resultsTableData = self.simplifiedProfileTableWidget._df
+    def _refreshSimplifiedResultsTable(self):
+        resultsTableData = pd.DataFrame(data={'spectrum': list(dict.fromkeys(self.profileTable.data['spectrum'].to_list()))})
         for index, row in self.profileTable.data.iterrows():
             expSpec = row['spectrum']
             metabolite = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
-            if expSpec not in resultsTableData['spectrum'].to_list():
-                resultsTableData.loc[len(resultsTableData)] = {'spectrum': expSpec}
-            if metabolite not in resultsTableData.columns:
-                resultsTableData[metabolite] = np.nan
             resultsTableData.loc[resultsTableData['spectrum'] == expSpec, metabolite] = row['intensity']
         self.simplifiedProfileTableWidget.updateDf(resultsTableData)
 
@@ -1865,7 +1888,7 @@ class ProfileByReferenceModule(CcpnModule):
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
-        self._updateResultsTable()
+        self._refreshSimplifiedResultsTable()
         for expSpec in self.spectrumGroupWidget.getSpectra():
             sumSpec = self.project.application.get(f'{expSpec.pid}_profile_sum')
             subSpec = self.project.application.get(f'{expSpec.pid}_profile_subtraction')
@@ -2086,14 +2109,16 @@ class TableCellRemoveValue(TableMenuABC):
     #=========================================================================================
 
     def _removeSelectedCellValue(self):
-        """Copy the current cell-value to the clipboard
+        """Remove the current cell-value from the profile table.
         """
         idx = self._parent.currentIndex()
         if idx is not None and (data := idx.data()) is not None:
-            print(idx.column())
-            print(idx.row())
-            text = data.strip()
-            print(text)
+            if idx.column() == 0:
+                return
+            row = self._parent._df.iloc[idx.row()]
+            substanceName = self._parent._df.columns[idx.column()]
+            simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
+            self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
 
 
 class TableRemoveRow(TableMenuABC):
@@ -2151,15 +2176,18 @@ class TableRemoveRow(TableMenuABC):
     #=========================================================================================
 
     def _removeSelectedRow(self):
-        """Copy the current cell-value to the clipboard
-        """
+        """Remove the current cell-row from the profile table."""
         idx = self._parent.currentIndex()
         if idx is not None and (data := idx.data()) is not None:
-            print(idx.column())
-            print(idx.row())
-            text = data.strip()
-            print(text)
-
+            row = self._parent._df.iloc[idx.row()]
+            # Action for the simplified table.
+            if self._parent.profileTableType == 'Simplified':
+                for substanceName in self._parent._df.columns[1:]:
+                    simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
+                    self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
+            # Action for the advanced table.
+            elif self._parent.profileTableType == 'Advanced':
+                self._parent.pbr._removeRecordFromProfile(row['spectrum'], row['simulated_spectrum'])
 
 class TableRemoveColumn(TableMenuABC):
     """Class to handle value removal option on a menu
@@ -2216,18 +2244,21 @@ class TableRemoveColumn(TableMenuABC):
     #=========================================================================================
 
     def _removeSelectedColumn(self):
-        """Copy the current cell-value to the clipboard
+        """Remove the selected column from the profile table.
         """
         idx = self._parent.currentIndex()
         if idx is not None and (data := idx.data()) is not None:
-            print(idx.column())
-            print(idx.row())
-            text = data.strip()
-            print(text)
+            if idx.column() == 0:
+                return
+            substanceName = self._parent._df.columns[idx.column()]
+            simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
+            for spectrumPid in self._parent._df['spectrum']:
+                self._parent.pbr._removeRecordFromProfile(spectrumPid, simSpecId)
 
 
 class SimplifiedProfileTable(Table):
     def addTableMenuOptions(self, menu):
+        self.profileTableType = 'Simplified'
         self.rowRemovalMenu = TableRemoveRow(self, True)
         self.columnRemovalMenu = TableRemoveColumn(self, True)
         self.cellValueRemovalMenu = TableCellRemoveValue(self, True)
@@ -2239,6 +2270,7 @@ class SimplifiedProfileTable(Table):
 
 class AdvancedProfileTable(Table):
     def addTableMenuOptions(self, menu):
+        self.profileTableType = 'Advanced'
         self.rowRemovalMenu = TableRemoveRow(self, True)
         self._tableMenuOptions.append(self.rowRemovalMenu)
         super().addTableMenuOptions(menu)
