@@ -561,7 +561,22 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _closeTab(self, index):
         """
-        Method called when a simulation tab is closed.
+        Callback for the close tab button.
+        Creates a dialog if there are unsaved changes in the tab.
+        """
+        tabFrame = self._specParamTabsWidget.widget(index)
+        dialog = None
+        # Check if there are any unsaved changes.
+        if any(tabFrame.unsavedChanges.values()):
+            dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(tabFrame.unsavedChanges.keys())}',
+                                           message='Do you want to save changes to the profile?')
+            if dialog is None:
+                return
+        self._closeTabAction(dialog, tabFrame, index)
+
+    def _closeTabAction(self, saveChanges, tabFrame, tabIndex):
+        """
+        Action for closing a simulation tab.
         If the tab has a record of unsaved changes, a show save, discard, cancel dialog is produced:
         Save -      Calls save tab to profile. Adds the simulation line to the sum spectrum stored line.
         Cancel -    Method returns with no further action.
@@ -570,28 +585,20 @@ class ProfileByReferenceModule(CcpnModule):
         Removes any unused infinite lines.
         Updates the active sim record; for module restoration.
         """
-        tabFrame = self._specParamTabsWidget.widget(index)
-        # Check if there are any unsaved changes.
-        if any(tabFrame.unsavedChanges.values()):
-            dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(tabFrame.unsavedChanges.keys())}',
-                                           message='Do you want to save changes to the profile?')
-            # If cancelled.
-            if dialog is None:
-                return
-            # If save is selected.
-            if dialog:
-                self._saveAll(tabFrame)
-            # If discard is selected.
-            if not dialog:
-                # Update the baseline of the sum spectra if the closed tab was saved.
-                if not self.profileTableWidget._df.empty:
-                    if tabFrame.simulatedSpectrumId in list(self.profileTableWidget._df['simulated_spectrum']):
-                        self._revertAll(tabFrame)
-                    else:
-                        self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
+        # If save is selected.
+        if saveChanges:
+            self._saveAll(tabFrame)
+        # If discard is selected.
+        if not saveChanges:
+            # Update the baseline of the sum spectra if the closed tab was saved.
+            if not self.profileTableWidget._df.empty:
+                if tabFrame.simulatedSpectrumId in list(self.profileTableWidget._df['simulated_spectrum']):
+                    self._revertAll(tabFrame)
                 else:
                     self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
-                self._refreshAllSumSpectra()
+            else:
+                self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
+            self._refreshAllSumSpectra()
         # Clean up records of the simulation and delete the simulation spectrum if it is not saved in the profile table.
         self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
         if self.profileTable is None:
@@ -603,7 +610,7 @@ class ProfileByReferenceModule(CcpnModule):
             line = tabFrame.infiniteLines.pop(key)
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
-        self._specParamTabsWidget.removeTab(index)
+        self._specParamTabsWidget.removeTab(tabIndex)
 
     def _spectrumGroupWidgetChanged(self):
         """
@@ -1908,6 +1915,17 @@ class ProfileByReferenceModule(CcpnModule):
         """
         Re-implementation of closeModule function from CcpnModule to unregister notification.
         """
+        # Check for any unsaved changes.
+        dialog = None
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+        if any([any(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames]):
+            dialog = showSaveDiscardCancel(title=f'Unsaved Changes in the module.',
+                                           message='Do you want to save changes to the profile?')
+            if dialog is None:
+                return
+        for tabIndex in range(self._specParamTabsWidget.count()):
+            tabFrame = self._specParamTabsWidget.widget(tabIndex)
+            self._closeTabAction(dialog, tabFrame, tabIndex)
         for notifier in self.notifiers:
             if notifier is not None:
                 notifier.unRegister()
