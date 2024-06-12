@@ -278,6 +278,7 @@ class ProfileByReferenceModule(CcpnModule):
                                             multiSelect=False,
                                             df=df,
                                             grid=(1, 0),
+                                            gridSpan=(1, 2),
                                             selectionCallbackEnabled=False,
                                             actionCallbackEnabled=False,
                                             borderWidth=4,
@@ -285,6 +286,64 @@ class ProfileByReferenceModule(CcpnModule):
                                             enableSearch=True)
         self.metabolitesTableWidget.setEditable(False)
         self.metabolitesTableWidget.clicked.connect(self._selectMetabolite)
+
+        # Widgets for finding simulations based on peaks
+        self.peakFinderWidget = DoubleSpinBoxCompoundWidget(leftFrame,
+                                                            labelText=f'Find substance at:',
+                                                            value=0,
+                                                            decimals=4,
+                                                            step=0.0001,
+                                                            grid=(3, 0),
+                                                            gridSpan=(1, 2),
+                                                            min=0,
+                                                            max=20,
+                                                            hidden=True)
+        self.peakFinderWidget._gridding = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)]
+        rangeLabel = Label(self.peakFinderWidget,
+                           'In range (+/-):')
+        self.peakFinderWidget._addWidget(rangeLabel)
+        rangeLabel.setObjectName(f'RangeSpinbox')
+        rangeSpinbox = DoubleSpinbox(self.peakFinderWidget,
+                                     value=0,
+                                     decimals=4,
+                                     step=0.0001,
+                                     min=0,
+                                     max=1)
+        self.peakFinderWidget._addWidget(rangeSpinbox)
+        rangeSpinbox.setObjectName(f'RangeSpinbox')
+        findButton = Button(self.peakFinderWidget,
+                            'Find',
+                            callback=self._findMetaboliteFromChemicalShift)
+        self.peakFinderWidget._addWidget(findButton)
+        findButton.setObjectName(f'FindButton')
+        resetButton = Button(self.peakFinderWidget,
+                             'Reset Metabolite Table',
+                             callback=self._resetMetaboliteTable)
+        self.peakFinderWidget._addWidget(resetButton)
+        resetButton.setObjectName(f'ResetButton')
+        closeButton = Button(self.peakFinderWidget,
+                             'Close',
+                             callback=self._showFilterByPeakDataFrame)
+        self.peakFinderWidget._addWidget(closeButton)
+        resetButton.setObjectName(f'CloseButton')
+
+        # Add the filter buttons.
+        self.filterByMetaDataButton = Button(parent=leftFrame,
+                                             text='Filter by Metadata',
+                                             grid=(4, 0),
+                                             callback=self._showFilterByMetadataFrame)
+        self.fileterByPeakData = Button(parent=leftFrame,
+                                        text='Filter by Peak Data',
+                                        grid=(4, 1),
+                                        callback=self._showFilterByPeakDataFrame)
+        # Button widget for creating an unknown signal simulation.
+        self.addUnknownSubstanceButton = Button(parent=leftFrame,
+                                                text='Add Unknown Substance',
+                                                grid=(5, 0),
+                                                callback=self._addUnknownSignal)
+        self.addUnknownSubstanceButton.setEnabled(False)
+        self.unknownSignalCount = 0
+
         # Simulation storage table (stores info of metabolites already added to the profile)
         self.simulationsInProfileWidget = Table(rightFrame,
                                                 df=pd.DataFrame(data=None, columns=simulationColumns),
@@ -314,47 +373,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.multipletUpdateStatus = True
         tableSplitter.addWidget(leftFrame)
         tableSplitter.addWidget(rightFrame)
-
-        # Button widget for creating an unknown signal simulation.
-        self.addUnknownSubstanceButton = Button(parent=self._selectionTableWidgets,
-                                                text='Add Unknown Substance',
-                                                grid=(2, 0),
-                                                callback=self._addUnknownSignal)
-        self.addUnknownSubstanceButton.setEnabled(False)
-        self.unknownSignalCount = 0
-
-        # Widgets for finding simulations based on peaks
-        self.peakFinderWidget = DoubleSpinBoxCompoundWidget(self._selectionTableWidgets,
-                                                            labelText=f'Find substance at:',
-                                                            value=0,
-                                                            decimals=4,
-                                                            step=0.0001,
-                                                            grid=(3, 0),
-                                                            min=0,
-                                                            max=20)
-        self.peakFinderWidget._gridding = [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5)]
-        rangeLabel = Label(self.peakFinderWidget,
-                           'In range (+/-):')
-        self.peakFinderWidget._addWidget(rangeLabel)
-        rangeLabel.setObjectName(f'RangeSpinbox')
-        rangeSpinbox = DoubleSpinbox(self.peakFinderWidget,
-                                     value=0,
-                                     decimals=4,
-                                     step=0.0001,
-                                     min=0,
-                                     max=1)
-        self.peakFinderWidget._addWidget(rangeSpinbox)
-        rangeSpinbox.setObjectName(f'RangeSpinbox')
-        findButton = Button(self.peakFinderWidget,
-                            'Find',
-                            callback=self._findMetaboliteFromChemicalShift)
-        self.peakFinderWidget._addWidget(findButton)
-        findButton.setObjectName(f'FindButton')
-        resetButton = Button(self.peakFinderWidget,
-                             'Reset Metabolite Table',
-                             callback=self._resetMetaboliteTable)
-        self.peakFinderWidget._addWidget(resetButton)
-        resetButton.setObjectName(f'ResetButton')
 
         # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
@@ -758,6 +776,19 @@ class ProfileByReferenceModule(CcpnModule):
                                       })
 
         self.simulationTableWidget.updateDf(tableData)
+
+    def _showFilterByMetadataFrame(self):
+        self.metabolitesTableWidget.showSearchSettings()
+        self.peakFinderWidget.hide()
+
+    def _showFilterByPeakDataFrame(self):
+        if self.peakFinderWidget.isHidden():
+            self.peakFinderWidget.show()
+        else:
+            self.peakFinderWidget.hide()
+        if self.metabolitesTableWidget.searchMenu._searchWidget is not None:
+            if self.metabolitesTableWidget.searchMenu._searchWidget.isVisible():
+                self.metabolitesTableWidget.showSearchSettings()
 
     def _addUnknownSignal(self):
         # Call back for creating a simulation object to represent an unknown signal.
