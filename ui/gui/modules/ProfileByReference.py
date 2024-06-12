@@ -1067,7 +1067,11 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _removeRecordFromProfile(self, spectrumPid, simulationId):
         """Action to remove a record (aka a single cell from the simplified profile table) from the profile."""
-        index = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulationId) & (self.profileTable.data['spectrum'] == spectrumPid)].index[0]
+        indices = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulationId) & (self.profileTable.data['spectrum'] == spectrumPid)].index
+        # Catch in case the simplified profile table has a null value -> this is not in the advanced profile table so can't be removed.
+        if len(indices) < 1:
+            return
+        index = indices[0]
         self.profileTable.data = self.profileTable.data.drop(index)
         # Refresh the index.
         self.profileTable.data.index = range(len(self.profileTable.data))
@@ -1937,11 +1941,11 @@ class ProfileByReferenceModule(CcpnModule):
         # Check for any unsaved changes.
         dialog = None
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
-        if any([any(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames]):
-            dialog = showSaveDiscardCancel(title=f'Unsaved Changes in the module.',
-                                           message='Do you want to save changes to the profile?')
-            if dialog is None:
-                return
+        # if any([any(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames]):
+        #     dialog = showSaveDiscardCancel(title=f'Unsaved Changes in the module.',
+        #                                    message='Do you want to save changes to the profile?')
+        #     if dialog is None:
+        #         return
         # Save the sum spectra arrays to the project internal parameters.
         self.project._setInternalParameter(f'{self.pid}_sumSpectraArrays', self.sumSpectraArrays)
         for tabIndex in range(self._specParamTabsWidget.count()):
