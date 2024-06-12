@@ -205,12 +205,30 @@ class ProfileByReferenceModule(CcpnModule):
                             name='Spectra Selection',
                             grid=grid)
         self.spectrumWidgets = mlf.contentsFrame
+        self.spectrumWidgetsLeft = Widget(self.spectrumWidgets,
+                                          setLayout=True,
+                                          grid=(0, 0))
+        self.spectrumWidgetsRight = Widget(self.spectrumWidgets,
+                                           setLayout=True,
+                                           grid=(0, 1))
+        # Spectrum group selection
+        spectrumGroupTexts = [group for group in self.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
+        self.spectrumGroupWidget = Proton1DSpectrumGroupSelectionWidget(self.spectrumWidgetsLeft,
+                                                                        self.mainWindow,
+                                                                        grid=(0, 0),
+                                                                        texts=([ALL] + spectrumGroupTexts),
+                                                                        objectWidgetChangedCallback=self._spectrumGroupWidgetChanged,
+                                                                        labelText='Spectrum Group(s) for Profiling ',
+                                                                        orientation='top',
+                                                                        hAlign=None,
+                                                                        vPolicy=None,
+                                                                        )
         self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
-                                                               self.spectrumWidgets,
+                                                               self.spectrumWidgetsRight,
                                                                self.mainWindow,
                                                                grid=(0, 0),
                                                                displayText=[ALL],
-                                                               labelText='Spectra ')
+                                                               labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
@@ -219,7 +237,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.currentSelectedSpectrum = ALL
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
-        self.spectrumViewNavigationFrame = Widget(self.spectrumWidgets,
+        self.spectrumViewNavigationFrame = Widget(self.spectrumWidgetsRight,
                                                   setLayout=True,
                                                   grid=(0, 1),
                                                   maximumWidth=50)
@@ -465,18 +483,6 @@ class ProfileByReferenceModule(CcpnModule):
         model.rowsInserted.connect(self._databaseDirectoryWidgetChanged)
         model.rowsRemoved.connect(self._databaseDirectoryWidgetChanged)
         self.databaseDirectoryWidget.listWidget.cleared.connect(self._databaseDirectoryWidgetChanged)
-
-        # Spectrum group selection
-        sGrid = _addRow(sGrid)
-        spectrumGroupTexts = [group for group in self.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
-        self.spectrumGroupWidget = Proton1DSpectrumGroupSelectionWidget(self.settingsWidget,
-                                                                        self.mainWindow,
-                                                                        grid=sGrid,
-                                                                        texts=([ALL] + spectrumGroupTexts),
-                                                                        objectWidgetChangedCallback=self._spectrumGroupWidgetChanged,
-                                                                        labelText='Spectrum Group(s)',
-                                                                        hAlign=None,
-                                                                        vPolicy=None)
 
         # Spectrum display selection.
         sGrid = _addRow(sGrid)
