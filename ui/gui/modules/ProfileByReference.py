@@ -1440,6 +1440,8 @@ class ProfileByReferenceModule(CcpnModule):
             value = dfLine['intensity']
         else:
             value = 0
+            if len(self.spectrumWidget.getSpectra()) > 0:
+                value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities))
         frame.scaleWidget = DoubleSpinbox(coreSimulationWidget,
                                           value=value,
                                           decimals=3,
@@ -1515,7 +1517,7 @@ class ProfileByReferenceModule(CcpnModule):
                                            enabled=False,
                                            tipText=str(self.spectrumWidget.getSpectra()))
         frame.saveFocusedButton = Button(buttonsWidget,
-                                         text='Save focused',
+                                         text='Commit focused',
                                          callback=saveFocused,
                                          grid=(0, 2),
                                          fixedWidth=130,
@@ -1527,7 +1529,7 @@ class ProfileByReferenceModule(CcpnModule):
                                        fixedWidth=130,
                                        enabled=False)
         frame.saveAllButton = Button(buttonsWidget,
-                                     text='Save All',
+                                     text='Commit All',
                                      callback=saveAll,
                                      grid=(1, 2),
                                      fixedWidth=130)
