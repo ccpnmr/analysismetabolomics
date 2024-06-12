@@ -1441,7 +1441,11 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             value = 0
             if len(self.spectrumWidget.getSpectra()) > 0:
-                value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities))
+                # Get scale for half the max signal of the spectrum (> 0.1ppm).
+                spec = self.spectrumWidget.getSpectra()[0]
+                zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+                pointChange = round(0.1/spec.ppmPerPoints[0])
+                value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities[0:zeroIndex-pointChange])/2)
         frame.scaleWidget = DoubleSpinbox(coreSimulationWidget,
                                           value=value,
                                           decimals=3,
