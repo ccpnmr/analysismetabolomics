@@ -74,6 +74,8 @@ from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
+from ccpn.ui.gui.widgets.Entry import Entry
+from ccpn.ui.gui.widgets.Font import getFontHeight
 from ccpn.ui.gui.widgets.ListWidget import ListWidget
 from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
@@ -88,6 +90,7 @@ from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import cre
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
+from ccpn.ui.gui.widgets.CompoundBaseWidget import CompoundBaseWidget
 from ccpn.ui.gui.widgets.CompoundWidgets import EntryPathCompoundWidget, CheckBoxCompoundWidget, SpinBoxCompoundWidget, DoubleSpinBoxCompoundWidget, ScientificSpinBoxCompoundWidget, ListCompoundWidget
 from ccpn.core.SpectrumGroup import SpectrumGroup
 from ccpn.core.Spectrum import Spectrum
@@ -151,7 +154,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.current = mainWindow.current
         self.simulatedSpectra = OD()
         self.simulationSpectra = OD()
-        self.sumSpectraArrays = OD()
+        self.sumSpectraArrays = {}
         self.sumSpectra = OD()
         self.subSpectra = OD()
         self.expSpectrumGroups = []
@@ -172,7 +175,7 @@ class ProfileByReferenceModule(CcpnModule):
                 showInfo('Info', 'ProfileByReference requires at least one spectrum group.\nSimulated spectra will not display until at least one spectrum group is created.')
 
         # Set up main tabs for the two halves of the module.
-        self.mainTabsWidget = Tabs(self.mainWidget, grid=(0, 0))
+        self.mainTabsWidget = Tabs(self.mainWidget, setLayout=True, grid=(0, 0))
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
         self.scrollArea.setWidgetResizable(True)
@@ -187,9 +190,8 @@ class ProfileByReferenceModule(CcpnModule):
 
         # setup database metabolite tables
         self.simulator = Simulator(self.project)
-        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.entry.getText())
-        # metabolites = self.caller.execute_query('select * from metabolites')
-        metabolites = self.caller.getDatabaseMetaData()
+        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
+        metabolites = self.caller.metaData
 
         if 'DT:metabolites_table' not in [dataTable.pid for dataTable in self.project.dataTables]:
             self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
@@ -349,7 +351,7 @@ class ProfileByReferenceModule(CcpnModule):
                             name='Active Simulation Parameters',
                             grid=grid)
         self._simParametersFrame = mlf.contentsFrame
-        self._specParamTabsWidget = Tabs(self._simParametersFrame, grid=(0, 0))
+        self._specParamTabsWidget = Tabs(self._simParametersFrame, setLayout=True, grid=(0, 0))
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
@@ -369,7 +371,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Profile table widgets.
         # Set up profile tabs.
-        self.profileTableTabsWidget = Tabs(self.profileFrame, grid=(0, 0))
+        self.profileTableTabsWidget = Tabs(self.profileFrame, setLayout=True, grid=(0, 0))
         self.simplifiedProfileFrame = Frame(self.profileTableTabsWidget, setLayout=True)
         self.advancedProfileFrame = Frame(self.profileTableTabsWidget, setLayout=True)
         self.profileTableTabsWidget.addTab(self.simplifiedProfileFrame, 'Simplified')
@@ -452,20 +454,17 @@ class ProfileByReferenceModule(CcpnModule):
         Creates all the settings widgets
         """
         sGrid = (0, 0)
-
-        # Detabase location reselection.
-        self.databaseDirectoryWidget = EntryPathCompoundWidget(self.settingsWidget,
+        self.databaseDirectoryWidget = MultiPathCompoundWidget(self.settingsWidget,
                                                                self.mainWindow,
                                                                labelText='Database Directory',
-                                                               entryText=databaseDirectoryPath,
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'})
-        sGrid = _addColumn(sGrid)
-        self.databaseUpdateButton = Button(self.settingsWidget,
-                                           self.mainWindow,
-                                           icon=Icon('icons/update'),
-                                           grid=sGrid,
-                                           callback=self._updateDatabasePath)
+        self.databaseDirectoryWidget.listWidget.addItem(databaseDirectoryPath)
+        # handle signals when the items in the databseDirectoryWidget have changed
+        model = self.databaseDirectoryWidget.listWidget.model()
+        model.rowsInserted.connect(self._databaseDirectoryWidgetChanged)
+        model.rowsRemoved.connect(self._databaseDirectoryWidgetChanged)
+        self.databaseDirectoryWidget.listWidget.cleared.connect(self._databaseDirectoryWidgetChanged)
 
         # Spectrum group selection
         sGrid = _addRow(sGrid)
@@ -514,6 +513,13 @@ class ProfileByReferenceModule(CcpnModule):
                                                             labelText='Auto scale with shift',
                                                             checked=False)
 
+        # Add a spacer
+        sGrid = _addRow(sGrid)
+        Spacer(self.settingsWidget,
+               width=1,
+               height=30,
+               grid=sGrid)
+
         # Record keeping widgets
         # These line edit widgets store pids of other objects that are important to the module.
         # These widgets are hidden and are used to reconnect objects to the module upon restoring the module.
@@ -528,6 +534,13 @@ class ProfileByReferenceModule(CcpnModule):
     # Settings Widgets callbacks #
     ##############################
 
+    def _databaseDirectoryWidgetChanged(self):
+        self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
+        metabolites = self.caller.metaData
+        self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
+        self._resetMetaboliteTable()
+        self.mainWindow.application.preferences.modules.profileByReference.databasePath = self.databaseDirectoryWidget.listWidget.getTexts()[0]
+
     def _displayWidgetChanged(self):
         """Handle adding/removing items from display selection
         """
@@ -541,13 +554,6 @@ class ProfileByReferenceModule(CcpnModule):
         if databaseDirectoryPath is None:
             return
         self.databaseLocationLineEdit.setText(databaseDirectoryPath)
-
-    def _updateDatabasePath(self):
-        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.entry.getText())
-        metabolites = self.caller.getDatabaseMetaData()
-        self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
-        self._resetMetaboliteTable()
-        self.mainWindow.application.preferences.modules.profileByReference.databasePath = self.databaseDirectoryWidget.entry.getText()
 
     ##########################
     # Core Widgets Callbacks #
@@ -726,7 +732,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.metaboliteData = selectedRow
         # metabolite_id = selectedRow.metabolite_id.iloc[0]
         if not metaboliteName.startswith('Unknown'):
-            fileData = self.caller.getFileData(f'{metaboliteName}.nef')
+            fileData = self.caller.getFileData(metaboliteName)
             data = self.caller.getSpectraData(fileData)
             self.spectrumData = data
             tableData = data[list(simulationColumns)]
@@ -841,8 +847,8 @@ class ProfileByReferenceModule(CcpnModule):
                     'spectrum'          : spectrumPid,
                     'substance'         : tabFrame.substance.pid,
                     'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
-                    'reference_offset'  : tabFrame.simulatedSpectrum.globalShift,
-                    'line_width'        : tabFrame.simulatedSpectrum.widthScale}
+                    'reference_offset'  : float(tabFrame.simulatedSpectrum.globalShift),
+                    'line_width'        : float(tabFrame.simulatedSpectrum.widthScale)}
             # Control the variable number of multiplet columns in the temp df.
             for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
                 if f'multiplet_{i + 1}_center' not in self.tempProfileDataFrame.columns:
@@ -918,7 +924,7 @@ class ProfileByReferenceModule(CcpnModule):
         frequency = round(self.spectrumGroupWidget.getSpectra()[0].spectrometerFrequencies[0] / 10) * 10
         # Todo: fix datatype problem if there is no recorded frequency
         if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
-            fileData = self.caller.getFileData(f'{metaboliteName}.nef')
+            fileData = self.caller.getFileData(metaboliteName)
             simulationType = fileData[simId]['ccpn_spectrum_type']
             if simulationType != 'spin_system' and origin != 'unknown_substance':
                 frequency = round(float(fileData[simId]['nef_spectrum_dimension'].data[0]['spectrometer_frequency']) / 10) * 10
@@ -1033,8 +1039,10 @@ class ProfileByReferenceModule(CcpnModule):
         for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
             if f'multiplet_{i + 1}_center' not in self.profileTable.data.columns:
                 self.profileTable.data[f'multiplet_{i + 1}_center'] = None
+                self.profileTable.data[f'multiplet_{i + 1}_center'] = self.profileTable.data[f'multiplet_{i + 1}_center'].astype(np.float32)
             if f'multiplet_{i + 1}_width' not in self.profileTable.data.columns:
                 self.profileTable.data[f'multiplet_{i + 1}_width'] = None
+                self.profileTable.data[f'multiplet_{i + 1}_width'] = self.profileTable.data[f'multiplet_{i + 1}_width'].astype(np.float32)
         # Check if the simulation already has a row in the profile table. Get the index for where to save the data.
         if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
             index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
@@ -1345,6 +1353,7 @@ class ProfileByReferenceModule(CcpnModule):
             else:
                 simulatedSpectrum.setSpectrumLineshape()
             simulatedSpectrum.globalShift = shift
+            self._updateActiveRecord(simulatedSpectrumId, 'reference_offset', frame.referenceOffsetWidget.value(), frame)
             self._refreshAllSumSpectra()
 
         def saveFocused():
@@ -1682,7 +1691,16 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
-        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        # profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        profileTableData = pd.DataFrame({'simulated_spectrum': pd.Series(dtype='str'),
+                                         'origin': pd.Series(dtype='str'),
+                                         'spectrum': pd.Series(dtype='str'),
+                                         'substance': pd.Series(dtype='str'),
+                                         'intensity': pd.Series(dtype='float'),
+                                         'reference_offset': pd.Series(dtype='float'),
+                                         'line_width': pd.Series(dtype='str')})
+        # Establish profile table data types to allow saving of the profile table.
+        # profileTableData = profileTableData.astype({'intensity': np.float32, 'reference_offset': np.float32, 'line_width': np.float32})
         profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
         self.profileTable = profileTable
         self._profileTablePidWidget.setText(profileTable.pid.asString)
@@ -1888,6 +1906,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def restoreWidgetsState(self, **widgetsState):
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
+        self.sumSpectraArrays = self.project._getInternalParameter(f'{self.pid}_sumSpectraArrays')
         if self._profileTablePidWidget.text() != '':
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
@@ -1923,6 +1942,8 @@ class ProfileByReferenceModule(CcpnModule):
                                            message='Do you want to save changes to the profile?')
             if dialog is None:
                 return
+        # Save the sum spectra arrays to the project internal parameters.
+        self.project._setInternalParameter(f'{self.pid}_sumSpectraArrays', self.sumSpectraArrays)
         for tabIndex in range(self._specParamTabsWidget.count()):
             tabFrame = self._specParamTabsWidget.widget(tabIndex)
             self._closeTabAction(dialog, tabFrame, tabIndex)
@@ -2049,23 +2070,189 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
 
+class MultiPathCompoundWidget(CompoundBaseWidget):
+    """
+        Compound class comprising a Label and a Entry widget, combined in a CompoundBaseWidget (i.e. a Frame)
 
-class SubstanceSelectionTable(Table):
-    def mousePressEvent(self, e: QtGui.QMouseEvent) -> None:
-        """Handle mouse-press event so that double-click keeps any multi-selection
+          orientation       widget layout
+          ------------      ------------------------
+          left:             Label       Entry
+
+          right:            Entry       Label
+
+          top:              Label
+                            Entry
+
+          bottom:           Entry
+                            Label
+
         """
-        # doesn't respond in double-click interval - minor behaviour change to ExtendedSelection
-        self._currentIndex = self.indexAt(e.pos())
-        row, col = self.rowAt(e.pos().y()), self.columnAt(e.pos().x())
+    layoutDict = dict(
+            # grid positions for label, entry and listWidget for the different orientations
+            left=[(0, 0), (0, 1), (1, 1)],
+            centreLeft=[(1, 0), (0, 1), (1, 1)],
+            right=[(0, 1), (0, 0), (1, 0)],
+            centreRight=[(1, 1), (0, 0), (1, 0)],
+            top=[(0, 0), (1, 0), (2, 0)],
+            bottom=[(2, 0), (0, 0), (1, 0)],
+            horizontal=[(0, 0), (0, 1), (0, 2)],
+            )
 
-        # user can click in the blank space under the table
-        self._clickedInTable = bool(self._currentIndex)
+    def __init__(self, parent=None, mainWindow=None,
+                 showBorder=False, orientation='left',
+                 minimumWidths=None, maximumWidths=None, fixedWidths=None,
+                 labelText='', entryText='', callback=None, default=None, editable=True,
+                 sizeAdjustPolicy=None, compoundKwds=None, tipText=None,
+                 defaults=None, uniqueList=True, objectName='',
+                 **kwds):
+        """
+                :param parent: parent widget
+                :param showBorder: flag to display the border of Frame (True, False)
+                :param orientation: flag to determine the orientation of the labelText relative to the Entry widget.
+                                    Allowed values: 'left', 'right', 'top', 'bottom'
+                :param minimumWidths: tuple of two values specifying the minimum width of the Label and Entry widget, respectively
+                :param maximumWidths: tuple of two values specifying the maximum width of the Label and Entry widget, respectively
+                :param labelText: Text for the Label
+                :param callback: (optional) callback for the Entry
+                :param default: (optional) initial text of the Entry
+                :param editable: (optional) set Entry to editable
+                :param kwds: (optional) keyword, value pairs for the gridding of Frame
+                """
 
-        super().mousePressEvent(e)
-        if row < 0 or col < 0:
-            # clicked outside the valid cells of the table
-            #   catches singleSelect if doesn't fire from super() - weird
-            self.clearSelection()
+        CompoundBaseWidget.__init__(self, parent=parent, layoutDict=self.layoutDict, orientation=orientation,
+                                    showBorder=showBorder, **kwds)
+
+        compoundKwds = compoundKwds or {}
+        self.label = Label(parent=self, text=labelText, vAlign='center')
+        self._addWidget(self.label)
+        if tipText:
+            self.label.setToolTip(tipText)
+
+        self.entry = LineEditButtonDialog(parent=self, textLineEdit=entryText, **compoundKwds)
+        self.entry.lineEdit.returnPressed.connect(self.addLineText)
+        self._addWidget(self.entry)
+        self.listWidget = ListWidget(parent=self, callback=callback,
+                                     objectName=objectName,
+                                     **(compoundKwds or {}))
+        # self.listWidget.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        self._uniqueList = uniqueList
+        self._addWidget(self.listWidget)
+
+        if default is not None:
+            self.setText(default)
+
+        if minimumWidths is not None:
+            self.setMinimumWidths(minimumWidths)
+
+        if maximumWidths is not None:
+            self.setMinimumWidths(maximumWidths)
+
+        if fixedWidths is not None:
+            self.setFixedWidths(fixedWidths)
+
+        if sizeAdjustPolicy is not None:
+            self.Entry.setSizeAdjustPolicy(sizeAdjustPolicy)
+
+        # if spacer:
+        #     Spacer(self, getFontHeight() + 8, 5,
+        #            QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed, grid=(0, 2))
+
+    def getText(self):
+        """Convenience: Return text of Entry"""
+        return self.entry.getText()
+
+    def setText(self, text):
+        """Convenience: set text of Entry"""
+        self.entry.setText(text)
+
+    def _getSaveState(self):
+        """
+        Internal. Called for saving/restoring the widget state.
+        """
+        return self.getText()
+
+    def _setSavedState(self, value):
+        """
+        Internal. Called for saving/restoring the widget state.
+        """
+        return self.setText(value)
+
+    def addLineText(self):
+        if os.path.isdir(self.entry.lineEdit.text()):
+            self.addText(self.entry.lineEdit.text())
+
+    def clearList(self):
+        self.listWidget._deleteAll()
+
+    def select(self, item, blockSignals=False):
+        """Convenience: Set item in Pulldown; works with text or item"""
+        if blockSignals:
+            with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
+                self.pulldownList.select(item)
+        else:
+            self.pulldownList.select(item)
+
+    def setIndex(self, index, blockSignals=False):
+        """Convenience: set item in Pulldown by index"""
+
+        if blockSignals:
+            with self.blockWidgetSignals():
+                self.pulldownList.setIndex(index)
+        else:
+            self.pulldownList.setIndex(index)
+
+    def setLabelText(self, label):
+        """Set the text for the list widget label
+        """
+        self.label.setText(label)
+
+    def setTexts(self, ll: list = []):
+        self.listWidget.clear()
+        for i in ll:
+            if isinstance(i, str):
+                self.listWidget.addItem(i)
+
+    def modifyListWidgetTexts(self, texts):
+        """Modify the listWidget texts, with signal-blocking
+        """
+        with self.blockWidgetSignals():
+            self.setTexts(texts)
+
+    def getTexts(self):
+        """Convenience: Return list of texts in listWidget"""
+        return [self.listWidget.item(i).text() for i in range(self.listWidget.count())]
+
+    def addText(self, text):
+        """Convenience: Add text to listWidget"""
+        if text is None:
+            return
+        if self._uniqueList and text in self.getTexts():
+            return
+        self.listWidget.addItem(text)
+
+    def removeTexts(self, texts, blockSignals=False):
+        """Convenience: Remove texts to listWidget"""
+        if blockSignals:
+            with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, self.listWidget]):
+                self.listWidget.removeTexts(texts)
+        else:
+            self.listWidget.removeTexts(texts)
+
+    def renameText(self, oldText, newText):
+        self.listWidget.renameItem(oldText, newText)
+
+    def _addToListWidget(self, item):
+        """Callback for Pulldown, adding the selcted item to the listWidget"""
+
+        if item is not None and self.pulldownList.getSelectedIndex() != 0:
+            self.addText(item)
+
+        # reset to first > select-to-add < entry
+        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
+            self.pulldownList.setIndex(0)
+        if self.pulldownListAdditionalCallback:
+            self.pulldownListAdditionalCallback()
+
 
 _REMOVECELL_OPTION = 'Remove Clicked Cell Value'
 _REMOVEROW_OPTION = 'Remove Clicked Row'
@@ -2206,6 +2393,7 @@ class TableRemoveRow(TableMenuABC):
             # Action for the advanced table.
             elif self._parent.profileTableType == 'Advanced':
                 self._parent.pbr._removeRecordFromProfile(row['spectrum'], row['simulated_spectrum'])
+
 
 class TableRemoveColumn(TableMenuABC):
     """Class to handle value removal option on a menu

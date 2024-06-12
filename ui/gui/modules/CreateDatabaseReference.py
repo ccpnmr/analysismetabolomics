@@ -555,6 +555,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
             self._specParamTabsWidget.removeTab(index)
+        self._specParamTabsWidget.removeTab(index)
 
     def setupSsmWidgets(self, frame, fileData):
         """
@@ -898,7 +899,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     frame.spinBoxes[f'peakList_peak_chemicalShift_{peakId}'].setValue(peak.position[0])
                     frame.spinBoxes[f'peakList_peak_height_{peakId}'].setValue(peak.height/10**frame.scaleWidget.value())
 
-    def _deleteAllInfiniteLines(self):
+    def _clearAllInfiniteLines(self):
         """Properly deletes all infinite line widgets from all frames and removes them from the ODs."""
         for frame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._deleteFrameInfiniteLines(frame)

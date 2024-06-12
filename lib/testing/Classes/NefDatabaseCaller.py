@@ -40,53 +40,68 @@ from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
 
 
 class NefDatabaseCaller:
-    def __init__(self, project, directoryPath):
-        if not isinstance(directoryPath, str):
-            raise ValueError(f'Database directory path is an improper type. Need: str. Got: {type(directoryPath)}')
-        self.directoryPath = Path(directoryPath)
+    def __init__(self, project, directoryPaths):
+        for directoryPath in directoryPaths:
+            if not isinstance(directoryPath, str):
+                raise ValueError(f'Database directory path is an improper type. Need: str. Got: {type(directoryPath)}')
         self.nefReader = CcpnNefReader(project.application)
         self.nefReader.project = project
-        if not any([file.endswith('.nef') for file in os.listdir(self.directoryPath)]):
-            raise Exception('No NEF files were found in the chosen directory.')
-        if 'metabolites.json' not in os.listdir(self.directoryPath):
-            print('No metabolites.json file found in directory. Creating a metabolites.json file...')
-            self.refreshDatabaseMetaDataFile()
-            print('Done.')
-        with open(self.directoryPath.joinpath('metabolites.json')) as file:
-            self.metaData = json.load(file)
-        if 'peaks.json' not in os.listdir(self.directoryPath):
-            print('No peaks.json file found in directory. Creating a peaks.json file...')
-            self.refreshDatabasePeakData()
-            print('Done.')
-        if any([os.stat(self.directoryPath.joinpath(filepath)).st_mtime > os.stat(self.directoryPath.joinpath('metabolites.json')).st_mtime for filepath in os.listdir(self.directoryPath) if filepath not in ['metabolites.json', 'peaks.json']]):
-            print('New files detected in database directory. Refreshing metadata files...')
-            self.refreshDatabaseMetaDataFile()
-            self.refreshDatabasePeakData()
-            print('Done.')
-        with open(self.directoryPath.joinpath('peaks.json')) as file:
-            self.peaksData = json.load(file)
+        self._setUpData(directoryPaths)
 
-    ############################
-    # Loading from NEF methods #
-    ############################
+    def _setUpData(self, directoryPaths):
+        self.directoryPaths = [Path(directoryPath) for directoryPath in directoryPaths]
+        self.metaDataDict = {}
+        self.peaksDataDict = {}
+        for directoryPath in self.directoryPaths:
+            if not any([file.endswith('.nef') for file in os.listdir(directoryPath)]):
+                print(f'No NEF files were found in {directoryPath}.')
+                continue
+                # raise Exception(f'No NEF files were found in {directoryPath}.')
+            if 'metabolites.json' not in os.listdir(directoryPath):
+                print(f'No metabolites.json file found in {directoryPath}. Creating a metabolites.json file...')
+                self.refreshDatabaseMetaDataFile(directoryPath)
+                print('Done.')
+            with open(directoryPath.joinpath('metabolites.json')) as file:
+                metaData = json.load(file)
+                for key in metaData.keys():
+                    metaData[key]['directory_path'] = str(directoryPath)
+                self.metaDataDict = self.metaDataDict | metaData
+            if 'peaks.json' not in os.listdir(directoryPath):
+                print(f'No peaks.json file found in {directoryPath}. Creating a peaks.json file...')
+                self.refreshDatabasePeakData(directoryPath)
+                print('Done.')
+            if any([os.stat(directoryPath.joinpath(filepath)).st_mtime > os.stat(directoryPath.joinpath('metabolites.json')).st_mtime for filepath in os.listdir(directoryPath) if filepath not in ['metabolites.json', 'peaks.json']]):
+                print(f'New files detected in database {directoryPath}. Refreshing metadata files...')
+                self.refreshDatabaseMetaDataFile(directoryPath)
+                self.refreshDatabasePeakData(directoryPath)
+                print('Done.')
+            with open(directoryPath.joinpath('peaks.json')) as file:
+                peaksData = json.load(file)
+                self.peaksDataDict = self.peaksDataDict | peaksData
+        df = pd.DataFrame(self.metaDataDict).transpose().sort_index()
+        columns = list(df.columns)
+        df['name'] = df.index
+        self.metaData = df[['name'] + columns]
 
     def getDatabaseMetaData(self):
         """Retrieves the metadata from the json file and returns it in a dataframe."""
-        with open(self.directoryPath.joinpath('metabolites.json')) as file:
-            metadata = json.load(file)
+        for directoryPath in self.directoryPaths:
+            with open(directoryPath.joinpath('metabolites.json')) as file:
+                metadata = json.load(file)
+                self.metaDataExample = metadata
         df = pd.DataFrame(metadata).transpose().sort_index()
         columns = list(df.columns)
         df['name'] = df.index
         return df[['name'] + columns]
 
-    def refreshDatabaseMetaDataFile(self):
+    def refreshDatabaseMetaDataFile(self, directoryPath):
         """Regenerates the json metadata file in the database directory. Called if the metadata file isn't found."""
-        files = [file for file in os.listdir(self.directoryPath) if file.endswith('.nef')]
+        files = [file for file in os.listdir(directoryPath) if file.endswith('.nef')]
         if 'metabolites.json' in files:
             files.remove('metabolites.json')
         jsonDict = {}
         for file in files:
-            fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
+            fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
             ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
             jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
                                      'inchi'            : ssf['inchi'],
@@ -97,12 +112,12 @@ class NefDatabaseCaller:
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
-        with open(self.directoryPath.joinpath('metabolites.json'), "w") as outfile:
+        with open(directoryPath.joinpath('metabolites.json'), "w") as outfile:
             outfile.write(json_object)
 
-    def getDatabasePeakData(self):
+    def getDatabasePeakData(self, directoryPath):
         """Retrieves the peak data from the peak file and returns a dataframe"""
-        with open(self.directoryPath.joinpath('peaks.json')) as file:
+        with open(directoryPath.joinpath('peaks.json')) as file:
             peaksData = json.load(file)
         # df = pd.DataFrame(peaksData).transpose().sort_index()
         # columns = list(df.columns)
@@ -110,14 +125,14 @@ class NefDatabaseCaller:
         # return df[['name'] + columns]
         return peaksData
 
-    def refreshDatabasePeakData(self):
+    def refreshDatabasePeakData(self, directoryPath):
         """Regenerates the peak file in the database directory. Called if the peak file isn't found."""
-        files = [file for file in os.listdir(self.directoryPath) if file.endswith('.nef')]
+        files = [file for file in os.listdir(directoryPath) if file.endswith('.nef')]
         if 'peaks.json' in files:
             files.remove('peaks.json')
         jsonDict = {}
         for file in files:
-            fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
+            fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
             ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
             jsonDict[ssf['name']] = []
             spectra = self.getSpectraData(fileData)
@@ -128,12 +143,12 @@ class NefDatabaseCaller:
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
-        with open(self.directoryPath.joinpath('peaks.json'), "w") as outfile:
+        with open(directoryPath.joinpath('peaks.json'), "w") as outfile:
             outfile.write(json_object)
 
-    def getDatabaseMultipletData(self):
+    def getDatabaseMultipletData(self, directoryPath):
         """Retrieves the multiplet data from the peak file and returns a dataframe"""
-        with open(self.directoryPath.joinpath('multiplets.json')) as file:
+        with open(directoryPath.joinpath('multiplets.json')) as file:
             multipletsData = json.load(file)
         # df = pd.DataFrame(peaksData).transpose().sort_index()
         # columns = list(df.columns)
@@ -141,14 +156,14 @@ class NefDatabaseCaller:
         # return df[['name'] + columns]
         return multipletsData
 
-    def refreshDatabaseMultipletData(self):
+    def refreshDatabaseMultipletData(self, directoryPath):
         """Regenerates the multiplet file in the database directory. Called if the multiplet file isn't found."""
-        files = os.listdir(self.directoryPath)
+        files = os.listdir(directoryPath)
         if 'multiplets.json' in files:
             files.remove('multiplets.json')
         jsonDict = {}
         for file in files:
-            fileData = self.nefReader.getNefData(path=self.directoryPath.joinpath(file))
+            fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
             spectra = self.getSpectraData(fileData)
             for spectrumId in spectra['simulation_id']:
                 multipletData = self.getMultipletData(fileData, spectrumId)
@@ -157,12 +172,13 @@ class NefDatabaseCaller:
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
-        with open(self.directoryPath.joinpath('multiplets.json'), "w") as outfile:
+        with open(directoryPath.joinpath('multiplets.json'), "w") as outfile:
             outfile.write(json_object)
 
-    def getFileData(self, fileName):
+    def getFileData(self, substanceName):
         """Gets the data object from a NEF file."""
-        filePath = self.directoryPath.joinpath(fileName)
+        directoryPath = Path(self.metaDataDict[substanceName]['directory_path'])
+        filePath = directoryPath.joinpath(f'{substanceName}.nef')
         fileData = self.nefReader.getNefData(path=filePath)
         return fileData
 
