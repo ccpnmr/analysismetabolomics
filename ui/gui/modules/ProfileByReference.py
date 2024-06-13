@@ -856,7 +856,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId, fileName, spectrum)
             self._displayWidgetChanged()
             self._setUnsavedStatus(False)
-        tabFrame.simulationMetaData = selectedRow
+        tabFrame.simulationMetaData = selectedRow.iloc[0]
 
         # Apply the new changes to the sum and sub spectra.
         self._refreshAllSumSpectra()
@@ -1095,7 +1095,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTableWidget.updateDf(self.profileTable.data)
         # Add a line to the Simulations in Profile table to allow easy simulation recovery, if not already present.
         simTableRow = tabFrame.simulationMetaData
-        if simTableRow['simulation_id'].iloc[0] not in list(self.simulationsInProfileTable.data['simulation_id']):
+        if simTableRow['simulation_id'] not in list(self.simulationsInProfileTable.data['simulation_id']):
             simTableRow.insert(0, 'spectrum_pid', [tabFrame.simulatedSpectrum.spectrum.pid], True)
             self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = simTableRow.iloc[0]
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
