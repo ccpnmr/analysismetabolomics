@@ -1101,6 +1101,8 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         # Derive the simplified profile table from the advanced profile table.
         self._refreshSimplifiedResultsTable()
+        # Save the arrays to internal.
+        self._saveArraysToInternal()
 
     def _removeRecordFromProfile(self, spectrumPid, simulationId):
         """Action to remove a record (aka a single cell from the simplified profile table) from the profile."""
@@ -1357,17 +1359,17 @@ class ProfileByReferenceModule(CcpnModule):
             self.scores = scores
             frame.scaleWidget.setValue(bestScale)
 
-        def frequencyChange():
-            """Sets the frequency of the current simulation.
-            Is not used unless the simulation is spin-system-based."""
-            if self.callBackSuppression:
-                return
-            if simulatedSpectrum is not None:
-                frequency = frame.frequencyWidget.value()
-                simulatedSpectrum.setFrequency(frequency)
-                self._refreshAllSumSpectra()
-                # self._setUnsavedStatus(True)
-                # self._setFrameUnsavedStatus(frame, True)
+        # def frequencyChange():
+        #     """Sets the frequency of the current simulation.
+        #     Is not used unless the simulation is spin-system-based."""
+        #     if self.callBackSuppression:
+        #         return
+        #     if simulatedSpectrum is not None:
+        #         frequency = frame.frequencyWidget.value()
+        #         simulatedSpectrum.setFrequency(frequency)
+        #         self._refreshAllSumSpectra()
+        #         # self._setUnsavedStatus(True)
+        #         # self._setFrameUnsavedStatus(frame, True)
 
         def referenceOffsetChange():
             """
@@ -1436,93 +1438,106 @@ class ProfileByReferenceModule(CcpnModule):
                 restore = False
 
         # Create the frame to hold the spectrum-wide parameters
-        coreSimulationWidget = Frame(frame,
-                                     setLayout=True,
-                                     grid=(0, 0))
-        LabeledHLine(coreSimulationWidget,
+        spectrumWideParametersWidget = Frame(frame,
+                                             setLayout=True,
+                                             grid=(0, 0))
+        LabeledHLine(spectrumWideParametersWidget,
                      grid=(0, 0),
-                     gridSpan=(1, 4),
+                     gridSpan=(1, 2),
                      colour=getColours()[DIVIDER],
                      text='Spectrum-Wide Parameters',
                      bold=True)
-        # Create the peak width widgets
-        label = Label(coreSimulationWidget,
-                      text='Peak Width (Hz) ',
+
+        # Adds widgets for the simulated spectrum frequency.
+        label = Label(spectrumWideParametersWidget,
+                      text='Spectrometer Frequency (MHz)',
                       grid=(1, 0))
+        label = Label(spectrumWideParametersWidget,
+                      text=f'{simulatedSpectrum.frequency}',
+                      grid=(1,1))
         label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        if restore:
-            value = dfLine['line_width']
-        else:
-            value = self.defaultWidthWidget.doubleSpinBox.value()
-        frame.widthWidget = DoubleSpinbox(coreSimulationWidget,
-                                          value=value,
-                                          decimals=1,
-                                          step=0.1,
-                                          grid=(1, 1),
-                                          minimum=0.1,
-                                          maximum=5,
-                                          callback=widthChange)
+        # frame.frequencyWidget = DoubleSpinbox(spectrumWideParametersWidget,
+        #                                       value=simulatedSpectrum.frequency,
+        #                                       decimals=1,
+        #                                       step=10,
+        #                                       grid=(2, 1),
+        #                                       minimum=10,
+        #                                       maximum=1200,
+        #                                       callback=frequencyChange)
+        # if simulatedSpectrum.ssm is None:
+        #     frame.frequencyWidget.setEnabled(False)
+
         # Create the scale widgets
-        label = Label(coreSimulationWidget,
+        label = Label(spectrumWideParametersWidget,
                       text='Scale (10^n) ',
-                      grid=(1, 2))
+                      grid=(2, 0))
         label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         if restore:
             value = dfLine['intensity']
         else:
             value = 0
-            if len(self.spectrumWidget.getSpectra()) > 0:
-                # Get scale for half the max signal of the spectrum (> 0.1ppm).
-                spec = self.spectrumWidget.getSpectra()[0]
-                zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
-                pointChange = round(0.1/spec.ppmPerPoints[0])
-                value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities[0:zeroIndex-pointChange])/2)
-        frame.scaleWidget = DoubleSpinbox(coreSimulationWidget,
+            # if len(self.spectrumWidget.getSpectra()) > 0:
+            #     # Get scale for half the max signal of the spectrum (> 0.1ppm).
+            #     spec = self.spectrumWidget.getSpectra()[0]
+            #     zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+            #     pointChange = round(0.1 / spec.ppmPerPoints[0])
+            #     value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities[0:zeroIndex - pointChange]) / 2)
+        frame.scaleWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                           value=value,
                                           decimals=3,
                                           step=0.001,
-                                          grid=(1, 3),
+                                          grid=(2, 1),
                                           minimum=-10,
                                           maximum=10,
                                           callback=scaleChange)
-        # Adds widgets for the simulated spectrum frequency.
-        # This widget is disabled unless the simulation is spin-system-based.
-        label = Label(coreSimulationWidget,
-                      text='Spectrometer Frequency (MHz) ',
-                      grid=(2, 0))
-        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        frame.frequencyWidget = DoubleSpinbox(coreSimulationWidget,
-                                          value=simulatedSpectrum.frequency,
-                                          decimals=1,
-                                          step=10,
-                                          grid=(2, 1),
-                                          minimum=10,
-                                          maximum=1200,
-                                          callback=frequencyChange)
-        if simulatedSpectrum.ssm is None:
-            frame.frequencyWidget.setEnabled(False)
+
         # Adds widgets for the simulated spectrum reference offset.
-        label = Label(coreSimulationWidget,
+        label = Label(spectrumWideParametersWidget,
                       text='Reference Offset (ppm) ',
-                      grid=(2, 2))
+                      grid=(3, 0))
         label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         if restore:
             value = dfLine['reference_offset']
         else:
             value = 0
-        frame.referenceOffsetWidget = DoubleSpinbox(coreSimulationWidget,
+        frame.referenceOffsetWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                                     value=value,
                                                     decimals=4,
                                                     step=0.0001,
-                                                    grid=(2, 3),
+                                                    grid=(3, 1),
                                                     minimum=-10,
                                                     maximum=10,
                                                     callback=referenceOffsetChange)
+
+        # Create the peak width widgets
+        label = Label(spectrumWideParametersWidget,
+                      text='Peak Width (Hz) ',
+                      grid=(4, 0))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        if restore:
+            value = dfLine['line_width']
+        else:
+            value = self.defaultWidthWidget.doubleSpinBox.value()
+        frame.widthWidget = DoubleSpinbox(spectrumWideParametersWidget,
+                                          value=value,
+                                          decimals=1,
+                                          step=0.1,
+                                          grid=(4, 1),
+                                          minimum=0.1,
+                                          maximum=5,
+                                          callback=widthChange)
+
+        # Spacer(frame,
+        #        width=10,
+        #        height=10,
+        #        grid=(0, 1),
+        #        hPolicy='Fixed',
+        #        vPolicy='Fixed')
+        frame.layout().setSpacing(20)
         # Create the frame for holding the multiplet and peak-related manipulation widgets.
         frame.multipletsWidget = Frame(frame,
                                        setLayout=True,
-                                       grid=(4, 0),
-                                       gridSpan=(1, 2))
+                                       grid=(0, 1))
         LabeledHLine(frame.multipletsWidget,
                      grid=(0, 0),
                      gridSpan=(1, 2),
@@ -1536,10 +1551,17 @@ class ProfileByReferenceModule(CcpnModule):
         # Calls _createMultipletWidgets for each multiplet in the given substance spectrum.
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database', dfLine)
+        Spacer(frame,
+               width=1,
+               height=10,
+               grid=(1, 0),
+               hPolicy='Minimum',
+               vPolicy='Minimum')
         # Add the profiling save buttons.
         buttonsWidget = Widget(frame,
                                setLayout=True,
-                               grid=(5, 0))
+                               grid=(2, 0),
+                               gridSpan=(1, 3))
         Spacer(buttonsWidget,
                width=1,
                height=1,
@@ -1552,7 +1574,7 @@ class ProfileByReferenceModule(CcpnModule):
                                            enabled=False,
                                            tipText=str(self.spectrumWidget.getSpectra()))
         frame.saveFocusedButton = Button(buttonsWidget,
-                                         text='Commit focused',
+                                         text='Commit Focused',
                                          callback=saveFocused,
                                          grid=(0, 2),
                                          fixedWidth=130,
@@ -1791,17 +1813,21 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _generateSubAndSumSpectra(self, expSpec, sumSpec=None, subSpec=None):
         """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
+        # Create the sum and sub spectra.
         sumSpecSim = self.simulator.flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_sum',
                                                              spectrum=expSpec)
         sumSpecSim.expSpec = expSpec
         sumSpecSim.storedLineshape = sumSpecSim.spectrum.intensities
         self.sumSpectra[expSpec.pid] = sumSpecSim
-        self.sumSpectraArrays[expSpec.pid] = OD()
-        self.sumSpectraArrays[expSpec.pid]['zeros'] = np.zeros(len(expSpec.intensities))
         subSpecSim = self.simulator.flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_subtraction',
                                                              spectrum=expSpec)
         subSpecSim.expSpec = expSpec
         self.subSpectra[expSpec.pid] = subSpecSim
+        # Add values to the sumSpectraArrays.
+        self.sumSpectraArrays[expSpec.pid] = {}
+        self.sumSpectraArrays[expSpec.pid]['sumSpecPid'] = str(self.sumSpectra[expSpec.pid].spectrum.pid)
+        self.sumSpectraArrays[expSpec.pid]['subSpecPid'] = str(self.subSpectra[expSpec.pid].spectrum.pid)
+        self.sumSpectraArrays[expSpec.pid]['zeros'] = np.zeros(len(expSpec.intensities))
 
     def restoreSubAndSumLinks(self, expSpec, sumSpec, subSpec):
         """Called when restoring the module. Creates simulated spectra and assigns the already saved Hdf5 spectra to them."""
@@ -1828,7 +1854,7 @@ class ProfileByReferenceModule(CcpnModule):
         Sums up all the 1D arrays of simulated spectra to reproduce the sum-spectrum.
         Allows real-time updates of the sum and subtraction spectra.
         """
-        arrays = [array for array in self.sumSpectraArrays[expSpec.pid].values()]
+        arrays = [array for array in self.sumSpectraArrays[expSpec.pid].values() if type(array) != str]
         intensities = np.sum(np.vstack(arrays).T, axis=-1)
         self.sumSpectra[expSpec.pid].spectrum.intensities = intensities
         self.subSpectra[expSpec.pid].spectrum.intensities = expSpec.intensities - self.sumSpectra[expSpec.pid].spectrum.intensities
@@ -1953,18 +1979,27 @@ class ProfileByReferenceModule(CcpnModule):
 
     def restoreWidgetsState(self, **widgetsState):
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
-        self.sumSpectraArrays = self.project._getInternalParameter(f'{self.pid}_sumSpectraArrays')
+        listArrays = self.project._getInternalParameter(f'sumSpectraArrays')
+        self.sumSpectraArrays = {}
+        for key in listArrays.keys():
+            self.sumSpectraArrays[key] = {}
+            for subKey in listArrays[key].keys():
+                if subKey != 'sumSpecPid' and subKey != 'subSpecPid':
+                    self.sumSpectraArrays[key][subKey] = np.array(listArrays[key][subKey])
+                else:
+                    self.sumSpectraArrays[key][subKey] = listArrays[key][subKey]
+        self.project = self.mainWindow.project
         if self._profileTablePidWidget.text() != '':
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
-            self.tempProfileDataFrame = self.profileTable._df.copy()
+            self.tempProfileDataFrame = self.profileTable.data.copy()
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         self._refreshSimplifiedResultsTable()
         for expSpec in self.spectrumGroupWidget.getSpectra():
-            sumSpec = self.project.application.get(f'{expSpec.pid}_profile_sum')
-            subSpec = self.project.application.get(f'{expSpec.pid}_profile_subtraction')
+            sumSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['sumSpecPid'])
+            subSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['subSpecPid'])
             self.restoreSubAndSumLinks(expSpec, sumSpec, subSpec)
         for index, row in self.simulationsInProfileTable.data.iterrows():
             spectrum = self.project.application.get(row['spectrum_pid'])
@@ -1990,10 +2025,11 @@ class ProfileByReferenceModule(CcpnModule):
         #     if dialog is None:
         #         return
         # Save the sum spectra arrays to the project internal parameters.
-        self.project._setInternalParameter(f'{self.pid}_sumSpectraArrays', self.sumSpectraArrays)
-        for tabIndex in range(self._specParamTabsWidget.count()):
-            tabFrame = self._specParamTabsWidget.widget(tabIndex)
-            self._closeTabAction(dialog, tabFrame, tabIndex)
+        self._saveArraysToInternal()
+        # # Close the tabs
+        # for tabIndex in range(self._specParamTabsWidget.count()):
+        #     tabFrame = self._specParamTabsWidget.widget(tabIndex)
+        #     self._closeTabAction(dialog, tabFrame, tabIndex)
         for notifier in self.notifiers:
             if notifier is not None:
                 notifier.unRegister()
@@ -2010,6 +2046,13 @@ class ProfileByReferenceModule(CcpnModule):
         #     self.refSpecGroup.delete()
         #     self.refSpecGroup = None
         super(ProfileByReferenceModule, self)._closeModule()
+
+    def _saveArraysToInternal(self):
+        for key in self.sumSpectraArrays.keys():
+            for subKey in self.sumSpectraArrays[key].keys():
+                if subKey != 'sumSpecPid' and subKey != 'subSpecPid':
+                    self.sumSpectraArrays[key][subKey] = self.sumSpectraArrays[key][subKey].tolist()
+        self.project._setInternalParameter(f'sumSpectraArrays', self.sumSpectraArrays)
 
     ###############
     # Subclasses #
