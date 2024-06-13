@@ -2014,7 +2014,8 @@ class ProfileByReferenceModule(CcpnModule):
             if spectrumId not in json.loads(self._activeSimulationsRecordWidget.text()):
                 continue
             fileName = row['file_name']
-            self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum, subFromSum=False)
+            tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum, subFromSum=False)
+            tabFrame.simulationMetaData = row.drop('spectrum_pid')
         self._refreshAllSumSpectra()
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
