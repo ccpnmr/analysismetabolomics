@@ -2048,11 +2048,13 @@ class ProfileByReferenceModule(CcpnModule):
         super(ProfileByReferenceModule, self)._closeModule()
 
     def _saveArraysToInternal(self):
+        arrays = {}
         for key in self.sumSpectraArrays.keys():
+            arrays[key] = {}
             for subKey in self.sumSpectraArrays[key].keys():
                 if subKey != 'sumSpecPid' and subKey != 'subSpecPid':
-                    self.sumSpectraArrays[key][subKey] = self.sumSpectraArrays[key][subKey].tolist()
-        self.project._setInternalParameter(f'sumSpectraArrays', self.sumSpectraArrays)
+                    arrays[key][subKey] = self.sumSpectraArrays[key][subKey].tolist()
+        self.project._setInternalParameter(f'sumSpectraArrays', arrays)
 
     ###############
     # Subclasses #
