@@ -1613,11 +1613,12 @@ class ProfileByReferenceModule(CcpnModule):
             # Check if the simulated spectrum is already in the profile table.
             if simulatedSpectrumId in self.profileTableWidget._df['simulated_spectrum'].to_list():
                 for spectrum in self.spectrumWidget.getSpectra():
-                    self._colourAdvancedProfileTableWidget(spectrum.pid, simulatedSpectrumId, columnTitle)
-                    if not tabFrame.unsavedChanges[spectrum.pid]:
-                        tabFrame.unsavedChanges[spectrum.pid] = True
-                        # self._setFrameUnsavedStatus(tabFrame, spectrum.pid, True)
-                        self._colourSimplifiedProfileTableWidget(spectrum.pid, tabFrame.substance.name)
+                    if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == simulatedSpectrumId, 'spectrum'].to_list():
+                        self._colourAdvancedProfileTableWidget(spectrum.pid, simulatedSpectrumId, columnTitle)
+                        if not tabFrame.unsavedChanges[spectrum.pid]:
+                            tabFrame.unsavedChanges[spectrum.pid] = True
+                            # self._setFrameUnsavedStatus(tabFrame, spectrum.pid, True)
+                            self._colourSimplifiedProfileTableWidget(spectrum.pid, tabFrame.substance.name)
         self._updateTabButtonsStatus(tabFrame)
 
     def _updateTemporaryProfileValue(self, spectrumPid, simulatedSpectrumId, columnTitle, value):
