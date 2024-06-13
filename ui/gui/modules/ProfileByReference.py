@@ -1163,6 +1163,8 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertFocused(self, tabFrame):
         """Reverts any changes made to all focused spectra for the tab."""
         for spectrum in self.spectrumWidget.getSpectra():
+            if len(self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrum.pid)]) < 1:
+                continue
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._setCurrentIntensitiesToBackup(tabFrame, spectrum.pid)
                 self.sumSpectraArrays[spectrum.pid][tabFrame.simulatedSpectrumId] = self.interpSimulatedSpectrumToRealSpectrum(tabFrame.simulatedSpectrum.spectrum.positions,
@@ -1177,6 +1179,8 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertAll(self, tabFrame):
         """Reverts any changes made to all spectra for the tab."""
         for spectrum in self.spectrumGroupWidget.getSpectra():
+            if len(self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrum.pid)]) < 1:
+                continue
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._setCurrentIntensitiesToBackup(tabFrame, spectrum.pid)
                 self.sumSpectraArrays[spectrum.pid][tabFrame.simulatedSpectrumId] = self.interpSimulatedSpectrumToRealSpectrum(tabFrame.simulatedSpectrum.spectrum.positions,
