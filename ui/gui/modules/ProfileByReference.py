@@ -1833,6 +1833,8 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectraArrays[expSpec.pid]['sumSpecPid'] = str(self.sumSpectra[expSpec.pid].spectrum.pid)
         self.sumSpectraArrays[expSpec.pid]['subSpecPid'] = str(self.subSpectra[expSpec.pid].spectrum.pid)
         self.sumSpectraArrays[expSpec.pid]['zeros'] = np.zeros(len(expSpec.intensities))
+        # Save the arrays to internal so it can be restored.
+        self._saveArraysToInternal()
 
     def restoreSubAndSumLinks(self, expSpec, sumSpec, subSpec):
         """Called when restoring the module. Creates simulated spectra and assigns the already saved Hdf5 spectra to them."""
@@ -1998,10 +2000,10 @@ class ProfileByReferenceModule(CcpnModule):
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
             self.tempProfileDataFrame = self.profileTable.data.copy()
+            self._refreshSimplifiedResultsTable()
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
-        self._refreshSimplifiedResultsTable()
         for expSpec in self.spectrumGroupWidget.getSpectra():
             sumSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['sumSpecPid'])
             subSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['subSpecPid'])
@@ -2059,6 +2061,8 @@ class ProfileByReferenceModule(CcpnModule):
             for subKey in self.sumSpectraArrays[key].keys():
                 if subKey != 'sumSpecPid' and subKey != 'subSpecPid':
                     arrays[key][subKey] = self.sumSpectraArrays[key][subKey].tolist()
+                else:
+                    arrays[key][subKey] = self.sumSpectraArrays[key][subKey]
         self.project._setInternalParameter(f'sumSpectraArrays', arrays)
 
     ###############
