@@ -1122,11 +1122,11 @@ class ProfileByReferenceModule(CcpnModule):
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrumId == simulationId]
         if len(tabFrames) > 0:
             tabFrames[0].unsavedChanges[spectrumPid] = True
+            # Update the tab buttons.
+            self._updateTabButtonsStatus(tabFrames[0])
         else:
             self.sumSpectraArrays[spectrumPid].pop(simulationId)
             self._refreshSumAndSubSpectrum(self.project.application.get(spectrumPid))
-        # Update the tab buttons.
-        self._updateTabButtonsStatus(tabFrames[0])
 
     def _updateTabButtonsStatus(self, tabFrame):
         """
