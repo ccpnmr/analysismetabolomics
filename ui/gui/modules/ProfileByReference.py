@@ -670,19 +670,12 @@ class ProfileByReferenceModule(CcpnModule):
     def _spectrumWidgetChanged(self):
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
-        self._setTabWidgetsToMatchRecord()
+        self.setDisplaysToSelectedSpectrum()
         # Set the tooltips for the tabFrames.
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         for tabFrame in tabFrames:
             tabFrame.saveFocusedButton.setToolTip(str(self.spectrumWidget.getSpectra()))
             tabFrame.revertFocusedButton.setToolTip(str(self.spectrumWidget.getSpectra()))
-
-    def _setTabWidgetsToMatchRecord(self):
-        """
-        Method to control the matching between the current record and the GUI widgets.
-        Used when the focussed spectra are changed.
-        """
-        pass
 
     def setSpectrumViewsUp(self):
         if len(self.spectrumWidget.getSpectra()) < 1:
@@ -717,15 +710,18 @@ class ProfileByReferenceModule(CcpnModule):
         self.setDisplaysToSelectedSpectrum()
 
     def setDisplaysToSelectedSpectrum(self):
+        """
+        Iterates through the spectrum displays.
+        Sets the biosample spectrum and the related sum spectrum to visible if it is also in the spectrumWidget.
+        """
+        focusedSpectra = self.spectrumWidget.getSpectra()
+        focusedSumSpectra = [self.sumSpectra[key].spectrum for key in self.sumSpectra.keys() if self.project.application.get(key) in focusedSpectra]
         for display in self.displaysWidget.getDisplays():
             for spectrumView in display.spectrumViews:
-                if self.currentSelectedSpectrum != ALL:
-                    if spectrumView.spectrum.pid == self.currentSelectedSpectrum or spectrumView.spectrum == self.sumSpectra[self.currentSelectedSpectrum].spectrum:
-                        spectrumView.setVisible(True)
-                    else:
-                        spectrumView.setVisible(False)
-                else:
+                if spectrumView.spectrum in focusedSpectra or spectrumView.spectrum in focusedSumSpectra:
                     spectrumView.setVisible(True)
+                else:
+                    spectrumView.setVisible(False)
 
     def _findMetaboliteFromChemicalShift(self):
         peaksData = self.caller.peaksData
