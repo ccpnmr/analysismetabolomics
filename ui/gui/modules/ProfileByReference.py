@@ -110,11 +110,24 @@ NO_STRIP = 'noStrip'
 SelectToAdd = '> select-to-add <'
 
 # Set some tooltip texts
-help = {'SpectrumGroup' : 'Select spectrum group',
-        'ResultsTable'  : 'Select the results table to read from and save to.',
-        'Spectrum'      : 'Select spectrum',
-        'MetaboliteList': 'Select the database to reference from',
-        'Metabolite'    : 'Select the metabolite to add to the overlay',
+help = {'SpectrumGroup'         : 'Select spectrum group',
+        'ResultsTable'          : 'Select the results table to read from and save to.',
+        'Spectrum'              : 'Select spectrum',
+        'MetaboliteList'        : 'Select the database to reference from',
+        'Metabolite'            : 'Select the metabolite to add to the overlay',
+        'FilterBySubstance'     : 'Open filter options for substance-based information',
+        'FilterByPeak'          : 'Open filter options to search by chemical shift',
+        'AddUnknownSubstance'   : 'Add Unknown Substance; coming soon',
+        'Scale'                 : 'Set the scale of the simulated spectrum',
+        'ReferenceOffset'       : 'Shift the entire spectrum to accommodate for differences in reference peaks',
+        'PeakWidth'             : 'Set the simulated spectrum peak width',
+        'MultipletMultiSelect'  : 'Multiselect multiplet',
+        'MultipletChemicalShift': 'Multiplet chemical shift',
+        'Reset'                 : 'Reset the multiplet to its original chemical shift',
+        'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
+        'AutoFit'               : 'Auto-Fit; coming soon',
+        'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance',
+        'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance'
         }
 simulationColumns = ('simulation_type',
                      'simulation_origin',
@@ -329,16 +342,19 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Add the filter buttons.
         self.filterByMetaDataButton = Button(parent=leftFrame,
-                                             text='Filter by Metadata',
+                                             text='Filter by Substance',
+                                             tipText=help['FilterBySubstance'],
                                              grid=(4, 0),
                                              callback=self._showFilterByMetadataFrame)
         self.fileterByPeakData = Button(parent=leftFrame,
                                         text='Filter by Peak Data',
+                                        tipText=help['FilterByPeak'],
                                         grid=(4, 1),
                                         callback=self._showFilterByPeakDataFrame)
         # Button widget for creating an unknown signal simulation.
         self.addUnknownSubstanceButton = Button(parent=leftFrame,
                                                 text='Add Unknown Substance',
+                                                tipText=help['AddUnknownSubstance'],
                                                 grid=(5, 0),
                                                 callback=self._addUnknownSignal)
         self.addUnknownSubstanceButton.setEnabled(False)
@@ -1459,7 +1475,8 @@ class ProfileByReferenceModule(CcpnModule):
                       grid=(1, 0))
         label = Label(spectrumWideParametersWidget,
                       text=f'{simulatedSpectrum.frequency}',
-                      grid=(1,1))
+                      grid=(1, 1),
+                      hAlign='left')
         label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         # frame.frequencyWidget = DoubleSpinbox(spectrumWideParametersWidget,
         #                                       value=simulatedSpectrum.frequency,
@@ -1488,6 +1505,7 @@ class ProfileByReferenceModule(CcpnModule):
             #     pointChange = round(0.1 / spec.ppmPerPoints[0])
             #     value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities[0:zeroIndex - pointChange]) / 2)
         frame.scaleWidget = DoubleSpinbox(spectrumWideParametersWidget,
+                                          tipText=help['Scale'],
                                           value=value,
                                           decimals=3,
                                           step=0.001,
@@ -1506,6 +1524,7 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             value = 0
         frame.referenceOffsetWidget = DoubleSpinbox(spectrumWideParametersWidget,
+                                                    tipText=help['ReferenceOffset'],
                                                     value=value,
                                                     decimals=4,
                                                     step=0.0001,
@@ -1524,6 +1543,7 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             value = self.defaultWidthWidget.doubleSpinBox.value()
         frame.widthWidget = DoubleSpinbox(spectrumWideParametersWidget,
+                                          tipText=help['PeakWidth'],
                                           value=value,
                                           decimals=1,
                                           step=0.1,
@@ -1577,21 +1597,23 @@ class ProfileByReferenceModule(CcpnModule):
                                            grid=(0, 1),
                                            fixedWidth=130,
                                            enabled=False,
-                                           tipText=str(self.spectrumWidget.getSpectra()))
+                                           tipText=f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
         frame.saveFocusedButton = Button(buttonsWidget,
                                          text='Commit Focused',
                                          callback=saveFocused,
                                          grid=(0, 2),
                                          fixedWidth=130,
-                                         tipText=str(self.spectrumWidget.getSpectra()))
+                                         tipText=f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
         frame.revertAllButton = Button(buttonsWidget,
                                        text='Revert All',
+                                       tipText=help['RevertAll'],
                                        callback=revertAll,
                                        grid=(1, 1),
                                        fixedWidth=130,
                                        enabled=False)
         frame.saveAllButton = Button(buttonsWidget,
                                      text='Commit All',
+                                     tipText=help['CommitAll'],
                                      callback=saveAll,
                                      grid=(1, 2),
                                      fixedWidth=130)
@@ -1749,7 +1771,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                                        callback=valueChange)
         chemicalShiftDoubleSpinboxWidget.label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         chemicalShiftDoubleSpinboxWidget.label.setFixedWidth(90)
+        chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setToolTip(help['MultipletChemicalShift'])
         multipletCheckbox = CheckBox(chemicalShiftDoubleSpinboxWidget,
+                                     tipText=help['MultipletMultiSelect'],
                                      fixedWidth=30)
         self.cb = multipletCheckbox
         self.sb = chemicalShiftDoubleSpinboxWidget
@@ -1760,6 +1784,7 @@ class ProfileByReferenceModule(CcpnModule):
         tabFrame.spinBoxes[f'multiplet_{index}_center'] = chemicalShiftDoubleSpinboxWidget.doubleSpinBox
         utilityButtonListWidget = ButtonList(tabFrame.multipletsWidget,
                                              texts=['Reset', 'Navigate-to', 'Auto-Fit'],
+                                             tipTexts=[help['Reset'], help['NavigateTo'], help['AutoFit']],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
                                              grid=(index + 1, 1))
         utilityButtonListWidget.buttons[-1].setEnabled(False)
