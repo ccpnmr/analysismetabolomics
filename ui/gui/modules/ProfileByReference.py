@@ -1092,8 +1092,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Add a line to the Simulations in Profile table to allow easy simulation recovery, if not already present.
         simTableRow = tabFrame.simulationMetaData
         if simTableRow['simulation_id'] not in list(self.simulationsInProfileTable.data['simulation_id']):
-            simTableRow.insert(0, 'spectrum_pid', [tabFrame.simulatedSpectrum.spectrum.pid], True)
-            self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = simTableRow.iloc[0]
+            simTableRow['spectrum_pid'] = tabFrame.simulatedSpectrum.spectrum.pid
+            self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = simTableRow
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         # Derive the simplified profile table from the advanced profile table.
         self._refreshSimplifiedResultsTable()
@@ -1123,6 +1123,11 @@ class ProfileByReferenceModule(CcpnModule):
         else:
             self.sumSpectraArrays[spectrumPid].pop(simulationId)
             self._refreshSumAndSubSpectrum(self.project.application.get(spectrumPid))
+        # Remove the line from the simulations in profile table if it is no longer in the profile.
+        if simulationId not in self.profileTable.data['simulated_spectrum'].to_list():
+            index = self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simulationId].index[0]
+            self.simulationsInProfileTable.data = self.simulationsInProfileTable.data.drop(index=index)
+            self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
 
     def _updateTabButtonsStatus(self, tabFrame):
         """
