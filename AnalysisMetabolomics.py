@@ -76,7 +76,7 @@ class Metabolomics(Assign):
 
     @logCommand('application.')
     def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
-        """Display the Profile By Reference module
+        """Display the Create Database Reference module
         """
         from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
 
@@ -85,9 +85,27 @@ class Metabolomics(Assign):
 
     @logCommand('application.')
     def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
-        """Display the Profile By Reference module
         """
-        from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule
+        Display the Profile By Reference module.
+        Only opens if the project is not a temporary project.
+        """
+        from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo, showOkCancel
+        from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
+        import os
+        from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
+
+        if self.ui.mainWindow.project.isTemporary:
+            showWarning('Save Project',
+                        'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
+            return
+        if len(self.ui.mainWindow.project.spectrumGroups) < 1:
+            dialog = showOkCancel('Create a Spectrum Group',
+                                  'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
+            if not dialog:
+                return
+
+        showInfo('Disclaimer',
+                 'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
 
         profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
         self.ui.mainWindow._addModule(profileByReferenceModule, position='bottom')
