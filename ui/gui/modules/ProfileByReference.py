@@ -143,6 +143,13 @@ simulationColumns = ('simulation_type',
                      'file_name',
                      'simulation_id',
                      'sample_name')
+profileTableColumns = ('simulated_spectrum',
+                       'origin',
+                       'spectrum',
+                       'substance',
+                       'intensity',
+                       'reference_offset',
+                       'line_width')
 
 
 class ProfileByReferenceModule(CcpnModule):
@@ -508,7 +515,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _setSettingsWidgets(self, databaseDirectoryPath):
         """
-        Creates all the settings widgets
+        Creates all the settings widgets.
         """
         sGrid = (0, 0)
         self.databaseDirectoryWidget = MultiPathCompoundWidget(self.settingsWidget,
@@ -537,6 +544,19 @@ class ProfileByReferenceModule(CcpnModule):
                                                              vPolicy=None)
         self.displaysWidget.listWidget.addItem(ALL)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
+
+        # Profile table selection widget
+        sGrid = _addRow(sGrid)
+        texts = ['> Select <']
+        self.profileTableSelectionWidget = PulldownList(self.settingsWidget,
+                                                        texts=texts,
+                                                        grid=sGrid,
+                                                        clickToShowCallback=self._populateProfileTableSelectionWidget)
+        sGrid = _addColumn(sGrid)
+        self.loadFromProfileTableButton = Button(self.settingsWidget,
+                                                 text='Load',
+                                                 grid=sGrid,
+                                                 callback=self._loadFromProfileTable)
 
         # Default line width spinbox.
         sGrid = _addRow(sGrid)
@@ -593,6 +613,105 @@ class ProfileByReferenceModule(CcpnModule):
         for display in self.displaysWidget.getDisplays():
             if any([simulatedSpectrum.spectrum in display.strips[0].spectra for simulatedSpectrum in self.simulatedSpectra.values()]):
                 self._addInfiniteLinesToDisplay(display)
+
+    def _populateProfileTableSelectionWidget(self):
+        """
+        Populates the profileTableSelectionWidget when it is clicked.
+        Checks suitability by checking the column titles.
+        """
+        texts = ['> Select <'] + [dataTable.pid for dataTable in self.project.dataTables if all([value in dataTable.columns for value in profileTableColumns])]
+        self.profileTableSelectionWidget.setData(texts)
+
+    def _loadFromProfileTable(self):
+        """
+        Callback for pressing the load-from-profile-table button..
+        Checks if the new data table is appropriate and sets the module accordingly.
+        """
+        profileTable = self.project.application.get(self.profileTableSelectionWidget.getText())
+        # Return if no table is selected or the same as the current is selected.
+        if self.profileTableSelectionWidget.text == '< Select >' or self.profileTable == profileTable:
+            return
+        # Return if the project cannot find the profile table.
+        if profileTable is None:
+            return
+        # Create an Ok/Cancel dialog if there is already an active profile table.
+        if self.profileTable is not None:
+            dialog = showOkCancel(title='Load from profile table?',
+                                  message='Loading from a new profile table will discard any changes to the current profile table.\nContinue?')
+            if not dialog:
+                return
+        # Check if the spectra in the profile table are present in the project.
+        spectra = [self.project.application.get(spectrumPid) for spectrumPid in list(set(profileTable.data['spectrum']))]
+        if any([spectrum is None for spectrum in spectra]):
+            showInfo(title='Spectra missing in project.',
+                     message='Spectra in the profile table are missing in the project, please ensure all spectra in the selected profile table are in the project.')
+            return
+        # Set the new profile table.
+        self.profileTable = profileTable
+        self.profileTableWidget.updateDf(self.profileTable.data)
+        self.tempProfileDataFrame = self.profileTable.data.copy()
+        self._refreshSimplifiedResultsTable()
+        # Reset the module variables.
+        for key in self.simulatedSpectra.keys():
+            self.simulatedSpectra[key].spectrum.delete()
+            self.simulatedSpectra.pop(key)
+        self._createNewSimulationsInProfileTable()
+        # Execute the load process
+        repRealSpec = None
+        for index, row in self.profileTable.data.iterrows():
+            realSpec = self.project.application.get(row['spectrum'])
+            # Create a representative real spectrum
+            # This will typically make a better recovery because PBR uses the first spectrum this way by default.
+            if not repRealSpec:
+                representativeRealSpec = realSpec
+            # Stop the sidebar from building and generate sum spectra if they are not already present.
+            # Create a sum spectrum if not already made.
+            with rebuildSidebar():
+                if realSpec.pid not in self.sumSpectra.keys():
+                    self._generateSubAndSumSpectra(realSpec)
+            # Create the simulated spectrum if not already made.
+            if row['simulated_spectrum'] not in self.simulatedSpectra.keys():
+                metaboliteName = row['substance'].removesuffix('.metabolite').removeprefix('SU:')
+                if not metaboliteName.startswith('Unknown'):
+                    fileData = self.caller.getFileData(metaboliteName)
+                    data = self.caller.getSpectraData(fileData)
+                    tableData = data[list(simulationColumns)]
+                    tableData = tableData.loc[tableData['simulation_id'] == row['simulated_spectrum']]
+                else:
+                    tableData = pd.DataFrame({'simulation_type': 'peak_list',
+                                              'simulation_origin': 'unknown_substance',
+                                              'spectrometer_frequency': self.expSpecFreq,
+                                              'metabolite_concentration': None,
+                                              'concentration_units': None,
+                                              'sample_pH': None,
+                                              'temperature': self.expSpec.temperature,
+                                              'original_database_id': None,
+                                              'ccpn_database_relative_path': None,
+                                              'file_name': None,
+                                              'simulation_id': 'pure_unknown_substance',
+                                              'sample_name': 'pure_unknown_substance'
+                                              })
+                # Create a simulation.
+                simulatedSpectrum = self._setupSimulatedSpectrum(row['simulated_spectrum'], f'{metaboliteName}.nef', None, representativeRealSpec)
+                self.simulatedSpectra[row['simulated_spectrum']] = simulatedSpectrum
+                tableData['spectrum_pid'] = simulatedSpectrum.spectrum.pid
+                self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = tableData.iloc[0]
+                self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
+            else:
+                simulatedSpectrum = self.simulatedSpectra[row['simulated_spectrum']]
+
+            # Re-create the simulation line.
+            simulatedSpectrum.spectrum.scale = 10 ** row['intensity']
+            simulatedSpectrum.setGlobalShift(row['reference_offset'])
+            simulatedSpectrum.setGlobalWidthScale(row['line_width'])
+            for index, multiplet in simulatedSpectrum.multiplets.iterrows():
+                simulatedSpectrum.moveMultiplet(index, row[f'multiplet_{index + 1}_center'])
+            self.sumSpectraArrays[row['spectrum']][row['simulated_spectrum']] = simulatedSpectrum.spectrum.intensities
+        # Final actions.
+        self._refreshAllSumSpectra()
+        self.simulatedSpectra = OD()
+        # Save the arrays to internal.
+        self._saveArraysToInternal()
 
     def _browseForDatabase(self):
         databaseDirectoryPath = getNefDatabase()
@@ -966,9 +1085,11 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index + 1}_center'])
         return tabFrame
 
-    def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None):
+    def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None, realSpec=None):
         """Method to create the simulation and all the necessary Analysis objects, including substances and samples."""
         simulatedSpectrumId = simId
+        if realSpec is None:
+            realSpec = self.spectrumGroupWidget.getSpectra()[0]
         metaboliteName = fileName.removesuffix('.nef')
         if simId.startswith('pure_unknown'):
             origin = 'unknown_substance'
@@ -985,8 +1106,8 @@ class ProfileByReferenceModule(CcpnModule):
             self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{metaboliteName}.metabolite'])
             self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
             multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
-            points = len(self.spectrumGroupWidget.getSpectra()[0].positions)
-            limits = (max(self.spectrumGroupWidget.getSpectra()[0].positions), min(self.spectrumGroupWidget.getSpectra()[0].positions))
+            points = len(realSpec.positions)
+            limits = (max(realSpec.positions), min(realSpec.positions))
             simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
                                                                        multiplets=multiplets,
                                                                        signals=signals,
@@ -1056,7 +1177,8 @@ class ProfileByReferenceModule(CcpnModule):
         pass
 
     def _saveProfile(self):
-        """Confirms the changes of the profile by saving all the tabs current statuses."""
+        """Confirms the changes of the profile by saving all the tabs current statuses.
+        Currently not in use."""
         # Check if the record already exists in the table.
         for tabFrame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._saveTabToProfile(tabFrame)
@@ -1179,6 +1301,10 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.revertAllButton.setEnabled(False)
 
     def getProfileUnsavedChangesStatus(self):
+        """
+        Checks all the tabframes for any unsaved changes.
+        Returns True/False
+        """
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         return any([any(list(tabFrame.unsavedChanges.values())) for tabFrame in tabFrames])
 
@@ -2016,6 +2142,9 @@ class ProfileByReferenceModule(CcpnModule):
             self.sumSpectra[key].storedLineshape = self.sumSpectra[key].spectrum.intensities
 
     def restoreWidgetsState(self, **widgetsState):
+        """
+        Method for restoring the profile by reference state from a saved project.
+        """
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
         listArrays = self.project._getInternalParameter(f'sumSpectraArrays')
         self.sumSpectraArrays = {}
@@ -2058,6 +2187,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Check for any unsaved changes.
         dialog = None
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+        self._clearInfiniteLines()
         # if any([any(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames]):
         #     dialog = showSaveDiscardCancel(title=f'Unsaved Changes in the module.',
         #                                    message='Do you want to save changes to the profile?')
