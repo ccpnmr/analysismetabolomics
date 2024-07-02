@@ -127,7 +127,9 @@ help = {'SpectrumGroup'         : 'Select spectrum group',
         'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
         'AutoFit'               : 'Auto-Fit; coming soon',
         'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance',
-        'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance'
+        'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance',
+        'LoadProfile'           : 'Load a profile from file; coming soon',
+        'ExportProfile'         : 'Export the simplified profile table to file'
         }
 simulationColumns = ('simulation_type',
                      'simulation_origin',
@@ -438,7 +440,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                        selectionCallbackEnabled=False,
                                                        actionCallbackEnabled=False,
                                                        borderWidth=4,
-                                                       enableSearch=True)
+                                                       enableSearch=True,
+                                                       enableExport=True)
         self.profileTableWidget.pbr = self
         self.simplifiedProfileTableWidget = SimplifiedProfileTable(self.simplifiedProfileFrame,
                                                                    multiSelect=False,
@@ -447,7 +450,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                                    selectionCallbackEnabled=False,
                                                                    actionCallbackEnabled=False,
                                                                    borderWidth=4,
-                                                                   enableSearch=True)
+                                                                   enableSearch=True,
+                                                                   enableExport=True)
         self.simplifiedProfileTableWidget.pbr = self
         self.simplifiedProfileTableWidget.setObjectName('ResultsTable')
         # Buttons to load and export profiles.
@@ -462,7 +466,7 @@ class ProfileByReferenceModule(CcpnModule):
                vPolicy='minimum')
         self._importProfileButton = Button(self.profileButtons,
                                            grid=(0, 1),
-                                           tipText='Load from Profile Table',
+                                           tipText=help['LoadProfile'],
                                            text='Load Profile',
                                            callback=self._importProfile,
                                            fixedWidth=130,
@@ -470,10 +474,11 @@ class ProfileByReferenceModule(CcpnModule):
                                            hAlign='r')
         self._exportProfileButton = Button(self.profileButtons,
                                            text='Export Profile',
+                                           tipText=help['ExportProfile'],
                                            grid=(0, 2),
                                            callback=self._exportProfile,
                                            fixedWidth=130,
-                                           enabled=False,
+                                           enabled=True,
                                            hAlign='r')
 
         # Setup notifiers
@@ -1233,8 +1238,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._displayWidgetChanged()
 
     def _exportProfile(self):
-        """Exports the profile table."""
-        pass
+        """Opens the export dialog for the simplified profile table."""
+        self.simplifiedProfileTableWidget.exportMenu._exportTableDialog(exportAll=True)
 
     ######################
     # Notifier Callbacks #
