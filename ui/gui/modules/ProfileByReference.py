@@ -2168,14 +2168,15 @@ class ProfileByReferenceModule(CcpnModule):
             sumSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['sumSpecPid'])
             subSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['subSpecPid'])
             self.restoreSubAndSumLinks(expSpec, sumSpec, subSpec)
+        spectrumIds = json.loads(self._activeSimulationsRecordWidget.text())
         for index, row in self.simulationsInProfileTable.data.iterrows():
             spectrum = self.project.application.get(row['spectrum_pid'])
             spectrumId = row['simulation_id']
-            if spectrumId not in json.loads(self._activeSimulationsRecordWidget.text()):
-                continue
-            fileName = row['file_name']
-            tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum, subFromSum=False)
-            tabFrame.simulationMetaData = row.drop('spectrum_pid')
+            # Check if the simulation was recorded as active and open it if it was.
+            if spectrumId in spectrumIds:
+                fileName = row['file_name']
+                tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId=spectrumId, fileName=fileName, spectrum=spectrum, subFromSum=False)
+                tabFrame.simulationMetaData = row.drop('spectrum_pid')
         self._refreshAllSumSpectra()
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
