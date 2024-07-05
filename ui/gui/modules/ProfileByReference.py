@@ -7,9 +7,10 @@ This module requires an external NEF database of metabolites to read.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
-__credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
-               "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
+               "Timothy J Ragan, Brian O Smith, Daniel Thompson",
+               "Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -17,9 +18,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2023-12-12 17:06:49 +0000 (Tue, December 12, 2023) $"
-__version__ = "$Revision: 3.2.0 $"
+__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
+__dateModified__ = "$dateModified: 2024-07-05 12:24:46 +0100 (Fri, July 05, 2024) $"
+__version__ = "$Revision: 3.2.5 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -1400,6 +1401,9 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _spectrumViewCreated(self, data):
         spectrumView = data[Notifier.OBJECT]
+        QtCore.QTimer.singleShot(0, partial(self._updateSpectrumView, spectrumView))
+
+    def _updateSpectrumView(self, spectrumView):
         if spectrumView.spectrum in [self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum for i in range(self._specParamTabsWidget.count())] and spectrumView.strip.spectrumDisplay in self.displaysWidget.getDisplays():
             tabFrame = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrum.spectrum == spectrumView.spectrum][0]
             # Todo: remove the if clause and for loop below when the notifier fires for every spectrum view in a display when a spectrum is added to a display with multiple strips.
@@ -1845,7 +1849,7 @@ class ProfileByReferenceModule(CcpnModule):
                 self.firstCallStatus = True
             tabFrame.simulatedSpectrum.moveMultiplet(multipletId, shift)
             for lineWidget in [tabFrame.infiniteLines[key] for key in tabFrame.infiniteLines.keys() if key.split('-')[-1] == str(index)]:
-                lineWidget.setValue(shift)
+                lineWidget.setValue(shift, emitValuesChanged=False)
             if self.autoScaleHeightWidget.checkBox.isChecked() and tabFrame.simulatedSpectrum.ssm is None:
                 maxPeakId = tabFrame.simulatedSpectrum.signals.loc[tabFrame.simulatedSpectrum.signals['multiplet_id'] == multipletId]['height'].idxmax()
                 maxPeakShift = tabFrame.simulatedSpectrum.signals.loc[maxPeakId]['chemical_shift']
