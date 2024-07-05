@@ -53,6 +53,10 @@ class NefDatabaseCaller:
         self.metaDataDict = {}
         self.peaksDataDict = {}
         for directoryPath in self.directoryPaths:
+            if not aPath(directoryPath).exists():
+                print(f'No NEF files were found in {directoryPath}.')
+                continue
+
             if not any([file.endswith('.nef') for file in os.listdir(directoryPath)]):
                 print(f'No NEF files were found in {directoryPath}.')
                 continue
