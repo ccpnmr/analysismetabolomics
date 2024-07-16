@@ -809,9 +809,13 @@ class ProfileByReferenceModule(CcpnModule):
     #                                     headerEnabled=True, )
 
     def _spectrumWidgetChanged(self):
+        """
+        Callback for changing the contents of the Focused Spectrum widget.
+        """
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         self.setDisplaysToSelectedSpectrum()
+        self._setTabGuiToSelectedSpectrum()
         # Set the tooltips for the tabFrames.
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         for tabFrame in tabFrames:
@@ -863,6 +867,30 @@ class ProfileByReferenceModule(CcpnModule):
                     spectrumView.setVisible(True)
                 else:
                     spectrumView.setVisible(False)
+
+    def _setTabGuiToSelectedSpectrum(self):
+        """
+        Sets the GUI of the current tabs to match the values in the profile table for the currently focussed spectra.
+        """
+        if len(self.spectrumWidget.getSpectra()) < 1:
+            return
+        # Todo: add a warning mechanism to warn users if any of the values for the simulations are different.
+        self.callBackSuppression = True
+        focusedSpectrum = self.spectrumWidget.getSpectra()[0]
+        for tab in self._specParamTabsWidget.tabs:
+            line = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['simulated_spectrum'] == tab.simulatedSpectrumId) & (self.tempProfileDataFrame['spectrum'] == focusedSpectrum.pid)].iloc[0]
+            tab.scaleWidget.setValue(line['intensity'])
+            tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
+            tab.referenceOffsetWidget.setValue(line['reference_offset'])
+            tab.widthWidget.setValue(line['line_width'])
+            # Set the multiplet spinBoxes
+            for spinBoxKey in tab.spinBoxes.keys():
+                tab.spinBoxes[spinBoxKey].setValue(line[spinBoxKey])
+                spinBoxNum = spinBoxKey.split('_')[1]
+                # Set the infiniteLines
+                for lineKey in [lineKey for lineKey in list(tab.infiniteLines.keys()) if lineKey.endswith(spinBoxNum)]:
+                    tab.infiniteLines[lineKey].setValue(line[spinBoxKey])
+        self.callBackSuppression = False
 
     def _findMetaboliteFromChemicalShift(self):
         peaksData = self.caller.peaksData
