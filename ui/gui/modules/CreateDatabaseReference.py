@@ -70,7 +70,7 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
+from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import spectrumFromScratch
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum, signalColumns
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 import numpy as np
@@ -135,7 +135,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # self._browseForDatabase()
 
         # setup database metabolite tables
-        self.simulator = Simulator(self.project)
         # self.caller = NefDatabaseCaller(self.project, self.databaseLocationLineEdit.text())
         self.nefReader = CcpnNefReader(self.project.application)
         self.nefReader.project = self.project
@@ -276,11 +275,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
         temperature = referenceSpectrum.temperature
         if fileData is not None:
             substanceName = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
-            simulatedSpectrum = self.simulator.spectrumFromScratch(substanceName, frequency, points, limits)
+            simulatedSpectrum = spectrumFromScratch(self.project,
+                                                    substanceName,
+                                                    frequency,
+                                                    points,
+                                                    limits)
             # If loading from a nef file
             substance = self.nefReader.load_ccpn_substance(self.project, self.caller.getMetaboliteData(fileData))
             sample = self.nefReader.load_ccpn_sample(self.project, self.caller.getSamplesSaveFrames(fileData))
-            # spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, temperature, frequency, name)
             simulatedSpectrum.spectrum = simulatedSpectrum.spectrum
             substance.referenceSpectra = [simulatedSpectrum.spectrum]
             sample.spectra = [simulatedSpectrum.spectrum]
@@ -296,7 +298,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                           prompt='Please enter a name of the substance.')
             if substanceName is None:
                 return
-            simulatedSpectrum = self.simulator.spectrumFromScratch(substanceName, frequency, points, limits)
+            simulatedSpectrum = spectrumFromScratch(self.project,
+                                                    substanceName,
+                                                    frequency,
+                                                    points,
+                                                    limits)
             substance = self.project.newSubstance(name=substanceName,
                                                   labelling='metabolite',
                                                   substanceType='Molecule')

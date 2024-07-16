@@ -85,7 +85,7 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
+from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
@@ -213,7 +213,6 @@ class ProfileByReferenceModule(CcpnModule):
         self._setSettingsWidgets(databaseDirectoryPath)
 
         # setup database metabolite tables
-        self.simulator = Simulator(self.project)
         self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
 
@@ -1110,14 +1109,15 @@ class ProfileByReferenceModule(CcpnModule):
             multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
             points = len(realSpec.positions)
             limits = (max(realSpec.positions), min(realSpec.positions))
-            simulatedSpectrum = self.simulator.createSimulatedSpectrum(name=f'{self.substance.name}_sim',
-                                                                       multiplets=multiplets,
-                                                                       signals=signals,
-                                                                       ssm=ssm,
-                                                                       frequency=frequency,
-                                                                       points=points,
-                                                                       limits=limits,
-                                                                       spectrum=spectrum)
+            simulatedSpectrum = createSimulatedSpectrum(self.project,
+                                                        name=f'{self.substance.name}_sim',
+                                                        multiplets=multiplets,
+                                                        signals=signals,
+                                                        ssm=ssm,
+                                                        frequency=frequency,
+                                                        points=points,
+                                                        limits=limits,
+                                                        spectrum=spectrum)
             self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
             self.sample.spectra = (simulatedSpectrum.spectrum,)
             # Todo: improve assignment of sample-spectra-substance, but not by ceating a sample component as below. This makes a new substance object.
@@ -1129,13 +1129,16 @@ class ProfileByReferenceModule(CcpnModule):
             if simulationType == 'spin_system':
                 simulatedSpectrum.setFrequency(frequency)
         else:  # Generate a new simulation from scratch for an unknown substance.
-            simulatedSpectrum = self.simulator.spectrumFromScratch(name='unknown_substance',
+            simulatedSpectrum = spectrumFromScratch(self.project,
+                                                    name='unknown_substance',
                                                                         frequency=frequency,
                                                                         points=self.expSpecPoints,
                                                                         limits=self.expSpecLimits)
-            self.substance = self.simulator.buildCcpnSubstance(name='unknown_substance')
+            self.substance = buildCcpnSubstance(self.project,
+                                                name='unknown_substance')
             self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
-            self.sample, sampleComponent = self.simulator.buildCcpnSample(name='unknown_substance')
+            self.sample, sampleComponent = buildCcpnSample(self.project,
+                                                           name='unknown_substance')
             self.sample.spectra = (simulatedSpectrum.spectrum,)
         self.simulatedSpectra[simId] = simulatedSpectrum
         return simulatedSpectrum
@@ -1981,12 +1984,12 @@ class ProfileByReferenceModule(CcpnModule):
     def _generateSubAndSumSpectra(self, expSpec, sumSpec=None, subSpec=None):
         """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
         # Create the sum and sub spectra.
-        sumSpecSim = self.simulator.flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_sum',
+        sumSpecSim = flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_sum',
                                                              spectrum=expSpec)
         sumSpecSim.expSpec = expSpec
         sumSpecSim.storedLineshape = sumSpecSim.spectrum.intensities
         self.sumSpectra[expSpec.pid] = sumSpecSim
-        subSpecSim = self.simulator.flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_subtraction',
+        subSpecSim = flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_subtraction',
                                                              spectrum=expSpec)
         subSpecSim.expSpec = expSpec
         self.subSpectra[expSpec.pid] = subSpecSim
@@ -2000,11 +2003,11 @@ class ProfileByReferenceModule(CcpnModule):
 
     def restoreSubAndSumLinks(self, expSpec, sumSpec, subSpec):
         """Called when restoring the module. Creates simulated spectra and assigns the already saved Hdf5 spectra to them."""
-        sumSpecSim = self.simulator.restoreSimulationLink(sumSpec)
+        sumSpecSim = restoreSimulationLink(sumSpec)
         sumSpecSim.expSpec = expSpec
         sumSpecSim.storedLineshape = sumSpecSim.spectrum.intensities
         self.sumSpectra[expSpec.pid] = sumSpecSim
-        subSpecSim = self.simulator.restoreSimulationLink(subSpec)
+        subSpecSim = restoreSimulationLink(subSpec)
         subSpecSim.expSpec = expSpec
         self.subSpectra[expSpec.pid] = subSpecSim
 
