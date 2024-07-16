@@ -1637,12 +1637,12 @@ class ProfileByReferenceModule(CcpnModule):
             value = dfLine['intensity']
         else:
             value = 0
-            # if len(self.spectrumWidget.getSpectra()) > 0:
-            #     # Get scale for half the max signal of the spectrum (> 0.1ppm).
-            #     spec = self.spectrumWidget.getSpectra()[0]
-            #     zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
-            #     pointChange = round(0.1 / spec.ppmPerPoints[0])
-            #     value = math.log10(max(self.spectrumWidget.getSpectra()[0].intensities[0:zeroIndex - pointChange]) / 2)
+            if len(self.spectrumWidget.getSpectra()) > 0:
+                # Get scale for half the max signal of the spectrum (> 0.1ppm).
+                spec = self.spectrumWidget.getSpectra()[0]
+                zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+                pointChange = round(0.1 / spec.ppmPerPoints[0])
+                value = math.log10(max(spec.intensities[0:zeroIndex - pointChange]) / 2)
         frame.scaleWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                           tipText=help['Scale'],
                                           value=value,
@@ -1759,6 +1759,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
+        # Call scaleChange here to allow other widgets to be made first.
+        scaleChange()
         return frame
 
     def _updateActiveRecord(self, simulatedSpectrumId, columnTitle, value, tabFrame):
