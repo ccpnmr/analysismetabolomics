@@ -2016,14 +2016,21 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _generateSubAndSumSpectra(self, expSpec, sumSpec=None, subSpec=None):
         """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
+        # Get the triadic colours of the experimental spectrum. An easy solution for good contrast.
+        expSpecColour = expSpec.sliceColour
+        colourThirds = [expSpecColour[1:3], expSpecColour[3:5], expSpecColour[5:]]
+        colour2 = f'#{colourThirds[2]}{colourThirds[0]}{colourThirds[1]}'
+        colour3 = f'#{colourThirds[1]}{colourThirds[2]}{colourThirds[0]}'
         # Create the sum and sub spectra.
         sumSpecSim = flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_sum',
-                                                             spectrum=expSpec)
+                                              spectrum=expSpec)
+        sumSpecSim.spectrum.sliceColour = colour2
         sumSpecSim.expSpec = expSpec
         sumSpecSim.storedLineshape = sumSpecSim.spectrum.intensities
         self.sumSpectra[expSpec.pid] = sumSpecSim
         subSpecSim = flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_subtraction',
                                               spectrum=expSpec)
+        subSpecSim.spectrum.sliceColour = colour3
         subSpecSim.expSpec = expSpec
         self.subSpectra[expSpec.pid] = subSpecSim
         # Add values to the sumSpectraArrays.

@@ -206,8 +206,11 @@ def spectrumFromScratch(project, name, frequency, points, limits):
 def flatSpectrumFromSpectrum(name, spectrum):
     """Creates a new hdf5 spectrum from an experimental spectrum with matching positions but a flat line for intensities"""
     path = Path('$INSIDE') / CCPN_SPECTRA_DIRECTORY / name
-    newSpectrum = spectrum._extractToFile(axisCodes=spectrum.axisCodes, position=[1] * spectrum.dimensionCount,
-                                          path=path, dataFormat='Hdf5', tag='toHdf5')
+    newSpectrum = spectrum._extractToFile(axisCodes=spectrum.axisCodes,
+                                          position=[1] * spectrum.dimensionCount,
+                                          path=path,
+                                          dataFormat='Hdf5',
+                                          tag='toHdf5')
     newIntensities = np.zeros(len(spectrum.intensities))
     newSpectrum.setSliceData(newIntensities)
     newSpectrum.intensities = newIntensities
