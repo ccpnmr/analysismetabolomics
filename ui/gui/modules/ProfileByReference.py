@@ -1065,6 +1065,9 @@ class ProfileByReferenceModule(CcpnModule):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
         # else:
         #     pass
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=simulatedSpectrum.spectrum)
         return tabFrame
 
     def _setAllBackupIntensitiesToCurrent(self, tabFrame):
@@ -2020,7 +2023,7 @@ class ProfileByReferenceModule(CcpnModule):
         sumSpecSim.storedLineshape = sumSpecSim.spectrum.intensities
         self.sumSpectra[expSpec.pid] = sumSpecSim
         subSpecSim = flatSpectrumFromSpectrum(name=f'{expSpec.id}_profile_subtraction',
-                                                             spectrum=expSpec)
+                                              spectrum=expSpec)
         subSpecSim.expSpec = expSpec
         self.subSpectra[expSpec.pid] = subSpecSim
         # Add values to the sumSpectraArrays.
@@ -2030,6 +2033,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectraArrays[expSpec.pid]['zeros'] = np.zeros(len(expSpec.intensities))
         # Save the arrays to internal so it can be restored.
         self._saveArraysToInternal()
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=sumSpecSim.spectrum)
 
     def restoreSubAndSumLinks(self, expSpec, sumSpec, subSpec):
         """Called when restoring the module. Creates simulated spectra and assigns the already saved Hdf5 spectra to them."""
@@ -2147,37 +2153,6 @@ class ProfileByReferenceModule(CcpnModule):
                 line = self._specParamTabsWidget.widget(i).infiniteLines.pop(key)
                 line.parent()._CcpnGLWidget.removeInfiniteLine(line)
                 line.deleteLater()
-
-    def _regenerateSpectraFromProfileTable(self):
-        """
-        This method regenerates the simulation state, namely the sum and sub spectrum lineshapes from a dataTable.
-        Currently not used.
-        """
-        self.simulatedSpectra = OD()
-        self.simulationSpectra = OD()
-        self._resetControlPanel()
-        expPids = [pid for pid in set(self.profileTable.data['spectrum']) if pid in [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]]
-        for pid in expPids:
-            self.spectrumWidget.listWidget.addItem(pid)
-        for pid in expPids:
-            expSpec = self.project.getByPid(pid)
-            self._generateSubAndSumSpectra(expSpec)
-            data = self.profileTable.data.loc[self.profileTable.data['spectrum'] == pid]
-            for index, row in data.iterrows():
-                self.metaboliteName = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
-                specId = row['simulated_spectrum']
-                origin = row['origin']
-                if specId not in self.simulatedSpectra.keys():
-                    self._setupSimulatedSpectrum(specId)
-                simspec = self.simulatedSpectra[specId]
-                simspec.spectrum.scale = 10**row['intensity']
-                simspec.setGlobalShift(row['reference_offset'])
-                simspec.setGlobalWidthScale(row['line_width'])
-                for index, multiplet in simspec.multiplets.iterrows():
-                    simspec.moveMultiplet(index, row[f'multiplet_{index + 1}_center'])
-            self._refreshSumAndSubSpectrum(expSpec)
-        for key in self.sumSpectra:
-            self.sumSpectra[key].storedLineshape = self.sumSpectra[key].spectrum.intensities
 
     def restoreWidgetsState(self, **widgetsState):
         """
