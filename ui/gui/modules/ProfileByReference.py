@@ -1410,15 +1410,36 @@ class ProfileByReferenceModule(CcpnModule):
     def _specNameChange(self, data):
         """This callback adapts any objects that are stored in relation to the pid of the spectrum they are associated with."""
         oldPid = data['oldPid']
-        expSpecPid = data[Notifier.OBJECT].pid
-        if expSpecPid in self.sumSpectra.keys():
-            self.sumSpectra[expSpecPid] = self.sumSpectra.pop(oldPid)
-            self.subSpectra[expSpecPid] = self.subSpectra.pop(oldPid)
-        if expSpecPid in self.resultsTable.data.columns:
-            self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
-            self.simplifiedProfileTableWidget.updateDf(self.resultsTable.data)
-            self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = expSpecPid
-            self.profileTableWidget.updateDf(self.profileTable.data)
+        specPid = data[Notifier.OBJECT].pid
+        specName = data[Notifier.OBJECT].name
+        # Fix keys in the sum and sub spectra dictionaries.
+        if oldPid in self.sumSpectra.keys():
+            self.sumSpectra[specPid] = self.sumSpectra.pop(oldPid)
+            self.subSpectra[specPid] = self.subSpectra.pop(oldPid)
+            self.sumSpectraArrays[specPid] = self.sumSpectraArrays.pop(oldPid)
+            self.sumSpectra[specPid].spectrum.rename(f'{specName}_profile_sum')
+            self.subSpectra[specPid].spectrum.rename(f'{specName}_profile_subtraction')
+        # Fix cells in the temporary profile table if it is built yet.
+        if self.tempProfileDataFrame is not None:
+            if oldPid in self.tempProfileDataFrame['spectrum'].to_list():
+                self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == oldPid, 'spectrum'] = specPid
+        # Fix cells in the profile table if it is built yet.
+        if self.profileTable is not None:
+            if oldPid in self.profileTable.data['spectrum'].to_list():
+                # self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
+                # self.simplifiedProfileTableWidget.updateDf(self.resultsTable.data)
+                self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = specPid
+                self.profileTableWidget.updateDf(self.profileTable.data)
+                self._refreshSimplifiedResultsTable()
+        # Fix keys in the tabframe dictionaries.
+        for tab in self._specParamTabsWidget.tabs:
+            if oldPid in list(tab.unsavedChanges.keys()):
+                tab.unsavedChanges[specPid] = tab.unsavedChanges.pop(oldPid)
+            if oldPid in list(tab.currentIntensities.keys()):
+                tab.currentIntensities[specPid] = tab.currentIntensities.pop(oldPid)
+            if oldPid in list(tab.backupIntensities.keys()):
+                tab.backupIntensities[specPid] = tab.backupIntensities.pop(oldPid)
+
 
     def _spectrumDeleted(self, data):
         """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
@@ -1671,7 +1692,10 @@ class ProfileByReferenceModule(CcpnModule):
             if len(self.spectrumWidget.getSpectra()) > 0:
                 # Get scale for half the max signal of the spectrum (> 0.1ppm).
                 spec = self.spectrumWidget.getSpectra()[0]
-                zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+                try:
+                    zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+                except:
+                    zeroIndex = np.where(spec.positions == -min(abs(spec.positions)))[0][0]
                 pointChange = round(0.1 / spec.ppmPerPoints[0])
                 value = math.log10(max(spec.intensities[0:zeroIndex - pointChange]) / 2)
         frame.scaleWidget = DoubleSpinbox(spectrumWideParametersWidget,
@@ -2015,8 +2039,11 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectraArrays[spectrumPid].pop(simulatedSpectrumId)
 
     def _generateSubAndSumSpectra(self, expSpec, sumSpec=None, subSpec=None):
-        """Creates the sum and subtraction simulations for the given experimental spectrum. These spectra contain no signals yet."""
-        # Get the triadic colours of the experimental spectrum. An easy solution for good contrast.
+        """
+        Creates the sum and subtraction simulations for the given experimental spectrum.
+        These spectra contain no signals yet.
+        """
+        # Get the triadic colours of the experimental spectrum. An easy but a bit crude solution for good contrast.
         expSpecColour = expSpec.sliceColour
         colourThirds = [expSpecColour[1:3], expSpecColour[3:5], expSpecColour[5:]]
         colour2 = f'#{colourThirds[2]}{colourThirds[0]}{colourThirds[1]}'
