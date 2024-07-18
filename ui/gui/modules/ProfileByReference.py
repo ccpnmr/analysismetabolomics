@@ -356,11 +356,11 @@ class ProfileByReferenceModule(CcpnModule):
                                              tipText=help['FilterBySubstance'],
                                              grid=(4, 0),
                                              callback=self._showFilterByMetadataFrame)
-        self.fileterByPeakData = Button(parent=leftFrame,
-                                        text='Filter by Peak Data',
-                                        tipText=help['FilterByPeak'],
-                                        grid=(4, 1),
-                                        callback=self._showFilterByPeakDataFrame)
+        self.filterByPeakData = Button(parent=leftFrame,
+                                       text='Filter by Peak Data',
+                                       tipText=help['FilterByPeak'],
+                                       grid=(4, 1),
+                                       callback=self._showFilterByPeakDataFrame)
         # Button widget for creating an unknown signal simulation.
         self.addUnknownSubstanceButton = Button(parent=leftFrame,
                                                 text='Add Unknown Substance',
@@ -489,6 +489,19 @@ class ProfileByReferenceModule(CcpnModule):
                                            enabled=True,
                                            hAlign='r')
 
+        # Search for a display with everything in. Create one if it can't be found.
+        # Needs to be done after other widgets have been built.
+        suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if all([spec in [specView.spectrum for specView in specDisplay.spectrumViews] for spec in self.spectrumGroupWidget.getSpectra()])]
+        if len(suitableSpecDisplays) < 1:
+            display = self.mainWindow.newSpectrumDisplay(self.spectrumGroupWidget.getSpectra(),
+                                                         axisCodes=('H',),
+                                                         stripDirection='Y',
+                                                         position='right',
+                                                         relativeTo=None)
+            self.displaysWidget.listWidget.addItem(display.pid)
+        else:
+            self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
+
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
                                                 onceOnly=True, callback=self._specNameChange)
@@ -543,7 +556,6 @@ class ProfileByReferenceModule(CcpnModule):
                                                              labelText='Display(s)',
                                                              hAlign=None,
                                                              vPolicy=None)
-        self.displaysWidget.listWidget.addItem(ALL)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
 
         # Profile table selection widget
