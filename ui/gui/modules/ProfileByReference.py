@@ -1128,6 +1128,9 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index + 1}_center'])
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=simulatedSpectrum.spectrum)
         return tabFrame
 
     def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None, realSpec=None):
