@@ -895,6 +895,7 @@ class ProfileByReferenceModule(CcpnModule):
             tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
             tab.referenceOffsetWidget.setValue(line['reference_offset'])
             tab.widthWidget.setValue(line['line_width'])
+            tab.simulatedSpectrum.widthScale = line['line_width']
             # Set the multiplet spinBoxes
             for spinBoxKey in tab.spinBoxes.keys():
                 tab.spinBoxes[spinBoxKey].setValue(line[spinBoxKey])
