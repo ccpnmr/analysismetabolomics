@@ -2685,6 +2685,7 @@ class TableRemoveRow(TableMenuABC):
         """
         Add remove-row option to the right-mouse menu
         """
+        menu.addSeparator()
         # Choose the appropriate text for the right click menu depending on the type of table.
         if self._parent.profileTableType == 'Simplified':
             self._removeSelectedRow = menu.addAction(_REMOVEROW_OPTION, self._removeSelectedRow)
