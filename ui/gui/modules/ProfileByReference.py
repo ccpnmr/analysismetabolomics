@@ -2598,9 +2598,9 @@ class MultiPathCompoundWidget(CompoundBaseWidget):
             self.pulldownListAdditionalCallback()
 
 
-_REMOVECELL_OPTION = 'Remove Clicked Cell Value'
-_REMOVEROW_OPTION = 'Remove Clicked Row'
-_REMOVECOLUMN_OPTION = 'Remove Clicked Column'
+_REMOVECELL_OPTION = 'Remove Selected Record From Profile'
+_REMOVEROW_OPTION = 'Remove Spectrum From Profile'
+_REMOVECOLUMN_OPTION = 'Remove Substance From Profile'
 
 
 class TableCellRemoveValue(TableMenuABC):
@@ -2616,7 +2616,7 @@ class TableCellRemoveValue(TableMenuABC):
     def setMenuOptions(self, menu: QtWidgets.QMenu):
         """Update copy-cell option in the right-mouse menu
         """
-        # disable the copyCell options if not available
+        # disable the remove cell options if not available
         if (actions := [act for act in menu.actions() if act.text() == _REMOVECELL_OPTION]):
             actions[0].setEnabled(self._enabled)
 
@@ -2658,7 +2658,8 @@ class TableCellRemoveValue(TableMenuABC):
     #=========================================================================================
 
     def _removeSelectedCellValue(self):
-        """Remove the current cell-value from the profile table.
+        """
+        Remove the current cell-value from the profile table.
         """
         idx = self._parent.currentIndex()
         if idx is not None and (data := idx.data()) is not None:
@@ -2667,6 +2668,11 @@ class TableCellRemoveValue(TableMenuABC):
             row = self._parent._df.iloc[idx.row()]
             substanceName = self._parent._df.columns[idx.column()]
             simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
+            # Warn the user.
+            dialog = showYesNoWarning(title='Remove a record from the profile?',
+                                      message=f'Are you sure you want to remove the measurement of {substanceName} for {row["spectrum"]} from the profile?')
+            if not dialog:
+                return
             self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
 
 
@@ -2676,12 +2682,18 @@ class TableRemoveRow(TableMenuABC):
     name = "RemoveRow"
 
     def addMenuOptions(self, menu: QtWidgets.QMenu):
-        """Add remove-row option to the right-mouse menu
         """
-        self._removeSelectedRow = menu.addAction(_REMOVEROW_OPTION, self._removeSelectedRow)
+        Add remove-row option to the right-mouse menu
+        """
+        # Choose the appropriate text for the right click menu depending on the type of table.
+        if self._parent.profileTableType == 'Simplified':
+            self._removeSelectedRow = menu.addAction(_REMOVEROW_OPTION, self._removeSelectedRow)
+        else:
+            self._removeSelectedRow = menu.addAction(_REMOVECELL_OPTION, self._removeSelectedRow)
 
     def setMenuOptions(self, menu: QtWidgets.QMenu):
-        """Update copy-cell option in the right-mouse menu
+        """
+        Update remove-row option in the right-mouse menu
         """
         # disable the removeRow options if not available
         if (actions := [act for act in menu.actions() if act.text() == _REMOVEROW_OPTION]):
@@ -2725,17 +2737,27 @@ class TableRemoveRow(TableMenuABC):
     #=========================================================================================
 
     def _removeSelectedRow(self):
-        """Remove the current cell-row from the profile table."""
+        """Remove the current row from the profile table."""
         idx = self._parent.currentIndex()
         if idx is not None and (data := idx.data()) is not None:
             row = self._parent._df.iloc[idx.row()]
             # Action for the simplified table.
             if self._parent.profileTableType == 'Simplified':
+                # Warn the user.
+                dialog = showYesNoWarning(title='Remove a spectrum from the profile?',
+                                          message=f'Are you sure you want to remove {row["spectrum"]} from the profile?')
+                if not dialog:
+                    return
                 for substanceName in self._parent._df.columns[1:]:
                     simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
                     self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
             # Action for the advanced table.
             elif self._parent.profileTableType == 'Advanced':
+                # Warn the user.
+                dialog = showYesNoWarning(title='Remove a record from the profile?',
+                                          message=f'Are you sure you want to remove the measurement of {row["substance"]} for {row["spectrum"]} from the profile?')
+                if not dialog:
+                    return
                 self._parent.pbr._removeRecordFromProfile(row['spectrum'], row['simulated_spectrum'])
 
 
@@ -2802,6 +2824,11 @@ class TableRemoveColumn(TableMenuABC):
                 return
             substanceName = self._parent._df.columns[idx.column()]
             simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
+            # Warn the user.
+            dialog = showYesNoWarning(title='Remove a substance from the profile?',
+                                      message=f'Are you sure you want to remove {substanceName} from the profile?')
+            if not dialog:
+                return
             for spectrumPid in self._parent._df['spectrum']:
                 self._parent.pbr._removeRecordFromProfile(spectrumPid, simSpecId)
 
