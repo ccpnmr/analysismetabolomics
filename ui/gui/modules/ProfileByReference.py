@@ -1325,6 +1325,25 @@ class ProfileByReferenceModule(CcpnModule):
             index = self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simulationId].index[0]
             self.simulationsInProfileTable.data = self.simulationsInProfileTable.data.drop(index=index)
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
+        # Remove the spectrum form the group if there are no more records for the spectrum in the profile table.
+        if len(self.profileTable.data.loc[self.profileTable.data['spectrum'] == spectrumPid]) < 1 and not self.profileTable.data.empty:
+            dialog = showYesNo(title='Remove spectrum from spectrum group?',
+                               message=f'There are no more records for substances for {spectrumPid}.\nDo you want to remove {spectrumPid} from the selected spectrum groups?')
+            if dialog:
+                # Remove the spectrum form the spectrum groups.
+                for spectrumGroup in self.spectrumGroupWidget.getSpectrumGroups():
+                    if self.project.application.get(spectrumPid) in spectrumGroup.spectra:
+                        spectrumGroup.spectra = [spectrum for spectrum in spectrumGroup.spectra if spectrum != self.project.application.get(spectrumPid)]
+                for display in self.displaysWidget.getDisplays():
+                    display.removeSpectrum(spectrum=spectrumPid)
+                # Clean up sum spectra and the related records.
+                sumSpectrum = self.sumSpectra.pop(spectrumPid)
+                sumSpectrum.spectrum.delete()
+                subSpectrum = self.subSpectra.pop(spectrumPid)
+                subSpectrum.spectrum.delete()
+                self.sumSpectraArrays.pop(spectrumPid)
+                # Remove the values from the temporary data frame.
+                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == 'SP:10-1'].index)
 
     def _updateTabButtonsStatus(self, tabFrame):
         """
