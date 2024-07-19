@@ -55,6 +55,7 @@ from ccpn.ui.gui.widgets.Spinbox import Spinbox as SpinBox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
+from ccpn.ui.gui.widgets.FileDialog import TablesFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo, showOkCancel, showSaveDiscardCancel
 from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
@@ -1417,7 +1418,22 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _exportProfile(self):
         """Opens the export dialog for the simplified profile table."""
-        self.simplifiedProfileTableWidget.exportMenu._exportTableDialog(exportAll=True)
+        # self.simplifiedProfileTableWidget.exportMenu._exportTableDialog(exportAll=True)
+        simplifiedDataFrame = self.simplifiedProfileTableWidget._df
+        profileDataFrame = self.profileTableWidget._df
+        if profileDataFrame.empty:
+            return
+        self.saveDialog = TablesFileDialog(parent=None,
+                                           acceptMode='save',
+                                           selectFile='profileTable.xlsx',
+                                           fileFilter=".xlsx")
+        self.saveDialog._show()
+        path = self.saveDialog.selectedFile()
+        path = aPath(path)
+        path = path.assureSuffix('xlsx')
+        with pd.ExcelWriter(path) as writer:
+            simplifiedDataFrame.to_excel(writer, sheet_name='Simplified')
+            profileDataFrame.to_excel(writer, sheet_name='Advanced')
 
     ######################
     # Notifier Callbacks #
