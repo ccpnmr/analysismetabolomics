@@ -783,8 +783,12 @@ class ProfileByReferenceModule(CcpnModule):
             else:
                 self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
             self._refreshAllSumSpectra()
-        # Clean up records of the simulation and delete the simulation spectrum if it is not saved in the profile table.
+        # Clean up records of the simulation.
         self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
+        # Remove the spectrum of the simulation from the active displays.
+        for spectrumDisplay in self.displaysWidget.getDisplays():
+            spectrumDisplay.removeSpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
+        # Delete the simulation spectrum if it is not saved in the profile table.
         if self.profileTable is None:
             tabFrame.simulatedSpectrum.spectrum.delete()
         elif tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
@@ -1035,8 +1039,11 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame = self._restoreSimulatedSpectrumFromSimTable(spectrumId, fileName, spectrum)
             self._displayWidgetChanged()
             self._setUnsavedStatus(False)
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
+        # Store the metaData of the active simulation.
         tabFrame.simulationMetaData = selectedRow.iloc[0]
-
         # Apply the new changes to the sum and sub spectra.
         self._refreshAllSumSpectra()
 
@@ -1079,9 +1086,6 @@ class ProfileByReferenceModule(CcpnModule):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
         # else:
         #     pass
-        # Add the new spectra to the active displays
-        for display in self.displaysWidget.getDisplays():
-            display.displaySpectrum(spectrum=simulatedSpectrum.spectrum)
         return tabFrame
 
     def _setAllBackupIntensitiesToCurrent(self, tabFrame):
@@ -1129,9 +1133,6 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index + 1}_center'])
-        # Add the new spectra to the active displays
-        for display in self.displaysWidget.getDisplays():
-            display.displaySpectrum(spectrum=simulatedSpectrum.spectrum)
         return tabFrame
 
     def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None, realSpec=None):
