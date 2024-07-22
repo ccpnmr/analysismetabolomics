@@ -690,7 +690,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
               grid=(1, 0),
               gridSpan=(1, 13))
         Label(frame.ssmGridStyleFrame,
-              text=f'Couplings',
+              text=f'Chemical Shifts / Couplings',
               grid=(2, 0),
               hAlign='right')
         for rowNum in range(1, 13):
@@ -1081,7 +1081,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         for i, shift in enumerate(realShifts):
             ss_matrix[i][i] = shift
         frame.simulatedSpectrum.ssm = ss_matrix
-        frame.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i + 1}' for i in range(len(ss_matrix))])
+        frame.ssmTable = pd.DataFrame(ss_matrix, columns=[f'multiplet_{i + 1}' for i in range(len(ss_matrix))])
 
     def _loadDatabaseEntry(self):
         """Method for loading a simulation from a database entry. Currently not in use."""
