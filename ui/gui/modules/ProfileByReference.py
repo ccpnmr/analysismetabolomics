@@ -1716,11 +1716,11 @@ class ProfileByReferenceModule(CcpnModule):
         label = Label(spectrumWideParametersWidget,
                       text='Spectrometer Frequency (MHz)',
                       grid=(1, 0))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         label = Label(spectrumWideParametersWidget,
                       text=f'{simulatedSpectrum.frequency}',
                       grid=(1, 1),
                       hAlign='left')
-        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         # frame.frequencyWidget = DoubleSpinbox(spectrumWideParametersWidget,
         #                                       value=simulatedSpectrum.frequency,
         #                                       decimals=1,
