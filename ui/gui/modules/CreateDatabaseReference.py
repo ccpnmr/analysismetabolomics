@@ -200,7 +200,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                              labelText='Display(s)',
                                                              hAlign=None,
                                                              vPolicy=None)
-        self.displaysWidget.listWidget.addItem(ALL)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
 
         labelWidget = Label(self.settingsWidget,
@@ -330,6 +329,23 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.setupSsmWidgets(frame, fileData)
         elif self.simulationType == 'Peak List':
             self.setupPeakListWidgets(frame, fileData)
+
+        # If there are no displays already chosen. Choose a suitable display or make one.
+        if len(self.displaysWidget.getDisplays()) < 1:
+            suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if any([self.referenceSpectrum in [specView.spectrum for specView in specDisplay.spectrumViews]])]
+            if len(suitableSpecDisplays) < 1:
+                display = self.mainWindow.newSpectrumDisplay(self.referenceSpectrum,
+                                                             axisCodes=('H',),
+                                                             stripDirection='Y',
+                                                             position='top',
+                                                             relativeTo=None)
+                self.displaysWidget.listWidget.addItem(display.pid)
+            else:
+                self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
+
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=frame.simulatedSpectrum.spectrum)
 
     def setupSimulationTab(self, substance, sample, simulatedSpectrum):
         """
