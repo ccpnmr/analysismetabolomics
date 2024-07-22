@@ -127,8 +127,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._deletePeakNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Peak', onceOnly=True, callback=self._peakDeleted)
         self._changePeakNotifier = Notifier(self.project, [Notifier.CHANGE], targetName='Peak', onceOnly=True, callback=self._peakChanged)
 
-        showInfo('Disclaimer',
-                 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
         #### Settings widgets
         self._setSettingsWidgets()
         # showInfo('Info', 'Select database directory location')

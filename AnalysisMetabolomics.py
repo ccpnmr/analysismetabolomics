@@ -64,12 +64,15 @@ class Metabolomics(Assign):
         """Display the Create Database Reference module
         """
         from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
-        from ccpn.ui.gui.widgets.MessageDialog import showWarning
+        from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo
 
         if self.ui.mainWindow.project.isTemporary:
             showWarning('Save Project',
                         'Create Database Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Create Database Reference.')
             return
+
+        showInfo(title='Disclaimer',
+                 message='The Create Database Reference module is in beta state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
 
         CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
         self.ui.mainWindow.moduleArea.addModule(CreateDatabaseReferenceModule, position='bottom')
