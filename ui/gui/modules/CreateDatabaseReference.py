@@ -35,6 +35,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.framework.lib.Plugin import Plugin
 from ccpn.ui.gui.modules.PluginModule import PluginModule
+from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.Tabs import Tabs
@@ -47,6 +48,7 @@ from ccpn.ui.gui.widgets.Spinbox import Spinbox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
+from ccpn.ui.gui.widgets.HLine import HLine
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo
@@ -621,11 +623,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Spinbox for the number of multiplets
         frame.multipletSpinboxLabel = Label(frame.simTypeUniqueWidgets,
                                             text='Total Multiplets',
-                                            grid=(1, 0),
+                                            grid=(0, 2),
                                             hAlign='right')
         frame.multipletSpinbox = Spinbox(frame.simTypeUniqueWidgets,
                                          value=frame.ssmSize,
-                                         grid=(1, 1),
+                                         grid=(0, 3),
                                          min=1,
                                          max=10,
                                          callback=multipletChange)
@@ -633,43 +635,39 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Create the frames to store the simulation spinboxes
         frame.ssmListStyleFrame = Widget(frame.simTypeUniqueWidgets,
                                    setLayout=True,
-                                   grid=(2, 0),
-                                   gridSpan=(1, 2))
+                                   grid=(1, 0),
+                                   gridSpan=(1, 4))
         frame.ssmGridStyleFrame = Widget(frame.simTypeUniqueWidgets,
                                    setLayout=True,
                                    grid=(2, 0),
-                                   gridSpan=(1, 2),
+                                   gridSpan=(1, 4),
                                    hidden=True)
 
         # Labels and spinboxes for the list style frame.
-        Label(frame.ssmListStyleFrame,
-              text='Proton Counts',
-              grid=(0, 1),
-              hAlign='right')
-        Label(frame.ssmListStyleFrame,
-              text='Chemical Shift (ppm)',
-              grid=(0, 2),
-              hAlign='right')
         for rowNum in range(1, 13):
-            multipletFrame = Widget(frame.ssmListStyleFrame,
-                                    setLayout=True,
-                                    grid=(rowNum, 0),
-                                    gridSpan=(1, 3))
-            frame.multipletWidgetsFrames[f'Multiplet_{rowNum}'] = multipletFrame
+            mlf = MoreLessFrame(frame.ssmListStyleFrame,
+                                name=f'Multiplet_{rowNum}',
+                                grid=(rowNum, 0),
+                                showMore=False)
+            multipletFrame = mlf.contentsFrame
+            frame.multipletWidgetsFrames[f'Multiplet_{rowNum}'] = mlf
             Label(multipletFrame,
-                  text=f'Multiplet {rowNum}',
+                  text=f'Protons',
                   grid=(0, 0),
                   hAlign='right')
             widget = self.createProtonCountSpinbox(frame, multipletFrame, rowNum, (0, 1))
             frame.spinBoxes[f'ssmList_protonCount_{rowNum}'] = widget
-            widget = self._createSsmGridSpinbox(frame, multipletFrame, rowNum, rowNum, (0, 2))
+            Label(multipletFrame,
+                  text=f'Chemical Shift (ppm)',
+                  grid=(0, 2),
+                  hAlign='right')
+            widget = self._createSsmGridSpinbox(frame, multipletFrame, rowNum, rowNum, (0, 3))
             frame.spinBoxes[f'ssmList_chemicalShift_{rowNum}'] = widget
-            mlf = MoreLessFrame(multipletFrame,
-                                name='Couplings',
-                                grid=(1, 1),
-                                gridSpan=(1, 2),
-                                showMore=False)
-            couplingsFrame = mlf.contentsFrame
+            couplingsFrame = Widget(multipletFrame,
+                                    setLayout=True,
+                                    grid=(1, 2),
+                                    gridSpan=(1, 2),
+                                    showMore=False)
             for index in range(1, 13):
                 if index == rowNum:
                     continue
@@ -685,6 +683,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Label(frame.ssmGridStyleFrame,
               text=f'Proton Counts',
               grid=(0, 0),
+              hAlign='right')
+        HLine(frame.ssmGridStyleFrame,
+              style='DashLine',
+              colour=getColours()[DIVIDER],
+              grid=(1, 0),
+              gridSpan=(1, 13))
+        Label(frame.ssmGridStyleFrame,
+              text=f'Couplings',
+              grid=(2, 0),
               hAlign='right')
         for rowNum in range(1, 13):
             widget = self.createProtonCountSpinbox(frame, frame.ssmGridStyleFrame, rowNum, (0, rowNum + 2))
@@ -1027,6 +1034,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.spinBoxes[f'ssmList_coupling_{column}_{row}'].setValue(coupling)
             elif row < column:
                 frame.spinBoxes[f'ssmGrid_coupling_{row}_{column}'].setValue(coupling)
+            elif column < row:
+                frame.spinBoxes[f'ssmGrid_coupling_{column}_{row}'].setValue(coupling)
 
         # Create the spinbox widget.
         widget = DoubleSpinbox(widgetFrame,
