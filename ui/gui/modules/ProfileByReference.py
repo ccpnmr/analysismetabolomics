@@ -32,6 +32,7 @@ __date__ = "$Date: 2023-05-26 13:40:33 +0000 (Fri, May 26, 2023) $"
 
 
 import os, copy, json, pprint, math, shutil, pandas, operator, numpy
+from abc import ABC
 from collections import OrderedDict as OD
 
 import pandas as pd
@@ -372,7 +373,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.unknownSignalCount = 0
 
         # Simulation storage table (stores info of metabolites already added to the profile)
-        self.simulationsInProfileWidget = Table(rightFrame,
+        self.simulationsInProfileWidget = SimulationsInProfileTable(rightFrame,
                                                 df=pd.DataFrame(data=None, columns=simulationColumns),
                                                 grid=(1, 0),
                                                 selectionCallback=self._simulationTableSelection,
@@ -380,6 +381,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                 minimumHeight=200,
                                                 multiSelect=False)
         self.simulationsInProfileWidget.setEditable(False)
+        self.simulationsInProfileWidget.pbr = self
         # Simulation selection table (appears when a substance is selected to show subgroups of available simulations)
         self.simulationSpeechBalloon = SpeechBalloon(parent=self.mainWindow)
         self.simulationSpeechBalloon.setWindowFlags(int(self.simulationSpeechBalloon.windowFlags()) | QtCore.Qt.Popup)
@@ -1297,7 +1299,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Save the arrays to internal.
         self._saveArraysToInternal()
 
-    def _removeRecordFromProfile(self, spectrumPid, simulationId):
+    def _removeRecordFromProfile(self, spectrumPid, simulationId, removeSpectrum=False):
         """Action to remove a record (aka a single cell from the simplified profile table) from the profile."""
         indices = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulationId) & (self.profileTable.data['spectrum'] == spectrumPid)].index
         # Catch in case the simplified profile table has a null value -> this is not in the advanced profile table so can't be removed.
@@ -1326,9 +1328,10 @@ class ProfileByReferenceModule(CcpnModule):
             self.simulationsInProfileTable.data = self.simulationsInProfileTable.data.drop(index=index)
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         # Remove the spectrum form the group if there are no more records for the spectrum in the profile table.
-        if len(self.profileTable.data.loc[self.profileTable.data['spectrum'] == spectrumPid]) < 1 and not self.profileTable.data.empty:
+        # if len(self.profileTable.data.loc[self.profileTable.data['spectrum'] == spectrumPid]) < 1 and not self.profileTable.data.empty:
+        if removeSpectrum:
             dialog = showYesNo(title='Remove spectrum from spectrum group?',
-                               message=f'There are no more records for substances for {spectrumPid}.\nDo you want to remove {spectrumPid} from the selected spectrum groups?')
+                               message=f'Do you want to remove {spectrumPid} from the selected spectrum groups?')
             if dialog:
                 # Remove the spectrum form the spectrum groups.
                 for spectrumGroup in self.spectrumGroupWidget.getSpectrumGroups():
@@ -2617,9 +2620,9 @@ class MultiPathCompoundWidget(CompoundBaseWidget):
             self.pulldownListAdditionalCallback()
 
 
-_REMOVECELL_OPTION = 'Remove Selected Record From Profile'
-_REMOVEROW_OPTION = 'Remove Spectrum From Profile'
-_REMOVECOLUMN_OPTION = 'Remove Substance From Profile'
+_REMOVERECORD_OPTION = 'Remove Selected Record From Profile'
+_REMOVESPECTRUM_OPTION = 'Remove Spectrum From Profile'
+_REMOVESUBSTANCE_OPTION = 'Remove Substance From Profile'
 
 
 class TableCellRemoveValue(TableMenuABC):
@@ -2630,13 +2633,13 @@ class TableCellRemoveValue(TableMenuABC):
     def addMenuOptions(self, menu: QtWidgets.QMenu):
         """Add remove-value option to the right-mouse menu
         """
-        self._removeSelectedCellValue = menu.addAction(_REMOVECELL_OPTION, self._removeSelectedCellValue)
+        self._removeSelectedCellValue = menu.addAction(_REMOVERECORD_OPTION, self._removeSelectedCellValue)
 
     def setMenuOptions(self, menu: QtWidgets.QMenu):
         """Update copy-cell option in the right-mouse menu
         """
         # disable the remove cell options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVECELL_OPTION]):
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVERECORD_OPTION]):
             actions[0].setEnabled(self._enabled)
 
     #=========================================================================================
@@ -2707,16 +2710,18 @@ class TableRemoveRow(TableMenuABC):
         menu.addSeparator()
         # Choose the appropriate text for the right click menu depending on the type of table.
         if self._parent.profileTableType == 'Simplified':
-            self._removeSelectedRow = menu.addAction(_REMOVEROW_OPTION, self._removeSelectedRow)
+            self._removeSelectedRow = menu.addAction(_REMOVESPECTRUM_OPTION, self._removeSelectedRow)
+        elif self._parent.profileTableType == 'Advanced':
+            self._removeSelectedRow = menu.addAction(_REMOVERECORD_OPTION, self._removeSelectedRow)
         else:
-            self._removeSelectedRow = menu.addAction(_REMOVECELL_OPTION, self._removeSelectedRow)
+            self._removeSelectedRow = menu.addAction(_REMOVESUBSTANCE_OPTION, self._removeSelectedRow)
 
     def setMenuOptions(self, menu: QtWidgets.QMenu):
         """
         Update remove-row option in the right-mouse menu
         """
         # disable the removeRow options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVEROW_OPTION]):
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVESPECTRUM_OPTION]):
             actions[0].setEnabled(self._enabled)
 
     #=========================================================================================
@@ -2770,7 +2775,7 @@ class TableRemoveRow(TableMenuABC):
                     return
                 for substanceName in self._parent._df.columns[1:]:
                     simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
-                    self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
+                    self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId, removeSpectrum=True)
             # Action for the advanced table.
             elif self._parent.profileTableType == 'Advanced':
                 # Warn the user.
@@ -2779,6 +2784,18 @@ class TableRemoveRow(TableMenuABC):
                 if not dialog:
                     return
                 self._parent.pbr._removeRecordFromProfile(row['spectrum'], row['simulated_spectrum'])
+            # Action for the simulation in profile table
+            elif self._parent.profileTableType == 'Simulations_In_Profile':
+                simulationId = row["simulation_id"]
+                substanceName = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['simulated_spectrum'] == simulationId].iloc[0]['substance'].removeprefix('SU:').removesuffix('.metabolite')
+                # Warn the user.
+                dialog = showYesNoWarning(title='Remove a substance from the profile?',
+                                          message=f'Are you sure you want to remove {substanceName} from the profile?')
+                if not dialog:
+                    return
+                spectraPids = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['simulated_spectrum'] == simulationId]['spectrum'].to_list()
+                for spectrumPid in spectraPids:
+                    self._parent.pbr._removeRecordFromProfile(spectrumPid, simulationId)
 
 
 class TableRemoveColumn(TableMenuABC):
@@ -2789,13 +2806,13 @@ class TableRemoveColumn(TableMenuABC):
     def addMenuOptions(self, menu: QtWidgets.QMenu):
         """Add remove-value option to the right-mouse menu
         """
-        self._removeSelectedColumn = menu.addAction(_REMOVECOLUMN_OPTION, self._removeSelectedColumn)
+        self._removeSelectedColumn = menu.addAction(_REMOVESUBSTANCE_OPTION, self._removeSelectedColumn)
 
     def setMenuOptions(self, menu: QtWidgets.QMenu):
         """Update copy-cell option in the right-mouse menu
         """
         # disable the removeColumn options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVECOLUMN_OPTION]):
+        if (actions := [act for act in menu.actions() if act.text() == _REMOVESUBSTANCE_OPTION]):
             actions[0].setEnabled(self._enabled)
 
     #=========================================================================================
@@ -2868,6 +2885,14 @@ class SimplifiedProfileTable(Table):
 class AdvancedProfileTable(Table):
     def addTableMenuOptions(self, menu):
         self.profileTableType = 'Advanced'
+        self.rowRemovalMenu = TableRemoveRow(self, True)
+        self._tableMenuOptions.append(self.rowRemovalMenu)
+        super().addTableMenuOptions(menu)
+
+
+class SimulationsInProfileTable(Table):
+    def addTableMenuOptions(self, menu):
+        self.profileTableType = 'Simulations_In_Profile'
         self.rowRemovalMenu = TableRemoveRow(self, True)
         self._tableMenuOptions.append(self.rowRemovalMenu)
         super().addTableMenuOptions(menu)
