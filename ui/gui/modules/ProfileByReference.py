@@ -1729,8 +1729,8 @@ class ProfileByReferenceModule(CcpnModule):
         #                                       decimals=1,
         #                                       step=10,
         #                                       grid=(2, 1),
-        #                                       minimum=10,
-        #                                       maximum=1200,
+        #                                       min=10,
+        #                                       max=1200,
         #                                       callback=frequencyChange)
         # if simulatedSpectrum.ssm is None:
         #     frame.frequencyWidget.setEnabled(False)
@@ -1759,8 +1759,8 @@ class ProfileByReferenceModule(CcpnModule):
                                           decimals=3,
                                           step=0.001,
                                           grid=(2, 1),
-                                          minimum=-10,
-                                          maximum=10,
+                                          min=-10,
+                                          max=10,
                                           callback=scaleChange)
 
         # Adds widgets for the simulated spectrum reference offset.
@@ -1778,8 +1778,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                     decimals=4,
                                                     step=0.0001,
                                                     grid=(3, 1),
-                                                    minimum=-10,
-                                                    maximum=10,
+                                                    min=-10,
+                                                    max=10,
                                                     callback=referenceOffsetChange)
 
         # Create the peak width widgets
@@ -1797,8 +1797,8 @@ class ProfileByReferenceModule(CcpnModule):
                                           decimals=1,
                                           step=0.1,
                                           grid=(4, 1),
-                                          minimum=0.1,
-                                          maximum=5,
+                                          min=0.1,
+                                          max=5,
                                           callback=widthChange)
 
         # Spacer(frame,
@@ -2248,8 +2248,11 @@ class ProfileByReferenceModule(CcpnModule):
         Method for restoring the profile by reference state from a saved project.
         """
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
+        # Retrieve the intensity arrays for the sum spectra.
         listArrays = self.project._getInternalParameter(f'sumSpectraArrays')
+        self.listArrays = listArrays
         self.sumSpectraArrays = {}
+        # Reassign the intensity arrays to the module.
         for key in listArrays.keys():
             self.sumSpectraArrays[key] = {}
             for subKey in listArrays[key].keys():
@@ -2258,18 +2261,22 @@ class ProfileByReferenceModule(CcpnModule):
                 else:
                     self.sumSpectraArrays[key][subKey] = listArrays[key][subKey]
         self.project = self.mainWindow.project
+        # Reassign the profile table and recreate the simplified profile table.
         if self._profileTablePidWidget.text() != '':
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
             self.tempProfileDataFrame = self.profileTable.data.copy()
             self._refreshSimplifiedResultsTable()
+        # Reassign the simulations in profile table and update the module widget.
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
+        # Restore the links to the sum spectrum objects.
         for expSpec in self.spectrumGroupWidget.getSpectra():
             sumSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['sumSpecPid'])
             subSpec = self.project.application.get(self.sumSpectraArrays[expSpec.pid]['subSpecPid'])
             self.restoreSubAndSumLinks(expSpec, sumSpec, subSpec)
+        # Re-establish the active simulations.
         spectrumIds = json.loads(self._activeSimulationsRecordWidget.text())
         for index, row in self.simulationsInProfileTable.data.iterrows():
             spectrum = self.project.application.get(row['spectrum_pid'])
