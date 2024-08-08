@@ -845,6 +845,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.revertFocusedButton.setToolTip(str(self.spectrumWidget.getSpectra()))
 
     def setSpectrumViewsUp(self):
+        """Change the focused spectra to the previous spectrum in the group."""
         if len(self.spectrumWidget.getSpectra()) < 1:
             return
         if len(self.spectrumWidget.listWidget.getTexts()) > 1:
@@ -861,6 +862,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.setDisplaysToSelectedSpectrum()
 
     def setSpectrumViewsDown(self):
+        """Change the focused spectra to the next spectrum in the group."""
         if len(self.spectrumWidget.getSpectra()) < 1:
             return
         if len(self.spectrumWidget.listWidget.getTexts()) > 1:
@@ -872,6 +874,16 @@ class ProfileByReferenceModule(CcpnModule):
             else:
                 targetIndex = currentIndex + 1
             self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+        self.spectrumWidget.listWidget.clear()
+        self.spectrumWidget.addText(self.currentSelectedSpectrum)
+        self.setDisplaysToSelectedSpectrum()
+
+    def setSpectrumViewsToSpectrum(self, spectrumPid):
+        """Change the focused spectra to the given spectrum pid."""
+        if len(self.spectrumWidget.getSpectra()) < 1:
+            return
+        targetIndex = self.spectrumWidget.pulldownList.getItemIndex(spectrumPid)
+        self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
         self.spectrumWidget.listWidget.clear()
         self.spectrumWidget.addText(self.currentSelectedSpectrum)
         self.setDisplaysToSelectedSpectrum()
@@ -1937,7 +1949,7 @@ class ProfileByReferenceModule(CcpnModule):
         ptri = self.simplifiedProfileTableWidget._df.index[self.simplifiedProfileTableWidget._df['spectrum'] == spectrumPid].to_list()[0]
         self.simplifiedProfileTableWidget.setBackground(ptri, ptci, None)
 
-    def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, restoreLine = None, height=1):
+    def _createMultipletWidgets(self, tabFrame, index, multipletId, origin, restoreLine=None, height=1):
         """
         Method for creating the widgets required to manipulate a simulated multiplet.
         Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
@@ -1987,19 +1999,29 @@ class ProfileByReferenceModule(CcpnModule):
             self.project.application.current.strip.navigateToPosition([target])
 
         def autoFitMultiplet():
-            multipletCenter = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
-            minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-            minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
-            maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
-            bestShift = multipletCenter
-            bestScore = self._scoreSumSpectrumToReal(minIndex, maxIndex)
-            for value in numpy.arange(minShift, maxShift, 0.001):
-                chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(value)
-                score = self._scoreSumSpectrumToReal(minIndex, maxIndex)
-                if score > bestScore:
-                    bestScore = score
-                    bestShift = value
-            chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(bestShift)
+            """Fits the multiplet by comparing the sum spectrum to the real spectrum for a range of candidate chemical shift locations for the multiplet."""
+            spectra = self.spectrumWidget.getSpectra()
+            for spectrum in spectra:
+                # Set the focused spectrum.
+                self.setSpectrumViewsToSpectrum(spectrum.pid)
+                # Get the value for the multiplet center from the temporary profile dataframe.
+                multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, f'multiplet_{index}_center'].iloc[0]
+                # Get the boundaries to scan.
+                minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+                minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
+                maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
+                # Set up score variables
+                bestShift = multipletCenter
+                bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                # Iterate through the possible chemical shift locations and score each.
+                for value in numpy.arange(minShift, maxShift, 0.001):
+                    chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(value)
+                    score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                    if score > bestScore:
+                        bestScore = score
+                        bestShift = value
+                # Set the multiplet to the best fit.
+                chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(bestShift)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2037,7 +2059,7 @@ class ProfileByReferenceModule(CcpnModule):
                                              tipTexts=[help['Reset'], help['NavigateTo'], help['AutoFit']],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
                                              grid=(index + 1, 1))
-        utilityButtonListWidget.buttons[-1].setEnabled(False)
+        # utilityButtonListWidget.buttons[-1].setEnabled(False)
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
@@ -2170,10 +2192,10 @@ class ProfileByReferenceModule(CcpnModule):
     def _setUnsavedStatus(self, status):
         self.unsavedChanges = status
 
-    def _scoreSumSpectrumToReal(self, minIndex=-1, maxIndex=0):
-        spectrumId = self.spectrumGroupWidget.getSpectra()[0].pid
-        realSpectrumArray = self.project.getByPid(spectrumId).intensities[maxIndex:minIndex]
-        sumSpectrumArray = self.sumSpectra[spectrumId].spectrum.intensities[maxIndex:minIndex]
+    def _scoreSumSpectrumToReal(self, realSpec, sumSpec, minIndex=-1, maxIndex=0):
+        # spectrumId = self.spectrumGroupWidget.getSpectra()[0].pid
+        realSpectrumArray = realSpec.intensities[maxIndex:minIndex]
+        sumSpectrumArray = sumSpec.spectrum.intensities[maxIndex:minIndex]
         score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
         return score
 
