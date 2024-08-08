@@ -71,6 +71,7 @@ from ccpn.ui.gui.widgets.HLine import LabeledHLine
 from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.GuiTable import GuiTable
 from ccpn.ui.gui.widgets.table.Table import Table
+from ccpn.ui.gui.widgets.table._TableModel import _TableModel
 from ccpn.ui.gui.widgets.table._TableAdditions import TableMenuABC
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
@@ -153,7 +154,8 @@ profileTableColumns = ('simulated_spectrum',
                        'substance',
                        'intensity',
                        'reference_offset',
-                       'line_width')
+                       'line_width',
+                       'comment')
 
 
 class ProfileByReferenceModule(CcpnModule):
@@ -187,7 +189,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpecGroup = None
         self.refSpecGroup = None
         self.profileTable = None
-        self.tempProfileDataFrame = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        self.tempProfileDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns))
         self.simulationsInProfileTable = None
         self.unsavedChanges = False
         self.firstCallStatus = True
@@ -442,7 +444,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTableTabsWidget.addTab(self.simplifiedProfileFrame, 'Simplified')
         self.profileTableTabsWidget.addTab(self.advancedProfileFrame, 'Advanced')
         # Make a pair of dataframes to store the data in. Widgets are visualisations of these.
-        profileTableData = pd.DataFrame(data=None, columns=['simulated_spectrum', 'origin', 'spectrum', 'substance', 'intensity', 'reference_offset', 'line_width'])
+        profileTableData = pd.DataFrame(data=None, columns=list(profileTableColumns))
         # Table widgets.
         self.profileTableWidget = AdvancedProfileTable(self.advancedProfileFrame,
                                                        multiSelect=False,
@@ -463,6 +465,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                                    borderWidth=4,
                                                                    enableSearch=True,
                                                                    enableExport=True)
+        self.simplifiedProfileTableWidget.setEditable(False)
         self.simplifiedProfileTableWidget.pbr = self
         self.simplifiedProfileTableWidget.setObjectName('ResultsTable')
         # Buttons to load and export profiles.
@@ -1073,7 +1076,8 @@ class ProfileByReferenceModule(CcpnModule):
                     'substance'         : tabFrame.substance.pid,
                     'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
                     'reference_offset'  : float(tabFrame.simulatedSpectrum.globalShift),
-                    'line_width'        : float(tabFrame.simulatedSpectrum.widthScale)}
+                    'line_width'        : float(tabFrame.simulatedSpectrum.widthScale),
+                    'comment'           : None}
             # Control the variable number of multiplet columns in the temp df.
             for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
                 if f'multiplet_{i + 1}_center' not in self.tempProfileDataFrame.columns:
@@ -2044,7 +2048,8 @@ class ProfileByReferenceModule(CcpnModule):
                                          'substance': pd.Series(dtype='str'),
                                          'intensity': pd.Series(dtype='float'),
                                          'reference_offset': pd.Series(dtype='float'),
-                                         'line_width': pd.Series(dtype='str')})
+                                         'line_width': pd.Series(dtype='str'),
+                                         'comment': pd.Series(dtype='str')})
         # Establish profile table data types to allow saving of the profile table.
         # profileTableData = profileTableData.astype({'intensity': np.float32, 'reference_offset': np.float32, 'line_width': np.float32})
         profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
@@ -2885,7 +2890,15 @@ class SimplifiedProfileTable(Table):
         super().addTableMenuOptions(menu)
 
 
+class AdvancedProfileModel(_TableModel):
+    def _isColumnEditable(self, col):
+        cols = list(self.df.columns)
+        if 'comment' in cols:
+            return col == cols.index('comment')
+        return False
+
 class AdvancedProfileTable(Table):
+    tableModelClass = AdvancedProfileModel
     def addTableMenuOptions(self, menu):
         self.profileTableType = 'Advanced'
         self.rowRemovalMenu = TableRemoveRow(self, True)
