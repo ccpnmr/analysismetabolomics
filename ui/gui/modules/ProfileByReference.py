@@ -130,7 +130,7 @@ help = {'SpectrumGroup'         : 'Select spectrum group',
         'MultipletChemicalShift': 'Multiplet chemical shift',
         'Reset'                 : 'Reset the multiplet to its original chemical shift',
         'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
-        'AutoFit'               : 'Auto-Fit; coming soon',
+        'AutoFit'               : 'Auto-Fit the chemical shift of the multiplet.',
         'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance',
         'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance',
         'LoadProfile'           : 'Load a profile from file; coming soon',
@@ -1809,29 +1809,23 @@ class ProfileByReferenceModule(CcpnModule):
                                           grid=(4, 1),
                                           min=0.1,
                                           max=5,
-                                          callback=widthChange)
-
-        # Spacer(frame,
-        #        width=10,
-        #        height=10,
-        #        grid=(0, 1),
-        #        hPolicy='Fixed',
-        #        vPolicy='Fixed')
+                                          callback=widthChange,
+                                          hPolicy='expanding')
         frame.layout().setSpacing(20)
         # Create the frame for holding the multiplet and peak-related manipulation widgets.
         frame.multipletsWidget = Frame(frame,
                                        setLayout=True,
                                        grid=(0, 1))
+
         LabeledHLine(frame.multipletsWidget,
                      grid=(0, 0),
-                     gridSpan=(1, 2),
+                     gridSpan=(1, 4),
                      colour=getColours()[DIVIDER],
                      text='Multiplets',
                      bold=True)
         Label(frame.multipletsWidget,
               text='Chemical Shift (ppm)',
-              grid=(1, 0),
-              hAlign='center')
+              grid=(1, 2))
         # Calls _createMultipletWidgets for each multiplet in the given substance spectrum.
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database', dfLine)
@@ -1839,38 +1833,39 @@ class ProfileByReferenceModule(CcpnModule):
                width=1,
                height=10,
                grid=(1, 0),
+               gridSpan=(1, 2),
                hPolicy='Minimum',
                vPolicy='Minimum')
         # Add the profiling save buttons.
-        buttonsWidget = Widget(frame,
-                               setLayout=True,
-                               grid=(2, 0),
-                               gridSpan=(1, 3))
-        Spacer(buttonsWidget,
+        frame.buttonsWidget = Frame(frame,
+                                    setLayout=True,
+                                    grid=(2, 0),
+                                    gridSpan=(1, 2))
+        Spacer(frame.buttonsWidget,
                width=1,
                height=1,
                grid=(0, 0))
-        frame.revertFocusedButton = Button(buttonsWidget,
+        frame.revertFocusedButton = Button(frame.buttonsWidget,
                                            text='Revert Focused',
                                            callback=revertFocused,
                                            grid=(0, 1),
                                            fixedWidth=130,
                                            enabled=False,
                                            tipText=f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
-        frame.saveFocusedButton = Button(buttonsWidget,
+        frame.saveFocusedButton = Button(frame.buttonsWidget,
                                          text='Commit Focused',
                                          callback=saveFocused,
                                          grid=(0, 2),
                                          fixedWidth=130,
                                          tipText=f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
-        frame.revertAllButton = Button(buttonsWidget,
+        frame.revertAllButton = Button(frame.buttonsWidget,
                                        text='Revert All',
                                        tipText=help['RevertAll'],
                                        callback=revertAll,
                                        grid=(1, 1),
                                        fixedWidth=130,
                                        enabled=False)
-        frame.saveAllButton = Button(buttonsWidget,
+        frame.saveAllButton = Button(frame.buttonsWidget,
                                      text='Commit All',
                                      tipText=help['CommitAll'],
                                      callback=saveAll,
@@ -1995,6 +1990,8 @@ class ProfileByReferenceModule(CcpnModule):
             chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.globalShift)
 
         def navigateToMultiplet():
+            if self.project.application.current.strip is None:
+                return
             target = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
             self.project.application.current.strip.navigateToPosition([target])
 
@@ -2027,39 +2024,41 @@ class ProfileByReferenceModule(CcpnModule):
             labelName = 'Multiplet'
         else:
             labelName = 'Unknown Signal'
+        multipletCheckbox = CheckBox(tabFrame.multipletsWidget,
+                                     tipText=help['MultipletMultiSelect'],
+                                     grid=(index + 1, 0),
+                                     hAlign='right',
+                                     hPolicy='minimum')
+        label = Label(tabFrame.multipletsWidget,
+                      text=f'{labelName} {index}',
+                      grid=(index + 1, 1))
+        label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+
         # If restoring from profile, we create the widget with a previous value.
         if restoreLine is not None:
             value = restoreLine[f'multiplet_{index}_center']
         else:
             value = tabFrame.simulatedSpectrum.multiplets.loc[multipletId, 'center']
-        chemicalShiftDoubleSpinboxWidget = DoubleSpinBoxCompoundWidget(tabFrame.multipletsWidget,
-                                                                       labelText=f'{labelName} {index}',
-                                                                       value=value,
-                                                                       decimals=4,
-                                                                       step=0.0001,
-                                                                       grid=(index + 1, 0),
-                                                                       min=0,
-                                                                       max=10,
-                                                                       callback=valueChange)
-        chemicalShiftDoubleSpinboxWidget.label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        chemicalShiftDoubleSpinboxWidget.label.setFixedWidth(90)
-        chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setToolTip(help['MultipletChemicalShift'])
-        multipletCheckbox = CheckBox(chemicalShiftDoubleSpinboxWidget,
-                                     tipText=help['MultipletMultiSelect'],
-                                     fixedWidth=30)
-        self.cb = multipletCheckbox
-        self.sb = chemicalShiftDoubleSpinboxWidget
-        chemicalShiftDoubleSpinboxWidget._gridding = [(0, 1), (0, 2), (0, 0)]
-        chemicalShiftDoubleSpinboxWidget._addWidget(multipletCheckbox)
-        multipletCheckbox.setObjectName(f'MultipletCheckBox')
+        chemicalShiftDoubleSpinboxWidget = DoubleSpinbox(tabFrame.multipletsWidget,
+                                                         value=value,
+                                                         decimals=4,
+                                                         step=0.0001,
+                                                         grid=(index + 1, 2),
+                                                         min=0,
+                                                         max=10,
+                                                         callback=valueChange,
+                                                         hPolicy='expanding')
+        chemicalShiftDoubleSpinboxWidget.setToolTip(help['MultipletChemicalShift'])
         tabFrame.checkBoxes[f'Multiplet{index}CheckBox'] = multipletCheckbox
-        tabFrame.spinBoxes[f'multiplet_{index}_center'] = chemicalShiftDoubleSpinboxWidget.doubleSpinBox
+        tabFrame.spinBoxes[f'multiplet_{index}_center'] = chemicalShiftDoubleSpinboxWidget
         utilityButtonListWidget = ButtonList(tabFrame.multipletsWidget,
-                                             texts=['Reset', 'Navigate-to', 'Auto-Fit'],
+                                             texts=['', '', ''],
+                                             icons=[Icon('icons/revert2'), Icon('icons/navigate-to_arrows_only'), Icon('icons/auto-fit')],
                                              tipTexts=[help['Reset'], help['NavigateTo'], help['AutoFit']],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
-                                             grid=(index + 1, 1))
-        # utilityButtonListWidget.buttons[-1].setEnabled(False)
+                                             grid=(index + 1, 3))
+        for button in utilityButtonListWidget.buttons:
+            button.setMinimumWidth(30)
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
