@@ -85,7 +85,7 @@ from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
 from functools import partial
-from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar
+from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar, progressHandler
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
@@ -1041,11 +1041,16 @@ class ProfileByReferenceModule(CcpnModule):
         if simId in [self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())] or len(selectedRow) == 0:
             return
 
-        # Stop the sidebar from building and generate sum spectra if they are not already present.
-        with rebuildSidebar():
-            for expSpec in self.spectrumGroupWidget.getSpectra():
-                if expSpec.pid not in self.sumSpectra.keys():
-                    self._generateSubAndSumSpectra(expSpec)
+        with progressHandler(title='Loading',
+                             maximum=len(self.spectrumGroupWidget.getSpectra()),
+                             text='Building Sum and Subtraction Spectra',
+                             hideCancelButton=True) as progress:
+            # Stop the sidebar from building and generate sum spectra if they are not already present.
+            with rebuildSidebar():
+                for expSpecNum, expSpec in enumerate(self.spectrumGroupWidget.getSpectra()):
+                    if expSpec.pid not in self.sumSpectra.keys():
+                        self._generateSubAndSumSpectra(expSpec)
+                    progress.setValue(expSpecNum)
 
         # Make a new simulation or regenerate an existing one, based on if the name is in the simulationsInProfileTable.
         if simId not in self.simulationsInProfileTable.data['simulation_id'].tolist():
@@ -1952,7 +1957,7 @@ class ProfileByReferenceModule(CcpnModule):
         def valueChange():
             if self.callBackSuppression:
                 return
-            shift = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
+            shift = chemicalShiftDoubleSpinboxWidget.value()
             checks = [checkBox.isChecked() for checkBox in tabFrame.checkBoxes.values()]
             indices = [i for i, x in enumerate(checks) if x]
             # check firstCallStatus to
@@ -1987,38 +1992,43 @@ class ProfileByReferenceModule(CcpnModule):
         #     self._setUnsavedStatus(False)
 
         def resetMultiplet():
-            chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.globalShift)
+            chemicalShiftDoubleSpinboxWidget.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.globalShift)
 
         def navigateToMultiplet():
             if self.project.application.current.strip is None:
                 return
-            target = chemicalShiftDoubleSpinboxWidget.doubleSpinBox.value()
+            target = chemicalShiftDoubleSpinboxWidget.value()
             self.project.application.current.strip.navigateToPosition([target])
 
         def autoFitMultiplet():
             """Fits the multiplet by comparing the sum spectrum to the real spectrum for a range of candidate chemical shift locations for the multiplet."""
             spectra = self.spectrumWidget.getSpectra()
-            for spectrum in spectra:
-                # Set the focused spectrum.
-                self.setSpectrumViewsToSpectrum(spectrum.pid)
-                # Get the value for the multiplet center from the temporary profile dataframe.
-                multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, f'multiplet_{index}_center'].iloc[0]
-                # Get the boundaries to scan.
-                minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
-                maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
-                # Set up score variables
-                bestShift = multipletCenter
-                bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                # Iterate through the possible chemical shift locations and score each.
-                for value in numpy.arange(minShift, maxShift, 0.001):
-                    chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(value)
-                    score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                    if score > bestScore:
-                        bestScore = score
-                        bestShift = value
+            with progressHandler(title='Loading',
+                                 maximum=len(self.spectrumGroupWidget.getSpectra()) * 100,
+                                 text='Fitting Multiplet',
+                                 hideCancelButton=True) as progress:
+                for specNum, spectrum in enumerate(spectra):
+                    # Set the focused spectrum.
+                    self.setSpectrumViewsToSpectrum(spectrum.pid)
+                    # Get the value for the multiplet center from the temporary profile dataframe.
+                    multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, f'multiplet_{index}_center'].iloc[0]
+                    # Get the boundaries to scan.
+                    minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+                    minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
+                    maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
+                    # Set up score variables
+                    bestShift = multipletCenter
+                    bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                    # Iterate through the possible chemical shift locations and score each.
+                    for valNum, value in enumerate(numpy.arange(minShift, maxShift, 0.001)):
+                        chemicalShiftDoubleSpinboxWidget.setValue(value)
+                        score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                        if score > bestScore:
+                            bestScore = score
+                            bestShift = value
+                        progress.setValue(specNum*100 + valNum)
                 # Set the multiplet to the best fit.
-                chemicalShiftDoubleSpinboxWidget.doubleSpinBox.setValue(bestShift)
+                chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2053,7 +2063,7 @@ class ProfileByReferenceModule(CcpnModule):
         tabFrame.spinBoxes[f'multiplet_{index}_center'] = chemicalShiftDoubleSpinboxWidget
         utilityButtonListWidget = ButtonList(tabFrame.multipletsWidget,
                                              texts=['', '', ''],
-                                             icons=[Icon('icons/revert2'), Icon('icons/navigate-to_arrows_only'), Icon('icons/auto-fit')],
+                                             icons=[Icon('icons/revert2'), Icon('icons/metabolomics_navigate-to'), Icon('icons/metabolomics_auto-fit')],
                                              tipTexts=[help['Reset'], help['NavigateTo'], help['AutoFit']],
                                              callbacks=[resetMultiplet, navigateToMultiplet, autoFitMultiplet],
                                              grid=(index + 1, 3))
