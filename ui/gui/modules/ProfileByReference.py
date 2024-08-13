@@ -880,7 +880,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def setSpectrumViewsToSpectrum(self, spectrumPid):
         """Change the focused spectra to the given spectrum pid."""
-        if len(self.spectrumWidget.getSpectra()) < 1:
+        if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
         targetIndex = self.spectrumWidget.pulldownList.getItemIndex(spectrumPid)
         self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
@@ -2001,34 +2001,8 @@ class ProfileByReferenceModule(CcpnModule):
             self.project.application.current.strip.navigateToPosition([target])
 
         def autoFitMultiplet():
-            """Fits the multiplet by comparing the sum spectrum to the real spectrum for a range of candidate chemical shift locations for the multiplet."""
-            spectra = self.spectrumWidget.getSpectra()
-            with progressHandler(title='Loading',
-                                 maximum=len(self.spectrumWidget.getSpectra()) * 100,
-                                 text='Fitting Multiplet',
-                                 hideCancelButton=True) as progress:
-                for specNum, spectrum in enumerate(spectra):
-                    # Set the focused spectrum.
-                    self.setSpectrumViewsToSpectrum(spectrum.pid)
-                    # Get the value for the multiplet center from the temporary profile dataframe.
-                    multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, f'multiplet_{index}_center'].iloc[0]
-                    # Get the boundaries to scan.
-                    minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                    minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
-                    maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
-                    # Set up score variables
-                    bestShift = multipletCenter
-                    bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                    # Iterate through the possible chemical shift locations and score each.
-                    for valNum, value in enumerate(numpy.arange(minShift, maxShift, 0.001)):
-                        chemicalShiftDoubleSpinboxWidget.setValue(value)
-                        score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                        if score > bestScore:
-                            bestScore = score
-                            bestShift = value
-                        progress.setValue(specNum*100 + valNum)
-                    # Set the multiplet to the best fit.
-                    chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+            # self._autoFitMultipletExhaustive(tabFrame, f'multiplet_{index}_center')
+            self._autoFitMultipletPeakCandidateWithReducingStepSize(tabFrame, f'multiplet_{index}_center')
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2069,6 +2043,135 @@ class ProfileByReferenceModule(CcpnModule):
                                              grid=(index + 1, 3))
         for button in utilityButtonListWidget.buttons:
             button.setMinimumWidth(30)
+
+    def _autoFitMultipletExhaustive(self, tabFrame, multipletKey):
+        """Fits the multiplet by comparing the sum spectrum to the real spectrum for a range of candidate chemical shift locations for the multiplet."""
+        chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
+        spectra = self.spectrumWidget.getSpectra()
+        with progressHandler(title='Loading',
+                             maximum=len(self.spectrumWidget.getSpectra()) * 100,
+                             text='Fitting Multiplet',
+                             hideCancelButton=True) as progress:
+            for specNum, spectrum in enumerate(spectra):
+                # Set the focused spectrum.
+                self.setSpectrumViewsToSpectrum(spectrum.pid)
+                # Get the value for the multiplet center from the temporary profile dataframe.
+                multipletCenter = self.tempProfileDataFrame.loc[
+                    self.tempProfileDataFrame['spectrum'] == spectrum.pid, multipletKey].iloc[0]
+                # Get the boundaries to scan.
+                minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
+                # Set up score variables
+                bestShift = multipletCenter
+                bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                # Iterate through the possible chemical shift locations and score each.
+                for valNum, value in enumerate(numpy.arange(minShift, maxShift, 0.001)):
+                    chemicalShiftDoubleSpinboxWidget.setValue(value)
+                    score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                    if score > bestScore:
+                        bestScore = score
+                        bestShift = value
+                    progress.setValue(specNum * 100 + valNum)
+                # Set the multiplet to the best fit.
+                chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+
+    def _autoFitMultipletPeakCandidateWithReducingStepSize(self, tabFrame, multipletKey):
+        """
+        Uses picked peaks as candidate starting points for the fitting algorithm.
+        Starts with a step value of 0.001 and reduces to 0.0001 when a local minima is found.
+        Prioritises stepping up (aka positive change to chemical shift).
+        """
+        chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
+        spectra = self.spectrumWidget.getSpectra()
+        # Set up the progress bar popup.
+        with progressHandler(title='Loading',
+                             maximum=len(self.spectrumWidget.getSpectra()) * 100,
+                             text='Fitting Multiplet',
+                             hideCancelButton=True) as progress:
+            # Iterate through each spectrum that is currently focussed.
+            for specNum, spectrum in enumerate(spectra):
+                # Set the focused spectrum.
+                self.setSpectrumViewsToSpectrum(spectrum.pid)
+                # Get the value for the multiplet center from the temporary profile dataframe.
+                multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, multipletKey].iloc[0]
+                # Get the boundaries to scan and the peaks within.
+                minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
+                peaks = [peak for peak in spectrum.peaks if maxShift > peak.position[0] > minShift]
+                if len(peaks) < 1:
+                    continue
+                # Set up score variables
+                bestShift = multipletCenter
+                bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                # print(f'starting score: {bestScore}')
+                # print(f'starting shift: {bestShift}')
+                # print()
+                scoreRecord = {}
+                step = 0.001
+                # Iterate through picked peaks in the boundaries.
+                for peakNum, peak in enumerate(peaks):
+                    # Start at a peak center
+                    value = round(peak.position[0], 4)
+                    chemicalShiftDoubleSpinboxWidget.setValue(value)
+                    if value in scoreRecord.keys():
+                        score = scoreRecord[value]
+                    else:
+                        score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                        scoreRecord[value] = score
+                    localBestScore = score
+                    localBestShift = value
+                    while step > 0.00009:
+                        # print(f'score at {value}: {localBestScore}')
+                        # Get score for step above
+                        valUp = round(value + step, 4)
+                        # Move to next step value if leaving the boundary.
+                        if valUp > maxShift:
+                            step = step / 10
+                            continue
+                        # Store score for quick re-use
+                        if valUp in scoreRecord.keys():
+                            scoreUp = scoreRecord[valUp]
+                        else:
+                            chemicalShiftDoubleSpinboxWidget.setValue(valUp)
+                            scoreUp = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                            scoreRecord[valUp] = scoreUp
+                        # print(f'score up ({valUp}): {scoreUp}')
+                        # Get score for step below
+                        valDown = round(value - step, 4)
+                        # Move to next step value if leaving the boundary.
+                        if valDown < minShift:
+                            step = step / 10
+                            continue
+                        # Store score for quick re-use
+                        if valDown in scoreRecord.keys():
+                            scoreDown = scoreRecord[valDown]
+                        else:
+                            chemicalShiftDoubleSpinboxWidget.setValue(valDown)
+                            scoreDown = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                            scoreRecord[valDown] = scoreDown
+                        # print(f'score down ({valDown}): {scoreDown}')
+                        # Compare up and down steps to current, prioritising up.
+                        # Reduce step if at a local minima.
+                        if scoreUp > localBestScore:
+                            localBestScore = scoreUp
+                            localBestShift = valUp
+                            value = valUp
+                        elif scoreDown > localBestScore:
+                            localBestScore = scoreDown
+                            localBestShift = valDown
+                            value = valDown
+                        else:
+                            step = step/10
+                        # print()
+                    # Record best scores.
+                    if localBestScore > bestScore:
+                        bestScore = localBestScore
+                        bestShift = localBestShift
+                    progress.setValue((specNum * 100) + round((peakNum / len(peaks) * 100)))
+                # Set the multiplet to the best fit.
+                chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
