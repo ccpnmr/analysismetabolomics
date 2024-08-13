@@ -2004,7 +2004,7 @@ class ProfileByReferenceModule(CcpnModule):
             """Fits the multiplet by comparing the sum spectrum to the real spectrum for a range of candidate chemical shift locations for the multiplet."""
             spectra = self.spectrumWidget.getSpectra()
             with progressHandler(title='Loading',
-                                 maximum=len(self.spectrumGroupWidget.getSpectra()) * 100,
+                                 maximum=len(self.spectrumWidget.getSpectra()) * 100,
                                  text='Fitting Multiplet',
                                  hideCancelButton=True) as progress:
                 for specNum, spectrum in enumerate(spectra):
@@ -2014,8 +2014,8 @@ class ProfileByReferenceModule(CcpnModule):
                     multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, f'multiplet_{index}_center'].iloc[0]
                     # Get the boundaries to scan.
                     minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                    minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
-                    maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
+                    minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
+                    maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
                     # Set up score variables
                     bestShift = multipletCenter
                     bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
@@ -2027,8 +2027,8 @@ class ProfileByReferenceModule(CcpnModule):
                             bestScore = score
                             bestShift = value
                         progress.setValue(specNum*100 + valNum)
-                # Set the multiplet to the best fit.
-                chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+                    # Set the multiplet to the best fit.
+                    chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
