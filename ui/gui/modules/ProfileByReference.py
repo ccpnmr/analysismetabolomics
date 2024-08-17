@@ -18,8 +18,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2024-07-05 16:15:48 +0100 (Fri, July 05, 2024) $"
+__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
+__dateModified__ = "$dateModified: 2024-08-17 11:54:47 +0100 (Sat, August 17, 2024) $"
 __version__ = "$Revision: 3.2.5 $"
 #=========================================================================================
 # Created
@@ -493,7 +493,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, Notifier.RENAME, targetName='Spectrum',
                                                 onceOnly=True, callback=self._specNameChange, setterObject=self)
-        self._spectrumDeletedNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Spectrum',
+        self._spectrumDeletedNotifier = Notifier(self.project, Notifier.DELETE, targetName='Spectrum',
                                                  onceOnly=True, callback=self._spectrumDeleted)
         self._createDisplayNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumDisplay',
                                                onceOnly=True, callback=self._displayCreated, setterObject=self)
