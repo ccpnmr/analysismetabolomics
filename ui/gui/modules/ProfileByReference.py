@@ -2002,7 +2002,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         def autoFitMultiplet():
             # self._autoFitMultipletExhaustive(tabFrame, f'multiplet_{index}_center')
-            self._autoFitMultipletPeakCandidateWithReducingStepSize(tabFrame, f'multiplet_{index}_center')
+            self._autoFitMultipletPeakCandidateWithReducingStepSize(tabFrame, index)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2076,12 +2076,14 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set the multiplet to the best fit.
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
-    def _autoFitMultipletPeakCandidateWithReducingStepSize(self, tabFrame, multipletKey):
+    def _autoFitMultipletPeakCandidateWithReducingStepSize(self, tabFrame, index):
         """
         Uses picked peaks as candidate starting points for the fitting algorithm.
         Starts with a step value of 0.001 and reduces to 0.0001 when a local minima is found.
         Prioritises stepping up (aka positive change to chemical shift).
+        Includes a linear distance penalty to reduce score based on how far the multiplet travels from its original center + reference offset.
         """
+        multipletKey = f'multiplet_{index}_center'
         chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
         spectra = self.spectrumWidget.getSpectra()
         # Set up the progress bar popup.
@@ -2093,8 +2095,8 @@ class ProfileByReferenceModule(CcpnModule):
             for specNum, spectrum in enumerate(spectra):
                 # Set the focused spectrum.
                 self.setSpectrumViewsToSpectrum(spectrum.pid)
-                # Get the value for the multiplet center from the temporary profile dataframe.
-                multipletCenter = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, multipletKey].iloc[0]
+                # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
+                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[index - 1]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
                 # Get the boundaries to scan and the peaks within.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
                 minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
@@ -2118,7 +2120,7 @@ class ProfileByReferenceModule(CcpnModule):
                     if value in scoreRecord.keys():
                         score = scoreRecord[value]
                     else:
-                        score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                        score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex) * (1 - abs(multipletCenter - value) * 20)
                         scoreRecord[value] = score
                     localBestScore = score
                     localBestShift = value
@@ -2135,7 +2137,7 @@ class ProfileByReferenceModule(CcpnModule):
                             scoreUp = scoreRecord[valUp]
                         else:
                             chemicalShiftDoubleSpinboxWidget.setValue(valUp)
-                            scoreUp = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                            scoreUp = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex) * (1 - abs(multipletCenter - value) * 20)
                             scoreRecord[valUp] = scoreUp
                         # print(f'score up ({valUp}): {scoreUp}')
                         # Get score for step below
@@ -2149,7 +2151,7 @@ class ProfileByReferenceModule(CcpnModule):
                             scoreDown = scoreRecord[valDown]
                         else:
                             chemicalShiftDoubleSpinboxWidget.setValue(valDown)
-                            scoreDown = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                            scoreDown = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex) * (1 - abs(multipletCenter - value) * 20)
                             scoreRecord[valDown] = scoreDown
                         # print(f'score down ({valDown}): {scoreDown}')
                         # Compare up and down steps to current, prioritising up.
