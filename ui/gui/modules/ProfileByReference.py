@@ -2002,7 +2002,8 @@ class ProfileByReferenceModule(CcpnModule):
 
         def autoFitMultiplet():
             # self._autoFitMultipletExhaustive(tabFrame, f'multiplet_{index}_center')
-            self._autoFitMultipletPeakCandidateWithReducingStepSize(tabFrame, index)
+            # self._autoFitMultipletPeakCandidateWithReducingStepSize(tabFrame, index)
+            self._autoFitMultipletScaleAndChemicalShift(tabFrame, index)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2107,9 +2108,6 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set up score variables
                 bestShift = multipletCenter
                 bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                # print(f'starting score: {bestScore}')
-                # print(f'starting shift: {bestShift}')
-                # print()
                 scoreRecord = {}
                 step = 0.001
                 # Iterate through picked peaks in the boundaries.
@@ -2125,7 +2123,6 @@ class ProfileByReferenceModule(CcpnModule):
                     localBestScore = score
                     localBestShift = value
                     while step > 0.00009:
-                        # print(f'score at {value}: {localBestScore}')
                         # Get score for step above
                         valUp = round(value + step, 4)
                         # Move to next step value if leaving the boundary.
@@ -2139,7 +2136,6 @@ class ProfileByReferenceModule(CcpnModule):
                             chemicalShiftDoubleSpinboxWidget.setValue(valUp)
                             scoreUp = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex) * (1 - abs(multipletCenter - value) * 20)
                             scoreRecord[valUp] = scoreUp
-                        # print(f'score up ({valUp}): {scoreUp}')
                         # Get score for step below
                         valDown = round(value - step, 4)
                         # Move to next step value if leaving the boundary.
@@ -2153,7 +2149,6 @@ class ProfileByReferenceModule(CcpnModule):
                             chemicalShiftDoubleSpinboxWidget.setValue(valDown)
                             scoreDown = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex) * (1 - abs(multipletCenter - value) * 20)
                             scoreRecord[valDown] = scoreDown
-                        # print(f'score down ({valDown}): {scoreDown}')
                         # Compare up and down steps to current, prioritising up.
                         # Reduce step if at a local minima.
                         if scoreUp > localBestScore:
@@ -2166,7 +2161,6 @@ class ProfileByReferenceModule(CcpnModule):
                             value = valDown
                         else:
                             step = step/10
-                        # print()
                     # Record best scores.
                     if localBestScore > bestScore:
                         bestScore = localBestScore
@@ -2174,6 +2168,98 @@ class ProfileByReferenceModule(CcpnModule):
                     progress.setValue((specNum * 100) + round((peakNum / len(peaks) * 100)))
                 # Set the multiplet to the best fit.
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+
+    def _autoFitMultipletScaleAndChemicalShift(self, tabFrame, multipletIndex):
+        """
+        Shifts and scales a multiplet to maximise the cosine similarity score between the sum spectrum slice and the sample spectrum slice.
+        Uses picked peaks as candidate starting points for the fitting algorithm.
+        Uses an initial coarse step value but reduces to fine steps once a local max value is found.
+        Prioritises stepping up.
+        Includes a linear distance penalty to reduce score based on how far the multiplet travels from its original center + reference offset.
+        """
+        multipletKey = f'multiplet_{multipletIndex}_center'
+        chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
+        scaleDoubleSpinboxWidget = tabFrame.scaleWidget
+        spectra = self.spectrumWidget.getSpectra()
+        # Set up the progress bar popup.
+        with progressHandler(title='Loading',
+                             maximum=len(spectra) * 100,
+                             text='Fitting Multiplet',
+                             hideCancelButton=True) as progress:
+            # Iterate through each spectrum that is currently focussed.
+            for specNum, spectrum in enumerate(spectra):
+                progress.setValue(specNum * 100)
+                # Set the focused spectrum.
+                self.setSpectrumViewsToSpectrum(spectrum.pid)
+                # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
+                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex - 1]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
+                spectrumScale = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'intensity'].iloc[0]
+                # Get the boundaries to scan and the peaks within.
+                minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
+                peaks = [peak for peak in spectrum.peaks if maxShift > peak.position[0] > minShift]
+                if len(peaks) < 1:
+                    continue
+                # Set up the score matrix. Index of the score matrix refers to [chemical shift, scale]
+                scoreMatrix = np.zeros((1001, 2001))
+                # Set up score variables
+                bestIndex = (500, 1000)
+                scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
+                for peakNum, peak in enumerate(peaks):
+                    step = [10, 100]
+                    progress.setValue(round((specNum * 100) + ((peakNum / len(peaks)) * 100)))
+                    # Set scale index to initial scale index
+                    # index = (index[0], 1000)
+                    # Set chemical shift index to the closest index of the peak of interest.
+                    peakChemicalShift = peak.position[0]
+                    # index[0] = round(((peakChemicalShift - multipletCenter) / 0.0001) + 501)
+                    index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
+                    end = False
+                    while not end:
+                        upIndex = (index[0] - step[0], index[1])
+                        downIndex = (index[0] + step[0], index[1])
+                        leftIndex = (index[0], index[1] - step[1])
+                        rightIndex = (index[0], index[1] + step[1])
+                        for newIndex in [upIndex, downIndex, leftIndex, rightIndex]:
+                            if 0 > newIndex[0] > 1001 or 0 > newIndex[1] > 2001:
+                                end = True
+                                break
+                            if scoreMatrix[newIndex] == 0:
+                                newChemicalShift = round(((newIndex[0] - 500) * 0.0001) + multipletCenter, 4)
+                                newScale = round(((newIndex[1] - 1000) * 0.001) + spectrumScale, 3)
+                                chemicalShiftDoubleSpinboxWidget.setValue(newChemicalShift)
+                                scaleDoubleSpinboxWidget.setValue(newScale)
+                                scoreMatrix[newIndex] = self._scoreSumSpectrumToReal(spectrum,
+                                                                                     self.sumSpectra[spectrum.pid],
+                                                                                     minIndex,
+                                                                                     maxIndex)
+                        if end:
+                            break
+                        scores = [scoreMatrix[index],
+                                  scoreMatrix[upIndex],
+                                  scoreMatrix[downIndex],
+                                  scoreMatrix[leftIndex],
+                                  scoreMatrix[rightIndex]]
+                        topScoreIndex = scores.index(max(scores))
+                        # If we have found a local maximum score with the smallest step value. End this iteration.
+                        if topScoreIndex == 0 and step == [1, 1]:
+                            if scoreMatrix[index] > scoreMatrix[bestIndex]:
+                                bestIndex = index
+                            end = True
+                            break
+                        if scores[0] >= scores[1] and scores[0] >= scores[2]:
+                            if step[0] == 10:
+                                step[0] = 1
+                        if scores[0] >= scores[3] and scores[0] >= scores[4]:
+                            if step[1] != 1:
+                                step[1] = int(step[1]/10)
+                        index = [index, upIndex, downIndex, leftIndex, rightIndex][topScoreIndex]
+                # Get the final values for the optimum for this multiplet.
+                bestShift = round(((bestIndex[0] - 500) * 0.0001) + multipletCenter, 4)
+                bestScale = round(((bestIndex[1] - 1000) * 0.001) + spectrumScale, 3)
+                chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+                scaleDoubleSpinboxWidget.setValue(bestScale)
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
