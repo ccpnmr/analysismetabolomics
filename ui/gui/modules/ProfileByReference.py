@@ -2169,6 +2169,13 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set the multiplet to the best fit.
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
+    def _autoFitAllActiveSubstances(self):
+        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
+        for tabFrame in tabFrames:
+            multipletIndices = tabFrame.simulatedSpectrum.multiplets.index.to_list()
+            for multipletIndex in multipletIndices:
+                self. _autoFitMultipletScaleAndChemicalShift(tabFrame, multipletIndex + 1)
+
     def _autoFitMultipletScaleAndChemicalShift(self, tabFrame, multipletIndex):
         """
         Shifts and scales a multiplet to maximise the cosine similarity score between the sum spectrum slice and the sample spectrum slice.
