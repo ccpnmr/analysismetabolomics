@@ -888,6 +888,16 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumWidget.addText(self.currentSelectedSpectrum)
         self.setDisplaysToSelectedSpectrum()
 
+    def setSpectrumViewsToSpectra(self, spectrumPids):
+        """Change the focused spectra to the given spectrum pid."""
+        if len(self.spectrumGroupWidget.getSpectra()) < 1:
+            return
+        self.spectrumWidget.listWidget.clear()
+        for spectrumPid in spectrumPids:
+            targetIndex = self.spectrumWidget.pulldownList.getItemIndex(spectrumPid)
+            currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+            self.spectrumWidget.addText(currentSelectedSpectrum)
+
     def setDisplaysToSelectedSpectrum(self):
         """
         Iterates through the spectrum displays.
@@ -2188,6 +2198,7 @@ class ProfileByReferenceModule(CcpnModule):
         chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
         scaleDoubleSpinboxWidget = tabFrame.scaleWidget
         spectra = self.spectrumWidget.getSpectra()
+        spectrumWidgetTexts = self.spectrumWidget.getTexts()
         # Set up the progress bar popup.
         with progressHandler(title='Loading',
                              maximum=len(spectra) * 10,
@@ -2266,6 +2277,7 @@ class ProfileByReferenceModule(CcpnModule):
                 bestScale = round(((bestIndex[1] - 1000) * 0.001) + spectrumScale, 3)
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
                 scaleDoubleSpinboxWidget.setValue(bestScale)
+        self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
