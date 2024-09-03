@@ -2190,12 +2190,11 @@ class ProfileByReferenceModule(CcpnModule):
         spectra = self.spectrumWidget.getSpectra()
         # Set up the progress bar popup.
         with progressHandler(title='Loading',
-                             maximum=len(spectra) * 100,
+                             maximum=len(spectra) * 10,
                              text='Fitting Multiplet',
                              hideCancelButton=True) as progress:
             # Iterate through each spectrum that is currently focussed.
             for specNum, spectrum in enumerate(spectra):
-                progress.setValue(specNum * 100)
                 # Set the focused spectrum.
                 self.setSpectrumViewsToSpectrum(spectrum.pid)
                 # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
@@ -2214,8 +2213,8 @@ class ProfileByReferenceModule(CcpnModule):
                 bestIndex = (500, 1000)
                 scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
                 for peakNum, peak in enumerate(peaks):
+                    progress.setValue((specNum * 10) + int((peakNum / len(peaks)) * 10))
                     step = [10, 100]
-                    progress.setValue(round((specNum * 100) + ((peakNum / len(peaks)) * 100)))
                     # Set scale index to initial scale index
                     # index = (index[0], 1000)
                     # Set chemical shift index to the closest index of the peak of interest.
