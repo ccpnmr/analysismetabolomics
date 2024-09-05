@@ -2226,11 +2226,8 @@ class ProfileByReferenceModule(CcpnModule):
                 for peakNum, peak in enumerate(peaks):
                     progress.setValue((specNum * 10) + int((peakNum / len(peaks)) * 10))
                     step = [10, 100]
-                    # Set scale index to initial scale index
-                    # index = (index[0], 1000)
                     # Set chemical shift index to the closest index of the peak of interest.
                     peakChemicalShift = peak.position[0]
-                    # index[0] = round(((peakChemicalShift - multipletCenter) / 0.0001) + 501)
                     index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
                     end = False
                     while not end:
@@ -2239,7 +2236,8 @@ class ProfileByReferenceModule(CcpnModule):
                         leftIndex = (index[0], index[1] - step[1])
                         rightIndex = (index[0], index[1] + step[1])
                         for newIndex in [upIndex, downIndex, leftIndex, rightIndex]:
-                            if 0 > newIndex[0] > 1001 or 0 > newIndex[1] > 2001:
+                            # Check if any index is out of bounds. If so, there is no local minima here.
+                            if not 0 < newIndex[0] < 1001 or not 0 < newIndex[1] < 2001:
                                 end = True
                                 break
                             if scoreMatrix[newIndex] == 0:
@@ -2250,7 +2248,7 @@ class ProfileByReferenceModule(CcpnModule):
                                 scoreMatrix[newIndex] = self._scoreSumSpectrumToReal(spectrum,
                                                                                      self.sumSpectra[spectrum.pid],
                                                                                      minIndex,
-                                                                                     maxIndex)
+                                                                                     maxIndex) * (1 - abs(multipletCenter - newChemicalShift) * 20)
                         if end:
                             break
                         scores = [scoreMatrix[index],
