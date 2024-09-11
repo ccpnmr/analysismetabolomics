@@ -49,7 +49,7 @@ def spectrum_from_nmrML(project, filepath, output='spectrum_object', path=None):
     root = tree.getroot()
     root_tag = root.tag.rstrip('nmrML')
     base64_spectrum_array = next(root.iter(f'{root_tag}spectrumDataArray')).text
-
+    spectrometerFrequency = float(next(root.iter(f'{root_tag}effectiveExcitationField')).get('value'))
     spectrum_array_bytes = base64.b64decode(base64_spectrum_array)
     translated_array = np.frombuffer(spectrum_array_bytes, dtype=np.float64)
     real_y = translated_array[1::2]
@@ -59,11 +59,11 @@ def spectrum_from_nmrML(project, filepath, output='spectrum_object', path=None):
                                        name=f'nmrML_{accession}',
                                        intensities=real_y,
                                        referenceValues=[max(real_x)],
-                                       spectralWidthsHz=[(max(real_x) - min(real_x)) * float(500)],
+                                       spectralWidthsHz=[(max(real_x) - min(real_x)) * spectrometerFrequency],
                                        # positions=real_x,
                                        path=path,
                                        pointCounts=[len(real_x)],
-                                       spectrometerFrequencies=[float(500)],
+                                       spectrometerFrequencies=[spectrometerFrequency],
                                        autoVersioning=False,
                                        overwrite=True)
         # real.positions = real_x

@@ -1107,11 +1107,11 @@ class ProfileByReferenceModule(CcpnModule):
                     'comment'           : None}
             # Control the variable number of multiplet columns in the temp df.
             for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
-                if f'multiplet_{i + 1}_center' not in self.tempProfileDataFrame.columns:
-                    self.tempProfileDataFrame[f'multiplet_{i + 1}_center'] = None
-                if f'multiplet_{i + 1}_width' not in self.tempProfileDataFrame.columns:
-                    self.tempProfileDataFrame[f'multiplet_{i + 1}_width'] = None
-                data[f'multiplet_{i + 1}_center'] = multiplet['center']
+                if f'multiplet_{i}_center' not in self.tempProfileDataFrame.columns:
+                    self.tempProfileDataFrame[f'multiplet_{i}_center'] = None
+                if f'multiplet_{i}_width' not in self.tempProfileDataFrame.columns:
+                    self.tempProfileDataFrame[f'multiplet_{i}_width'] = None
+                data[f'multiplet_{i}_center'] = multiplet['center']
             # Add the row to the temp df.
             self.tempProfileDataFrame.loc[index] = data
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
@@ -1294,12 +1294,12 @@ class ProfileByReferenceModule(CcpnModule):
             self._createNewProfileTable()
         # Add any new columns to the profile table.
         for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
-            if f'multiplet_{i + 1}_center' not in self.profileTable.data.columns:
-                self.profileTable.data[f'multiplet_{i + 1}_center'] = None
-                self.profileTable.data[f'multiplet_{i + 1}_center'] = self.profileTable.data[f'multiplet_{i + 1}_center'].astype(np.float32)
-            if f'multiplet_{i + 1}_width' not in self.profileTable.data.columns:
-                self.profileTable.data[f'multiplet_{i + 1}_width'] = None
-                self.profileTable.data[f'multiplet_{i + 1}_width'] = self.profileTable.data[f'multiplet_{i + 1}_width'].astype(np.float32)
+            if f'multiplet_{i}_center' not in self.profileTable.data.columns:
+                self.profileTable.data[f'multiplet_{i}_center'] = None
+                self.profileTable.data[f'multiplet_{i}_center'] = self.profileTable.data[f'multiplet_{i}_center'].astype(np.float32)
+            if f'multiplet_{i}_width' not in self.profileTable.data.columns:
+                self.profileTable.data[f'multiplet_{i}_width'] = None
+                self.profileTable.data[f'multiplet_{i}_width'] = self.profileTable.data[f'multiplet_{i}_width'].astype(np.float32)
         # Check if the simulation already has a row in the profile table. Get the index for where to save the data.
         if len(self.profileTable.data.loc[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)]) > 0:
             index = self.profileTable.data.loc[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == tabFrame.databaseId)].index.tolist()[0]
@@ -2184,7 +2184,7 @@ class ProfileByReferenceModule(CcpnModule):
         for tabFrame in tabFrames:
             multipletIndices = tabFrame.simulatedSpectrum.multiplets.index.to_list()
             for multipletIndex in multipletIndices:
-                self. _autoFitMultipletScaleAndChemicalShift(tabFrame, multipletIndex + 1)
+                self. _autoFitMultipletScaleAndChemicalShift(tabFrame, multipletIndex)
 
     def _autoFitMultipletScaleAndChemicalShift(self, tabFrame, multipletIndex):
         """
@@ -2209,7 +2209,7 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set the focused spectrum.
                 self.setSpectrumViewsToSpectrum(spectrum.pid)
                 # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
-                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex - 1]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
+                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
                 spectrumScale = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'intensity'].iloc[0]
                 # Get the boundaries to scan and the peaks within.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
