@@ -16,7 +16,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-09-11 16:39:03 +0100 (Wed, September 11, 2024) $"
+__dateModified__ = "$dateModified: 2024-09-11 16:46:26 +0100 (Wed, September 11, 2024) $"
 __version__ = "$Revision: 3.2.5 $"
 #=========================================================================================
 # Created
@@ -45,16 +45,15 @@ class AnalysisMetabolomicsGui(AnalysisAssignGui):
         """
         menuDefs = super()._getMenuDefs()
 
-        app = self.application
         menuDef = \
     Menu('Metabolomics',
 
-         Action("Decomposition (PCA)", app.showDecompositionModule, shortcut='de'),
-         Action('New Database Reference', app.showCreateDatabaseReferenceModule, shortcut='cr'),
-         Action('Profile By Reference', app.showProfileByReferenceModule, shortcut='pr'),
+         Action("Decomposition (PCA)", self.showDecompositionModule, shortcut='de'),
+         Action('New Database Reference', self.showCreateDatabaseReferenceModule, shortcut='cr'),
+         Action('Profile By Reference', self.showProfileByReferenceModule, shortcut='pr'),
 
          Separator(),
-         Action("Pipeline", app.showMetabolomicsPipeline),
+         Action("Pipeline", self.showMetabolomicsPipeline),
 
     )  # end menu Metabolomics
 
