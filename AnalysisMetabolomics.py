@@ -16,7 +16,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-08-17 11:54:47 +0100 (Sat, August 17, 2024) $"
+__dateModified__ = "$dateModified: 2024-09-11 16:39:03 +0100 (Wed, September 11, 2024) $"
 __version__ = "$Revision: 3.2.5 $"
 #=========================================================================================
 # Created
@@ -52,7 +52,9 @@ class Metabolomics(Assign):
             from ccpn.ui.Ui import NoUi
             ui = NoUi(application=self)
 
-    # GWV 9/2/24: Now in Metabolomics/Gui.py
+        return ui
+
+    # GWV 9/2/24: Now in Metabolomics/ui/gui/Gui.py
     # def _setupMenus(self):
     #     super()._setupMenus()
     #     menuSpec = ('Metabolomics', [("Decomposition (PCA)", self.showDecompositionModule), [('shortcut', 'de')],
@@ -61,61 +63,61 @@ class Metabolomics(Assign):
     #                                  ("Pipeline", self.showMetabolomicsPipeline,),
     #                                  ])
     #     self._addApplicationMenuSpec(menuSpec)
-
-    @logCommand('application.')
-    def showMetabolomicsPipeline(self, position='bottom', relativeTo=None):
-        """Display the Metabolomics Pipeline module
-        """
-        from ccpn.ui.gui.modules.PipelineModule import GuiPipeline
-
-        pipes = None
-        mainWindow = self.ui.mainWindow
-        guiPipeline = GuiPipeline(mainWindow=mainWindow, pipes=pipes)
-
-        mainWindow._addModule(guiPipeline, position='bottom')
-
-    @logCommand('application.')
-    def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
-        """Display the Create Database Reference module
-        """
-        from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
-
-        CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow._addModule(CreateDatabaseReferenceModule, position='bottom')
-
-    @logCommand('application.')
-    def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
-        """
-        Display the Profile By Reference module.
-        Only opens if the project is not a temporary project.
-        """
-        from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo, showOkCancel
-        from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
-        import os
-        from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
-
-        if self.ui.mainWindow.project.isTemporary:
-            showWarning('Save Project',
-                        'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
-            return
-        if len(self.ui.mainWindow.project.spectrumGroups) < 1:
-            dialog = showOkCancel('Create a Spectrum Group',
-                                  'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
-            if not dialog:
-                return
-
-        showInfo('Disclaimer',
-                 'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
-
-        profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow._addModule(profileByReferenceModule, position='bottom')
-
-    @logCommand('application.')
-    def showDecompositionModule(self):
-        """Opens the PCA module. if you need to get the PCA module or the Decomposition base class:
-        get the specific instance from the current ccpnModules. This allows to have multiple PCA modules at the same time
-        """
-        from ccpn.AnalysisMetabolomics.ui.gui.modules.PcaModule import PcaModule
-
-        pcaModule = PcaModule(mainWindow=self.ui.mainWindow)
-        self.ui.mainWindow._addModule(pcaModule, position='bottom')
+    #
+    # @logCommand('application.')
+    # def showMetabolomicsPipeline(self, position='bottom', relativeTo=None):
+    #     """Display the Metabolomics Pipeline module
+    #     """
+    #     from ccpn.ui.gui.modules.PipelineModule import GuiPipeline
+    #
+    #     pipes = None
+    #     mainWindow = self.ui.mainWindow
+    #     guiPipeline = GuiPipeline(mainWindow=mainWindow, pipes=pipes)
+    #
+    #     mainWindow._addModule(guiPipeline, position='bottom')
+    #
+    # @logCommand('application.')
+    # def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
+    #     """Display the Create Database Reference module
+    #     """
+    #     from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
+    #
+    #     CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
+    #     self.ui.mainWindow._addModule(CreateDatabaseReferenceModule, position='bottom')
+    #
+    # @logCommand('application.')
+    # def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
+    #     """
+    #     Display the Profile By Reference module.
+    #     Only opens if the project is not a temporary project.
+    #     """
+    #     from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo, showOkCancel
+    #     from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
+    #     import os
+    #     from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
+    #
+    #     if self.ui.mainWindow.project.isTemporary:
+    #         showWarning('Save Project',
+    #                     'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
+    #         return
+    #     if len(self.ui.mainWindow.project.spectrumGroups) < 1:
+    #         dialog = showOkCancel('Create a Spectrum Group',
+    #                               'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
+    #         if not dialog:
+    #             return
+    #
+    #     showInfo('Disclaimer',
+    #              'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
+    #
+    #     profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
+    #     self.ui.mainWindow._addModule(profileByReferenceModule, position='bottom')
+    #
+    # @logCommand('application.')
+    # def showDecompositionModule(self):
+    #     """Opens the PCA module. if you need to get the PCA module or the Decomposition base class:
+    #     get the specific instance from the current ccpnModules. This allows to have multiple PCA modules at the same time
+    #     """
+    #     from ccpn.AnalysisMetabolomics.ui.gui.modules.PcaModule import PcaModule
+    #
+    #     pcaModule = PcaModule(mainWindow=self.ui.mainWindow)
+    #     self.ui.mainWindow._addModule(pcaModule, position='bottom')
