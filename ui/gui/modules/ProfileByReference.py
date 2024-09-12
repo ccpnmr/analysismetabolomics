@@ -2180,6 +2180,7 @@ class ProfileByReferenceModule(CcpnModule):
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
 
     def _autoFitAllActiveSubstances(self):
+        # self.scoreMatrices = {}
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         for tabFrame in tabFrames:
             multipletIndices = tabFrame.simulatedSpectrum.multiplets.index.to_list()
@@ -2199,6 +2200,7 @@ class ProfileByReferenceModule(CcpnModule):
         scaleDoubleSpinboxWidget = tabFrame.scaleWidget
         spectra = self.spectrumWidget.getSpectra()
         spectrumWidgetTexts = self.spectrumWidget.getTexts()
+        distancePenaltyMultiplier = [min(max(0, (1 / (1001 - 400)) * (1001 - (2 * abs(xVal - (1000 / 2))))), 1) for xVal in range(1001)]
         # Set up the progress bar popup.
         with progressHandler(title='Loading',
                              maximum=len(spectra) * 10,
@@ -2209,8 +2211,8 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set the focused spectrum.
                 self.setSpectrumViewsToSpectrum(spectrum.pid)
                 # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
-                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
-                spectrumScale = self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'intensity'].iloc[0]
+                multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
+                spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
                 # Get the boundaries to scan and the peaks within.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
                 minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
@@ -2248,7 +2250,7 @@ class ProfileByReferenceModule(CcpnModule):
                                 scoreMatrix[newIndex] = self._scoreSumSpectrumToReal(spectrum,
                                                                                      self.sumSpectra[spectrum.pid],
                                                                                      minIndex,
-                                                                                     maxIndex) * (1 - abs(multipletCenter - newChemicalShift) * 20)
+                                                                                     maxIndex) * distancePenaltyMultiplier[newIndex[0]]
                         if end:
                             break
                         scores = [scoreMatrix[index],
@@ -2271,6 +2273,7 @@ class ProfileByReferenceModule(CcpnModule):
                                 step[1] = int(step[1]/10)
                         index = [index, upIndex, downIndex, leftIndex, rightIndex][topScoreIndex]
                 # Get the final values for the optimum for this multiplet.
+                # self.scoreMatrices[f'{spectrum.pid}_{tabFrame.simulatedSpectrumId.split("_")[-2]}_{multipletKey}'] = scoreMatrix
                 bestShift = round(((bestIndex[0] - 500) * 0.0001) + multipletCenter, 4)
                 bestScale = round(((bestIndex[1] - 1000) * 0.001) + spectrumScale, 3)
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
