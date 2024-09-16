@@ -2222,12 +2222,13 @@ class ProfileByReferenceModule(CcpnModule):
                     continue
                 # Set up the score matrix. Index of the score matrix refers to [chemical shift, scale]
                 scoreMatrix = np.zeros((1001, 2001))
+                areaMatrix = np.zeros((1001, 2001))
                 # Set up score variables
                 bestIndex = (500, 1000)
                 scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
                 for peakNum, peak in enumerate(peaks):
                     progress.setValue((specNum * 10) + int((peakNum / len(peaks)) * 10))
-                    step = [10, 100]
+                    step = [10, 1]
                     # Set chemical shift index to the closest index of the peak of interest.
                     peakChemicalShift = peak.position[0]
                     index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
@@ -2237,7 +2238,7 @@ class ProfileByReferenceModule(CcpnModule):
                         downIndex = (index[0] + step[0], index[1])
                         leftIndex = (index[0], index[1] - step[1])
                         rightIndex = (index[0], index[1] + step[1])
-                        for newIndex in [upIndex, downIndex, leftIndex, rightIndex]:
+                        for newIndex in [upIndex, downIndex]:
                             # Check if any index is out of bounds. If so, there is no local minima here.
                             if not 0 < newIndex[0] < 1001 or not 0 < newIndex[1] < 2001:
                                 end = True
@@ -2247,6 +2248,7 @@ class ProfileByReferenceModule(CcpnModule):
                                 newScale = round(((newIndex[1] - 1000) * 0.001) + spectrumScale, 3)
                                 chemicalShiftDoubleSpinboxWidget.setValue(newChemicalShift)
                                 scaleDoubleSpinboxWidget.setValue(newScale)
+                                areaMatrix[newIndex]  = float(abs(self.subSpectra[spectrum.pid].spectrum.intensities[minIndex: maxIndex]).sum())
                                 scoreMatrix[newIndex] = self._scoreSumSpectrumToReal(spectrum,
                                                                                      self.sumSpectra[spectrum.pid],
                                                                                      minIndex,
@@ -2256,8 +2258,9 @@ class ProfileByReferenceModule(CcpnModule):
                         scores = [scoreMatrix[index],
                                   scoreMatrix[upIndex],
                                   scoreMatrix[downIndex],
-                                  scoreMatrix[leftIndex],
-                                  scoreMatrix[rightIndex]]
+                                  # scoreMatrix[leftIndex],
+                                  # scoreMatrix[rightIndex]
+                                  ]
                         topScoreIndex = scores.index(max(scores))
                         # If we have found a local maximum score with the smallest step value. End this iteration.
                         if topScoreIndex == 0 and step == [1, 1]:
@@ -2268,9 +2271,9 @@ class ProfileByReferenceModule(CcpnModule):
                         if scores[0] >= scores[1] and scores[0] >= scores[2]:
                             if step[0] == 10:
                                 step[0] = 1
-                        if scores[0] >= scores[3] and scores[0] >= scores[4]:
-                            if step[1] != 1:
-                                step[1] = int(step[1]/10)
+                        # if scores[0] >= scores[3] and scores[0] >= scores[4]:
+                        #     if step[1] != 1:
+                        #         step[1] = int(step[1]/10)
                         index = [index, upIndex, downIndex, leftIndex, rightIndex][topScoreIndex]
                 # Get the final values for the optimum for this multiplet.
                 # self.scoreMatrices[f'{spectrum.pid}_{tabFrame.simulatedSpectrumId.split("_")[-2]}_{multipletKey}'] = scoreMatrix
@@ -2279,6 +2282,15 @@ class ProfileByReferenceModule(CcpnModule):
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
                 scaleDoubleSpinboxWidget.setValue(bestScale)
         self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
+
+    def _fitSubstanceSpectrum(self):
+        """
+        Method to fit a whole simulated spectrum to the sample spectrum.
+        This algorithm consideres all the multiplets simultaneously with scale.
+        Chemical shift is assessed by line-shape-similarity, using cosine similarity.
+        Scale is assessed by minimising the subtraction spectra integral, but heavily penalising negative integrals.
+        """
+        pass
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
