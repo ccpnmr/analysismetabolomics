@@ -31,7 +31,7 @@ __date__ = "$Date: 2023-05-26 13:40:33 +0000 (Fri, May 26, 2023) $"
 #=========================================================================================
 
 
-import os, copy, json, pprint, math, shutil, pandas, operator, numpy
+import os, copy, json, pprint, math, shutil, pandas, operator
 from abc import ABC
 from collections import OrderedDict as OD
 
@@ -2071,13 +2071,13 @@ class ProfileByReferenceModule(CcpnModule):
                     self.tempProfileDataFrame['spectrum'] == spectrum.pid, multipletKey].iloc[0]
                 # Get the boundaries to scan.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
-                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
+                minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
                 # Set up score variables
                 bestShift = multipletCenter
                 bestScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
                 # Iterate through the possible chemical shift locations and score each.
-                for valNum, value in enumerate(numpy.arange(minShift, maxShift, 0.001)):
+                for valNum, value in enumerate(np.arange(minShift, maxShift, 0.001)):
                     chemicalShiftDoubleSpinboxWidget.setValue(value)
                     score = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
                     if score > bestScore:
@@ -2110,8 +2110,8 @@ class ProfileByReferenceModule(CcpnModule):
                 multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[index - 1]['center'] + self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrum.pid, 'reference_offset'].iloc[0]
                 # Get the boundaries to scan and the peaks within.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
-                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
+                minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
                 peaks = [peak for peak in spectrum.peaks if maxShift > peak.position[0] > minShift]
                 if len(peaks) < 1:
                     continue
@@ -2215,22 +2215,23 @@ class ProfileByReferenceModule(CcpnModule):
                 spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
                 # Get the boundaries to scan and the peaks within.
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-                minIndex = (numpy.abs(spectrum.positions - minShift)).argmin()
-                maxIndex = (numpy.abs(spectrum.positions - maxShift)).argmin()
-                peaks = [peak for peak in spectrum.peaks if maxShift > peak.position[0] > minShift]
-                if len(peaks) < 1:
+                minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+                maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
+                peakChemicalShifts = [peak.position[0] for peak in spectrum.peaks if maxShift > peak.position[0] > minShift] + [multipletCenter]
+                if len(peakChemicalShifts) < 1:
                     continue
                 # Set up the score matrix. Index of the score matrix refers to [chemical shift, scale]
                 scoreMatrix = np.zeros((1001, 2001))
                 areaMatrix = np.zeros((1001, 2001))
                 # Set up score variables
                 bestIndex = (500, 1000)
+                chemicalShiftDoubleSpinboxWidget.setValue(multipletCenter)
+                scaleDoubleSpinboxWidget.setValue(spectrumScale)
                 scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                for peakNum, peak in enumerate(peaks):
-                    progress.setValue((specNum * 10) + int((peakNum / len(peaks)) * 10))
+                for peakNum, peakChemicalShift in enumerate(peakChemicalShifts):
+                    progress.setValue((specNum * 10) + int((peakNum / len(peakChemicalShifts)) * 10))
                     step = [10, 1]
                     # Set chemical shift index to the closest index of the peak of interest.
-                    peakChemicalShift = peak.position[0]
                     index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
                     end = False
                     while not end:
@@ -2283,13 +2284,16 @@ class ProfileByReferenceModule(CcpnModule):
                 scaleDoubleSpinboxWidget.setValue(bestScale)
         self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
 
-    def _fitSubstanceSpectrum(self):
+    def _fitSubstanceSpectrum(self, tabFrame):
         """
         Method to fit a whole simulated spectrum to the sample spectrum.
         This algorithm consideres all the multiplets simultaneously with scale.
         Chemical shift is assessed by line-shape-similarity, using cosine similarity.
         Scale is assessed by minimising the subtraction spectra integral, but heavily penalising negative integrals.
         """
+        multipletSpinboxes = tabFrame.spinBoxes
+        step = [100] + [10] * len(multipletSpinboxes)
+
         pass
 
     def _createNewProfileTable(self):
@@ -2435,8 +2439,8 @@ class ProfileByReferenceModule(CcpnModule):
     #     scores = []
     #     for center in centers:
     #         minShift, maxShift = (center - 0.05, center + 0.05)
-    #         minIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
-    #         maxIndex = (numpy.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
+    #         minIndex = (np.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
+    #         maxIndex = (np.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
     #         scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
     #     return sum(scores) / len(scores)
 
