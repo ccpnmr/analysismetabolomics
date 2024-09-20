@@ -151,7 +151,7 @@ def make_ss_matrix(matrix_data, frequency):
 
 
 def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None,
-                            points=65536, limits=None, spectrum=None):
+                            widthScale=1.0, points=65536, limits=None, spectrum=None):
     """
     Creates a simulated spectrum object based on spectrum annotation aka peak lists or spin system matrices.
     Returns a simulated spectrum object with a new hdf5 spectrum instance.
@@ -173,7 +173,7 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
                                            autoVersioning=False,
                                            overwrite=True)
         spectrum.setSliceData(y)
-    simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, function='lorentzian')
+    simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, widthScale=widthScale, function='lorentzian')
     return simspec
 
 

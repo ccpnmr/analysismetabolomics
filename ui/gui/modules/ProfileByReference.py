@@ -186,6 +186,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.sumSpectra = OD()
         self.subSpectra = OD()
         self.expSpectrumGroups = []
+        self.defaultLineWidths = {}
         self.expSpecGroup = None
         self.refSpecGroup = None
         self.profileTable = None
@@ -584,9 +585,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                               grid=sGrid,
                                                               labelText='Default Line Width:',
                                                               value=1,
-                                                              decimals=1,
-                                                              step=0.1,
-                                                              min=0.1,
+                                                              decimals=2,
+                                                              step=0.01,
+                                                              min=0.01,
                                                               max=5)
 
         # Autoscale check box.
@@ -687,7 +688,11 @@ class ProfileByReferenceModule(CcpnModule):
             # Create a sum spectrum if not already made.
             with rebuildSidebar():
                 if realSpec.pid not in self.sumSpectra.keys():
-                    self._generateSubAndSumSpectra(realSpec)
+                    self._createSumandSubSpectrum(realSpec)
+                if realSpec.pid not in self.defaultLineWidths.keys():
+                    defaultLineWidth = self._getSpectrumLineWidth(expSpec)
+                    self.defaultLineWidths[expSpec.pid] = defaultLineWidth
+                    self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
             # Create the simulated spectrum if not already made.
             if row['simulated_spectrum'] not in self.simulatedSpectra.keys():
                 metaboliteName = row['substance'].removesuffix('.metabolite').removeprefix('SU:')
@@ -724,7 +729,7 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalShift(row['reference_offset'])
             simulatedSpectrum.setGlobalWidthScale(row['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
-                simulatedSpectrum.moveMultiplet(index, row[f'multiplet_{index + 1}_center'])
+                simulatedSpectrum.moveMultiplet(index, row[f'multiplet_{index}_center'])
             self.sumSpectraArrays[row['spectrum']][row['simulated_spectrum']] = simulatedSpectrum.spectrum.intensities
         # Final actions.
         self._refreshAllSumSpectra()
@@ -1059,7 +1064,11 @@ class ProfileByReferenceModule(CcpnModule):
             with rebuildSidebar():
                 for expSpecNum, expSpec in enumerate(self.spectrumGroupWidget.getSpectra()):
                     if expSpec.pid not in self.sumSpectra.keys():
-                        self._generateSubAndSumSpectra(expSpec)
+                        self._createSumandSubSpectrum(expSpec)
+                    if expSpec.pid not in self.defaultLineWidths.keys():
+                        defaultLineWidth = self._getSpectrumLineWidth(expSpec)
+                        self.defaultLineWidths[expSpec.pid] = defaultLineWidth
+                        self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
                     progress.setValue(expSpecNum)
 
         # Make a new simulation or regenerate an existing one, based on if the name is in the simulationsInProfileTable.
@@ -1103,7 +1112,7 @@ class ProfileByReferenceModule(CcpnModule):
                     'substance'         : tabFrame.substance.pid,
                     'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
                     'reference_offset'  : float(tabFrame.simulatedSpectrum.globalShift),
-                    'line_width'        : float(tabFrame.simulatedSpectrum.widthScale),
+                    'line_width'        : self.defaultLineWidths[spectrumPid],
                     'comment'           : None}
             # Control the variable number of multiplet columns in the temp df.
             for i, multiplet in tabFrame.simulatedSpectrum.multiplets.iterrows():
@@ -1159,9 +1168,18 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalShift(dfLine['reference_offset'])
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
-                simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index + 1}_center'])
+                simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index}_center'])
             # simulatedSpectrum.intensities = self.sumSpectraArrays[realSpecPid][simId]
         return tabFrame
+
+    def _getSpectrumLineWidth(self, expSpec):
+        minIndex = (np.abs(expSpec.positions + 0.05)).argmin()
+        maxIndex = (np.abs(expSpec.positions - 0.05)).argmin()
+        refSlice = expSpec.intensities[maxIndex:minIndex]
+        refIndex = refSlice.argmax()
+        widthPoints = signal.peak_widths(refSlice, [refIndex], 0.5)[0][0]
+        widthHz = round(widthPoints * expSpec.ppmPerPoints[0] * expSpec.spectrometerFrequencies[0], 2)
+        return widthHz
 
     def _setupSimulatedSpectrum(self, simId, fileName, spectrum=None, realSpec=None):
         """Method to create the simulation and all the necessary Analysis objects, including substances and samples."""
@@ -1190,6 +1208,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                         multiplets=multiplets,
                                                         signals=signals,
                                                         ssm=ssm,
+                                                        widthScale=self.defaultLineWidths[realSpec.pid],
                                                         frequency=frequency,
                                                         points=points,
                                                         limits=limits,
@@ -1452,15 +1471,15 @@ class ProfileByReferenceModule(CcpnModule):
         simSpec.spectrum.intensities = tabFrame.backupIntensities[spectrumPid]
         simSpec.globalShift = ptl['reference_offset']
         simSpec.widthScale = ptl['line_width']
-        for index in range(len(simSpec.multiplets)):
-            simSpec.multiplets.loc[index, 'center'] = ptl[f'multiplet_{index + 1}_center']
+        for index in simSpec.multiplets.index:
+            simSpec.multiplets.loc[index, 'center'] = ptl[f'multiplet_{index}_center']
         # Revert the GUI to the
         self.callBackSuppression = True
         tabFrame.scaleWidget.setValue(ptl['intensity'])
         tabFrame.referenceOffsetWidget.setValue(ptl['reference_offset'])
         tabFrame.widthWidget.setValue(ptl['line_width'])
-        for index in range(len(simSpec.multiplets)):
-            tabFrame.spinBoxes[f'multiplet_{index + 1}_center'].setValue(ptl[f'multiplet_{index + 1}_center'])
+        for index in simSpec.multiplets.index:
+            tabFrame.spinBoxes[f'multiplet_{index}_center'].setValue(ptl[f'multiplet_{index}_center'])
         self.callBackSuppression = False
         self._displayWidgetChanged()
 
@@ -1815,14 +1834,14 @@ class ProfileByReferenceModule(CcpnModule):
         if restore:
             value = dfLine['line_width']
         else:
-            value = self.defaultWidthWidget.doubleSpinBox.value()
+            value = self.defaultLineWidths[self.spectrumWidget.getSpectra()[0].pid]
         frame.widthWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                           tipText=help['PeakWidth'],
                                           value=value,
-                                          decimals=1,
-                                          step=0.1,
+                                          decimals=2,
+                                          step=0.01,
                                           grid=(4, 1),
-                                          min=0.1,
+                                          min=0.01,
                                           max=5,
                                           callback=widthChange,
                                           hPolicy='expanding')
@@ -2421,7 +2440,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _removeFromArraysRecords(self, spectrumPid, simulatedSpectrumId):
         self.sumSpectraArrays[spectrumPid].pop(simulatedSpectrumId)
 
-    def _generateSubAndSumSpectra(self, expSpec, sumSpec=None, subSpec=None):
+    def _createSumandSubSpectrum(self, expSpec, sumSpec=None, subSpec=None):
         """
         Creates the sum and subtraction simulations for the given experimental spectrum.
         These spectra contain no signals yet.

@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None, update=True):
+    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, widthScale=1.0, function='lorentzian', storedLineshape=None, update=True):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -87,7 +87,7 @@ class SimulatedSpectrum:
         self.frequency = spectrum.spectrometerFrequencies[0]
         self.function = function
         self.heightScale = 1
-        self.widthScale = 1
+        self.widthScale = widthScale
         self.globalShift = 0
         self.storedLineshape = storedLineshape
         self.update = update
