@@ -99,7 +99,7 @@ from ccpn.ui.gui.widgets.CompoundWidgets import EntryPathCompoundWidget, CheckBo
 from ccpn.core.SpectrumGroup import SpectrumGroup
 from ccpn.core.Spectrum import Spectrum
 from ccpn.core.DataTable import DataTable
-from scipy import spatial
+from scipy import spatial, signal
 from ccpn.util.Path import aPath
 
 
@@ -2217,8 +2217,8 @@ class ProfileByReferenceModule(CcpnModule):
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
                 minIndex = (np.abs(spectrum.positions - minShift)).argmin()
                 maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
-                peakChemicalShifts = [peak.position[0] for peak in spectrum.peaks if maxShift > peak.position[0] > minShift] + [multipletCenter]
-                if len(peakChemicalShifts) < 1:
+                candidateShifts = self._getMultipletPositionCandidates(tabFrame, multipletIndex, spectrum) + [multipletCenter]
+                if len(candidateShifts) < 1:
                     continue
                 # Set up the score matrix. Index of the score matrix refers to [chemical shift, scale]
                 scoreMatrix = np.zeros((1001, 2001))
@@ -2228,8 +2228,8 @@ class ProfileByReferenceModule(CcpnModule):
                 chemicalShiftDoubleSpinboxWidget.setValue(multipletCenter)
                 scaleDoubleSpinboxWidget.setValue(spectrumScale)
                 scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                for peakNum, peakChemicalShift in enumerate(peakChemicalShifts):
-                    progress.setValue((specNum * 10) + int((peakNum / len(peakChemicalShifts)) * 10))
+                for peakNum, peakChemicalShift in enumerate(candidateShifts):
+                    progress.setValue((specNum * 10) + int((peakNum / len(candidateShifts)) * 10))
                     step = [10, 1]
                     # Set chemical shift index to the closest index of the peak of interest.
                     index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
@@ -2294,7 +2294,78 @@ class ProfileByReferenceModule(CcpnModule):
         multipletSpinboxes = tabFrame.spinBoxes
         step = [100] + [10] * len(multipletSpinboxes)
 
-        pass
+    def _autoScale(self, spectrum, multipletIndex, tabIndex):
+        """
+        Method for finding the optimal scale value for a given multiplet.
+        Calculates the best scale by minimising the absolute area under the subtraction spectrum curve.
+        Progressivly changes and checks subraction spectrum absolute area.
+        It needs to be calculated this way because there may be other multiplets involved in the same region.
+        """
+        tabFrame = self._specParamTabsWidget.widget(tabIndex)
+        spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
+        multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
+        # Get the boundaries to scan and the peaks within.
+        minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+        minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+        maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
+        tabFrame = self._specParamTabsWidget.widget(tabIndex)
+        end = False
+        areaMatrix = np.zeros(2001)
+        step = 100
+        bestIndex = 1000
+        index = 1000
+        tabFrame.scaleWidget.setValue(spectrumScale)
+        areaMatrix[index] = float(abs(self.subSpectra[spectrum.pid].spectrum.intensities[maxIndex: minIndex]).sum())
+        while not end:
+            upIndex = index + step
+            downIndex = index - step
+            for newIndex in [upIndex, downIndex]:
+                if not 0 < newIndex < 2001:
+                    end = True
+                    break
+                if areaMatrix[newIndex] == 0:
+                    newScale = round(((newIndex - 1000) * 0.001) + spectrumScale, 3)
+                    tabFrame.scaleWidget.setValue(newScale)
+                    areaMatrix[newIndex] = float(abs(self.subSpectra[spectrum.pid].spectrum.intensities[maxIndex: minIndex]).sum())
+            if end:
+                break
+            areas = [areaMatrix[index], areaMatrix[upIndex], areaMatrix[downIndex]]
+            bottomAreaIndex = areas.index(min(areas))
+            if bottomAreaIndex == 0 and step == 1:
+                if areaMatrix[index] < areaMatrix[bestIndex]:
+                    bestIndex = index
+                end = True
+                break
+            if areas[0] <= areas[1] and areas[0] <= areas[2]:
+                if step != 1:
+                    step = int(step / 10)
+            index = [index, upIndex, downIndex][bottomAreaIndex]
+            bestScale = round(((bestIndex - 1000) * 0.001) + spectrumScale, 3)
+            tabFrame.scaleWidget.setValue(bestScale)
+
+    def _getMultipletPositionCandidates(self, tabFrame, multipletIndex, spectrum, candidateNum=5):
+        """
+        Method for quickly determining candidate starting positions for a multiplet chemical shift, for a given spectrum.
+        The sample spectrum and reference spectrum are cross correlated and the cross correlation array is used for candidates.
+        Uses the best 5 candidate chemical shifts by default.
+        """
+        multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
+        # Get the boundaries to scan and the peaks within.
+        minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+        minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+        maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
+        sampleSlice = spectrum.intensities[maxIndex:minIndex]
+        referenceSlice = self.sumSpectraArrays[spectrum.pid][tabFrame.simulatedSpectrumId][maxIndex:minIndex]
+        corr = signal.correlate(referenceSlice, sampleSlice, mode='same')
+        peaks, properties = signal.find_peaks(corr, height=0)
+        if candidateNum > len(peaks):
+            candidateNum = len(peaks)
+        if candidateNum < 0:
+            candidateNum = 0
+        peakHeightPairs = [(peaks[i], properties['peak_heights'][i]) for i in range(len(peaks))]
+        top5Peaks = sorted(peakHeightPairs, reverse=True, key=lambda pair: pair[1])[:candidateNum]
+        candidates = [((peakPair[0] - len(corr)/2) * spectrum.ppmPerPoints[0]) + multipletCenter for peakPair in top5Peaks]
+        return candidates
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
