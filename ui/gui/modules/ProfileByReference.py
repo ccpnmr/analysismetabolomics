@@ -717,12 +717,12 @@ class ProfileByReferenceModule(CcpnModule):
             # Stop the sidebar from building and generate sum spectra if they are not already present.
             # Create a sum spectrum if not already made.
             with rebuildSidebar():
-                if realSpec.pid not in self.sumSpectra.keys():
-                    self._createSumandSubSpectrum(realSpec)
                 if realSpec.pid not in self.defaultLineWidths.keys():
                     defaultLineWidth = self._getSpectrumLineWidth(expSpec)
                     self.defaultLineWidths[expSpec.pid] = defaultLineWidth
                     self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
+                if realSpec.pid not in self.sumSpectra.keys():
+                    self._createSumandSubSpectrum(realSpec)
             # Create the simulated spectrum if not already made.
             if row['simulated_spectrum'] not in self.simulatedSpectra.keys():
                 metaboliteName = row['substance'].removesuffix('.metabolite').removeprefix('SU:')
@@ -953,11 +953,13 @@ class ProfileByReferenceModule(CcpnModule):
     def _setTabGuiToSelectedSpectrum(self):
         """
         Sets the GUI of the current tabs to match the values in the profile table for the currently focussed spectra.
+        Also sets the simulated spectra to the record state.
         """
         if len(self.spectrumWidget.getSpectra()) < 1:
             return
         # Todo: add a warning mechanism to warn users if any of the values for the simulations are different.
         self.callBackSuppression = True
+        # Widgets have to be set to a singular value, so we pick the first if there are multiple.
         focusedSpectrum = self.spectrumWidget.getSpectra()[0]
         for tab in self._specParamTabsWidget.tabs:
             line = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['simulated_spectrum'] == tab.simulatedSpectrumId) & (self.tempProfileDataFrame['spectrum'] == focusedSpectrum.pid)].iloc[0]
@@ -965,13 +967,16 @@ class ProfileByReferenceModule(CcpnModule):
             tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
             tab.referenceOffsetWidget.setValue(line['reference_offset'])
             tab.widthWidget.setValue(line['line_width'])
+            tab.simulatedSpectrum.widthScale = line['line_width']
             # Set the multiplet spinBoxes
             for spinBoxKey in tab.spinBoxes.keys():
                 tab.spinBoxes[spinBoxKey].setValue(line[spinBoxKey])
                 spinBoxNum = spinBoxKey.split('_')[1]
+                tab.simulatedSpectrum.moveMultiplet(int(spinBoxNum), line[spinBoxKey], setLineshape=False)
                 # Set the infiniteLines
                 for lineKey in [lineKey for lineKey in list(tab.infiniteLines.keys()) if lineKey.endswith(spinBoxNum)]:
                     tab.infiniteLines[lineKey].setValue(line[spinBoxKey])
+            tab.simulatedSpectrum.setSpectrumLineshape()
         self.callBackSuppression = False
 
     def _findMetaboliteFromChemicalShift(self):
@@ -1095,12 +1100,12 @@ class ProfileByReferenceModule(CcpnModule):
             # Stop the sidebar from building and generate sum spectra if they are not already present.
             with rebuildSidebar():
                 for expSpecNum, expSpec in enumerate(self.spectrumGroupWidget.getSpectra()):
-                    if expSpec.pid not in self.sumSpectra.keys():
-                        self._createSumandSubSpectrum(expSpec)
                     if expSpec.pid not in self.defaultLineWidths.keys():
                         defaultLineWidth = self._getSpectrumLineWidth(expSpec)
                         self.defaultLineWidths[expSpec.pid] = defaultLineWidth
                         self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
+                    if expSpec.pid not in self.sumSpectra.keys():
+                        self._createSumandSubSpectrum(expSpec)
                     progress.setValue(expSpecNum)
 
         # Make a new simulation or regenerate an existing one, based on if the name is in the simulationsInProfileTable.
@@ -1126,12 +1131,16 @@ class ProfileByReferenceModule(CcpnModule):
         fileName = simTableRow['file_name'].iloc[0]
         simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName)
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
-        self._addToAllSpectraArrayRecords(tabFrame.simulatedSpectrumId)
+        # self._addToAllSpectraArrayRecords(tabFrame.simulatedSpectrumId)
         # Add the intensities to the current intensities record.
         # Add data to the temporary data frame.
         # Saves for all the possible spectra in the group
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         for spectrumPid in spectrumPids:
+            # Set the width to the appropriate value and then add to the spectra array records.
+            simulatedSpectrum.widthScale = self.defaultLineWidths[spectrumPid]
+            simulatedSpectrum.setSpectrumLineshape()
+            self._addToArraysRecord(spectrumPid, tabFrame.simulatedSpectrumId)
             # Add the intensities to the current record
             tabFrame.currentIntensities[spectrumPid] = simulatedSpectrum.spectrum.intensities
             # Establish the backup intensities.
@@ -1156,6 +1165,8 @@ class ProfileByReferenceModule(CcpnModule):
                 data[f'multiplet_{i}_center'] = multiplet['center']
             # Add the row to the temp df.
             self.tempProfileDataFrame.loc[index] = data
+        simulatedSpectrum.widthScale = self.defaultLineWidths[spectrumPids[0]]
+        simulatedSpectrum.setSpectrumLineshape()
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')

@@ -134,7 +134,7 @@ class SimulatedSpectrum:
     # Multiplet manipulation methods #
     ##################################
 
-    def moveMultiplet(self, multipletId, newShift, update=True):
+    def moveMultiplet(self, multipletId, newShift, update=True, setLineshape=True):
         if self.ssm is not None:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
@@ -145,7 +145,8 @@ class SimulatedSpectrum:
             diff = newShift - oldShift
             self.signals.loc[self.signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
         self.multiplets.loc[multipletId, 'center'] = newShift
-        self.setSpectrumLineshape()
+        if setLineshape:
+            self.setSpectrumLineshape()
 
     def resetMultipletPosition(self, multipletId):
         self.moveMultiplet(multipletId, self.originalMultiplets.loc[multipletId]['center'])
