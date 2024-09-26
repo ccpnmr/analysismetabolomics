@@ -131,8 +131,10 @@ help = {'SpectrumGroup'         : 'Select spectrum group',
         'Reset'                 : 'Reset the multiplet to its original chemical shift',
         'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
         'AutoFit'               : 'Auto-Fit the chemical shift of the multiplet.',
-        'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance',
-        'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance',
+        'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance simulation',
+        'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance simulation',
+        'RevertEverything'      : 'Revert the profile changes of all selected spectra for all substance simulations',
+        'CommitEverything'      : 'Commit the profile changes of all selected spectra for all substance simulations',
         'LoadProfile'           : 'Load a profile from file; coming soon',
         'ExportProfile'         : 'Export the simplified profile table to file'
         }
@@ -423,6 +425,34 @@ class ProfileByReferenceModule(CcpnModule):
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
+        self._specParamButtonsWidget = Frame(self._simParametersFrame,
+                                             setLayout=True,
+                                             grid=(1, 0),
+                                             hidden=True)
+        Spacer(self._specParamButtonsWidget,
+               width=1,
+               height=1,
+               grid=(0, 0))
+        self._fitAllSimulationsButton = Button(self._specParamButtonsWidget,
+                                               text='Fit All Simulations',
+                                               tipText=f'Fit all multiplets of all active substances for {str(self.spectrumWidget.getSpectra())}',
+                                               callback=self._autoFitAllActiveSubstances,
+                                               grid=(1, 2),
+                                               fixedWidth=130,
+                                               enabled=True)
+        self._revertEverythingButton = Button(self._specParamButtonsWidget,
+                                             text='Revert Everything',
+                                             tipText=help['RevertEverything'],
+                                             callback=self._revertEverything,
+                                             grid=(2, 1),
+                                             fixedWidth=130,
+                                             enabled=False)
+        self._commitEverythingButton = Button(self._specParamButtonsWidget,
+                                           text='Commit Everything',
+                                           tipText=help['CommitEverything'],
+                                           callback=self._saveEverything,
+                                           grid=(2, 2),
+                                           fixedWidth=130)
 
         # Vertical spacer to give space between widget groups.
         grid = _addRow(grid)
@@ -767,6 +797,8 @@ class ProfileByReferenceModule(CcpnModule):
             if dialog is None:
                 return
         self._closeTabAction(dialog, tabFrame, index)
+        if self._specParamTabsWidget.count() == 0:
+            self._specParamButtonsWidget.hide()
 
     def _closeTabAction(self, saveChanges, tabFrame, tabIndex):
         """
@@ -846,8 +878,9 @@ class ProfileByReferenceModule(CcpnModule):
         # Set the tooltips for the tabFrames.
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         for tabFrame in tabFrames:
-            tabFrame.saveFocusedButton.setToolTip(str(self.spectrumWidget.getSpectra()))
-            tabFrame.revertFocusedButton.setToolTip(str(self.spectrumWidget.getSpectra()))
+            tabFrame.commitFocusedButton.setToolTip(f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
+            tabFrame.revertFocusedButton.setToolTip(f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
+            tabFrame.fitSubstanceButton.setToolTip(f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
 
     def setSpectrumViewsUp(self):
         """Change the focused spectra to the previous spectrum in the group."""
@@ -932,7 +965,6 @@ class ProfileByReferenceModule(CcpnModule):
             tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
             tab.referenceOffsetWidget.setValue(line['reference_offset'])
             tab.widthWidget.setValue(line['line_width'])
-            tab.simulatedSpectrum.widthScale = line['line_width']
             # Set the multiplet spinBoxes
             for spinBoxKey in tab.spinBoxes.keys():
                 tab.spinBoxes[spinBoxKey].setValue(line[spinBoxKey])
@@ -1087,6 +1119,7 @@ class ProfileByReferenceModule(CcpnModule):
         tabFrame.simulationMetaData = selectedRow.iloc[0]
         # Apply the new changes to the sum and sub spectra.
         self._refreshAllSumSpectra()
+        self._specParamButtonsWidget.show()
 
     def _createNewSimulatedSpectrum(self, spectrumId, simTableRow):
         """Generate a new simulated spectrum."""
@@ -1306,6 +1339,10 @@ class ProfileByReferenceModule(CcpnModule):
         for spectrum in self.spectrumGroupWidget.getSpectra():
             self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
 
+    def _saveEverything(self):
+        for tabFrame in self._specParamTabsWidget.tabs:
+            self._saveAll(tabFrame)
+
     def _saveToProfile(self, tabFrame, spectrumPid):
         """Method for saving a row from the active profile table into the static profile table."""
         # Initial creation of the profile table is here. This could be made earlier but is not inappropriate here.
@@ -1407,10 +1444,10 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.revertAllButton.setEnabled(False)
         # Enable/disable save and revert focused buttons if the unsaved changes are in the focused spectra.
         if any([tabFrame.unsavedChanges[key] for key in tabFrame.unsavedChanges.keys() if key in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]]):
-            tabFrame.saveFocusedButton.setEnabled(True)
+            tabFrame.commitFocusedButton.setEnabled(True)
             tabFrame.revertFocusedButton.setEnabled(True)
         else:
-            tabFrame.saveFocusedButton.setEnabled(False)
+            tabFrame.commitFocusedButton.setEnabled(False)
             tabFrame.revertFocusedButton.setEnabled(False)
         # Disable revert buttons if there is no record in the profile or there is no profile table.
         if self.profileTable is None:
@@ -1419,6 +1456,28 @@ class ProfileByReferenceModule(CcpnModule):
         elif tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
             tabFrame.revertFocusedButton.setEnabled(False)
             tabFrame.revertAllButton.setEnabled(False)
+        self._updateGlobalButtonsStatus()
+
+    def _updateGlobalButtonsStatus(self):
+        """
+        Method for controlling which buttons of the global buttons should be active at a time.
+        If there are any unsaved changes, all buttons are active.
+        Unless there is no record in the profile table, wherein the record cannot be reverted.
+        """
+        # Enable/disable save and revert everything buttons if any/no unsaved changes.
+        if any([any(tabFrame.unsavedChanges.values()) for tabFrame in self._specParamTabsWidget.tabs]):
+            self._commitEverythingButton.setEnabled(True)
+            self._revertEverythingButton.setEnabled(True)
+        else:
+            self._commitEverythingButton.setEnabled(False)
+            self._revertEverythingButton.setEnabled(False)
+        # Disable revert button if the unsaved changes are for simulations that are not in the profile or there is no profile table.
+        if self.profileTable is None:
+            self._revertEverythingButton.setEnabled(False)
+        else:
+            simulatedSpectraIds = [tabFrame.simulatedSpectrumId for tabFrame in self._specParamTabsWidget.tabs if any(tabFrame.unsavedChanges.values())]
+            if all([simulatedSpectrumId not in self.profileTable.data['simulated_spectrum'].to_list() for simulatedSpectrumId in simulatedSpectraIds]):
+                self._revertEverythingButton.setEnabled(False)
 
     def getProfileUnsavedChangesStatus(self):
         """
@@ -1459,6 +1518,11 @@ class ProfileByReferenceModule(CcpnModule):
         self._revertSimSpecToRecord(tabFrame, self.spectrumGroupWidget.getSpectra()[0].pid)
         self._refreshAllSumSpectra()
         self._updateTabButtonsStatus(tabFrame)
+
+    def _revertEverything(self):
+        for tabFrame in self._specParamTabsWidget.tabs:
+            if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
+                self._revertAll(tabFrame)
 
     def _revertSimSpecToRecord(self, tabFrame, spectrumPid):
         """
@@ -1710,6 +1774,10 @@ class ProfileByReferenceModule(CcpnModule):
             self._updateActiveRecord(simulatedSpectrumId, 'reference_offset', frame.referenceOffsetWidget.value(), frame)
             self._refreshAllSumSpectra()
 
+        def fitSubstance():
+            for multipletIndex in simulatedSpectrum.multiplets.index:
+                self._autoFitMultipletScaleAndChemicalShift(frame, multipletIndex)
+
         def saveFocused():
             self._saveFocused(frame)
 
@@ -1860,6 +1928,13 @@ class ProfileByReferenceModule(CcpnModule):
         Label(frame.multipletsWidget,
               text='Chemical Shift (ppm)',
               grid=(1, 2))
+        frame.fitSubstanceButton = Button(frame.multipletsWidget,
+                                           text='Fit Substance',
+                                           callback=fitSubstance,
+                                           grid=(1, 3),
+                                           fixedWidth=130,
+                                           enabled=True,
+                                           tipText=f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
         # Calls _createMultipletWidgets for each multiplet in the given substance spectrum.
         for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
             self._createMultipletWidgets(frame, index + 1, multipletId, 'database', dfLine)
@@ -1882,28 +1957,28 @@ class ProfileByReferenceModule(CcpnModule):
         frame.revertFocusedButton = Button(frame.buttonsWidget,
                                            text='Revert Focused',
                                            callback=revertFocused,
-                                           grid=(0, 1),
+                                           grid=(1, 1),
                                            fixedWidth=130,
                                            enabled=False,
                                            tipText=f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
-        frame.saveFocusedButton = Button(frame.buttonsWidget,
+        frame.commitFocusedButton = Button(frame.buttonsWidget,
                                          text='Commit Focused',
                                          callback=saveFocused,
-                                         grid=(0, 2),
+                                         grid=(1, 2),
                                          fixedWidth=130,
                                          tipText=f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
         frame.revertAllButton = Button(frame.buttonsWidget,
                                        text='Revert All',
                                        tipText=help['RevertAll'],
                                        callback=revertAll,
-                                       grid=(1, 1),
+                                       grid=(2, 1),
                                        fixedWidth=130,
                                        enabled=False)
         frame.saveAllButton = Button(frame.buttonsWidget,
                                      text='Commit All',
                                      tipText=help['CommitAll'],
                                      callback=saveAll,
-                                     grid=(1, 2),
+                                     grid=(2, 2),
                                      fixedWidth=130)
         self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
@@ -2301,6 +2376,7 @@ class ProfileByReferenceModule(CcpnModule):
                 bestScale = round(((bestIndex[1] - 1000) * 0.001) + spectrumScale, 3)
                 chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
                 scaleDoubleSpinboxWidget.setValue(bestScale)
+            self._autoScale(spectrum, multipletIndex, tabFrame)
         self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
 
     def _fitSubstanceSpectrum(self, tabFrame):
@@ -2313,21 +2389,20 @@ class ProfileByReferenceModule(CcpnModule):
         multipletSpinboxes = tabFrame.spinBoxes
         step = [100] + [10] * len(multipletSpinboxes)
 
-    def _autoScale(self, spectrum, multipletIndex, tabIndex):
+    def _autoScale(self, spectrum, multipletIndex, tabFrame):
         """
         Method for finding the optimal scale value for a given multiplet.
         Calculates the best scale by minimising the absolute area under the subtraction spectrum curve.
         Progressivly changes and checks subraction spectrum absolute area.
         It needs to be calculated this way because there may be other multiplets involved in the same region.
         """
-        tabFrame = self._specParamTabsWidget.widget(tabIndex)
+        # tabFrame = self._specParamTabsWidget.widget(tabIndex)
         spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
         multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrum.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
         # Get the boundaries to scan and the peaks within.
         minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
         minIndex = (np.abs(spectrum.positions - minShift)).argmin()
         maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
-        tabFrame = self._specParamTabsWidget.widget(tabIndex)
         end = False
         areaMatrix = np.zeros(2001)
         step = 100
