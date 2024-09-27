@@ -966,6 +966,7 @@ class ProfileByReferenceModule(CcpnModule):
             tab.scaleWidget.setValue(line['intensity'])
             tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
             tab.referenceOffsetWidget.setValue(line['reference_offset'])
+            tab.simulatedSpectrum.globalShift = line['reference_offset']
             tab.widthWidget.setValue(line['line_width'])
             tab.simulatedSpectrum.widthScale = line['line_width']
             # Set the multiplet spinBoxes
@@ -2322,7 +2323,7 @@ class ProfileByReferenceModule(CcpnModule):
                 minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
                 minIndex = (np.abs(spectrum.positions - minShift)).argmin()
                 maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
-                candidateShifts = self._getMultipletPositionCandidates(tabFrame, multipletIndex, spectrum) + [multipletCenter]
+                candidateShifts = self._getMultipletPositionCandidates(tabFrame, multipletIndex, spectrum) + [(multipletCenter, 0)]
                 if len(candidateShifts) < 1:
                     continue
                 # Set up the score matrix. Index of the score matrix refers to [chemical shift, scale]
@@ -2333,11 +2334,11 @@ class ProfileByReferenceModule(CcpnModule):
                 chemicalShiftDoubleSpinboxWidget.setValue(multipletCenter)
                 scaleDoubleSpinboxWidget.setValue(spectrumScale)
                 scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrum.pid], minIndex, maxIndex)
-                for peakNum, peakChemicalShift in enumerate(candidateShifts):
+                for peakNum, peakPair in enumerate(candidateShifts):
                     progress.setValue((specNum * 10) + int((peakNum / len(candidateShifts)) * 10))
                     step = [10, 1]
                     # Set chemical shift index to the closest index of the peak of interest.
-                    index = (round(((peakChemicalShift - multipletCenter) / 0.0001) + 501), 1000)
+                    index = (round(((peakPair[0] - multipletCenter) / 0.0001) + 501), 1000)
                     end = False
                     while not end:
                         upIndex = (index[0] - step[0], index[1])
@@ -2469,7 +2470,7 @@ class ProfileByReferenceModule(CcpnModule):
             candidateNum = 0
         peakHeightPairs = [(peaks[i], properties['peak_heights'][i]) for i in range(len(peaks))]
         top5Peaks = sorted(peakHeightPairs, reverse=True, key=lambda pair: pair[1])[:candidateNum]
-        candidates = [((peakPair[0] - len(corr)/2) * spectrum.ppmPerPoints[0]) + multipletCenter for peakPair in top5Peaks]
+        candidates = [(((peakPair[0] - len(corr)/2) * spectrum.ppmPerPoints[0]) + multipletCenter, peakPair[1]) for peakPair in top5Peaks]
         return candidates
 
     def _createNewProfileTable(self):
