@@ -1787,8 +1787,34 @@ class ProfileByReferenceModule(CcpnModule):
             self._refreshAllSumSpectra()
 
         def fitSubstance():
-            for multipletIndex in simulatedSpectrum.multiplets.index:
-                self._autoFitMultipletChemicalShift(frame, multipletIndex)
+            """
+            Method to fit all multiplets of the active substance simulation.
+            Collects candidate scores for each multiplet.
+            Fits in the order of the max candidate scores, from highest to lowest.
+            Performs a single scale fit after all multiplets have been fit.
+            """
+            spectrumWidgetTexts = self.spectrumWidget.getTexts()
+            with progressHandler(title='Loading',
+                                 maximum=1000,
+                                 text=f'Fitting All Multiplets',
+                                 hideCancelButton=True) as progress:
+                # Need to define expSpectra here because the widget changes during the iteration.
+                expSpectra = self.spectrumWidget.getSpectra()
+                progressFragVal1 = math.floor(1 / len(expSpectra) * 1000)
+                for specNum, expSpec in enumerate(expSpectra):
+                    specProgressVal = int(specNum / len(expSpectra) * 1000)
+                    progress.setValue(specProgressVal)
+                    candidatesMaxScores = {multipletIndex: max(self._getMultipletPositionCandidates(frame, multipletIndex, expSpec)[1]) for multipletIndex in frame.simulatedSpectrum.multiplets.index}
+                    sortedScores = sorted(candidatesMaxScores.items(), key = lambda x:x[1], reverse=True)
+                    progressFragVal2 = math.floor(1 / len(sortedScores) * progressFragVal1)
+                    for multipletIndexNum, multipletIndex in enumerate([scorePair[0] for scorePair in sortedScores]):
+                        multProgressVal = specProgressVal + (int(multipletIndexNum / len(sortedScores) * progressFragVal1))
+                        progress.setValue(multProgressVal)
+                        candidates = self._getMultipletPositionCandidates(frame, multipletIndex, expSpec)
+                        self._autoFitMultipletChemicalShift(frame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal2)
+                    self._autoFitSimulatedSpectrumScale(frame, expSpec)
+            self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
+
 
         def saveFocused():
             self._saveFocused(frame)
@@ -2126,9 +2152,10 @@ class ProfileByReferenceModule(CcpnModule):
                 expSpectra = self.spectrumWidget.getSpectra()
                 progressFragVal = math.floor(1/len(expSpectra) * 100)
                 for specNum, expSpec in enumerate(expSpectra):
-                    progress.setValue(int(specNum / len(expSpectra) * 100))
+                    progressVal = int(specNum / len(expSpectra) * 100)
+                    progress.setValue(progressVal)
                     candidates = self._getMultipletPositionCandidates(tabFrame, index, expSpec)
-                    self._autoFitMultipletChemicalShift(tabFrame, index, expSpec, candidates, progress, progressFragVal)
+                    self._autoFitMultipletChemicalShift(tabFrame, index, expSpec, candidates, progress, progressVal, progressFragVal)
                     self._autoFitMultipletScale(tabFrame, expSpec, index)
             self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
 
@@ -2180,7 +2207,7 @@ class ProfileByReferenceModule(CcpnModule):
             for multipletIndex in multipletIndices:
                 self. _autoFitMultipletChemicalShift(tabFrame, multipletIndex)
 
-    def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressFragVal=None):
+    def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressVal=0, progressFragVal=None):
         """
         Shifts a multiplet to maximise the cosine similarity score between the sum spectrum slice and the sample spectrum slice.
         Uses requires a set of starting candidates for the fitting algorithm.
@@ -2212,7 +2239,7 @@ class ProfileByReferenceModule(CcpnModule):
         scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(expSpec, self.sumSpectra[expSpec.pid], minIndex, maxIndex)
         for candidateNum, candidate in enumerate(candidates):
             if progress is not None and progressFragVal is not None:
-                progress.setValue((math.floor(progress.value() / progressFragVal) * progressFragVal) + (int(candidateNum / len(candidates) * progressFragVal)))
+                progress.setValue(progressVal + (int(candidateNum / len(candidates) * progressFragVal)))
             step = 10
             # Set chemical shift index to the closest index of the peak of interest.
             index = round(((candidate[0] - multipletCenter) / 0.0001) + 501)
@@ -2304,7 +2331,64 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.scaleWidget.setValue(bestScale)
 
     def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
-        pass
+        """
+        Method for finding the optimal scale value for all multiplets in a simulated reference spectrum.
+        Calculates the best scale by minimising the total absolute area under the subtraction spectrum curve.
+        Progressivly changes and checks subraction spectrum absolute area.
+        It needs to be calculated this way because there may be other multiplets involved in the same region.
+        """
+        # tabFrame = self._specParamTabsWidget.widget(tabIndex)
+        spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
+        # Set up areas to scan.
+        indexPairs = []
+        for multipletIndex in tabFrame.simulatedSpectrum.multiplets.index:
+            multipletCenter = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), f'multiplet_{multipletIndex}_center'].iloc[0]
+            # Get the boundaries to scan and the peaks within.
+            minShift, maxShift = (multipletCenter - 0.02, multipletCenter + 0.02)
+            minIndex = (np.abs(expSpec.positions - minShift)).argmin()
+            maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
+            indexPairs.append((minIndex, maxIndex))
+        end = False
+        areaMatrix = np.zeros(2001)
+        step = 100
+        bestIndex = 1000
+        index = 1000
+        tabFrame.scaleWidget.setValue(spectrumScale)
+        areaMatrix[index] = self._calculateMultiIndexArea(indexPairs, expSpec)
+        while not end:
+            upIndex = index + step
+            downIndex = index - step
+            for newIndex in [upIndex, downIndex]:
+                if not 0 < newIndex < 2001:
+                    end = True
+                    break
+                if areaMatrix[newIndex] == 0:
+                    newScale = round(((newIndex - 1000) * 0.001) + spectrumScale, 3)
+                    tabFrame.scaleWidget.setValue(newScale)
+                    areaMatrix[newIndex] = self._calculateMultiIndexArea(indexPairs, expSpec)
+            if end:
+                break
+            areas = [areaMatrix[index], areaMatrix[upIndex], areaMatrix[downIndex]]
+            bottomAreaIndex = areas.index(min(areas))
+            if bottomAreaIndex == 0:
+                if areaMatrix[index] < areaMatrix[bestIndex]:
+                    bestIndex = index
+                if step == 1:
+                    end = True
+                    break
+                else:
+                    step = int(step / 10)
+            index = [index, upIndex, downIndex][bottomAreaIndex]
+            bestScale = round(((bestIndex - 1000) * 0.001) + spectrumScale, 3)
+            tabFrame.scaleWidget.setValue(bestScale)
+
+    def _calculateMultiIndexArea(self, indexPairs, expSpec):
+        """Method to calculate the combined absolute area under the subtraction spectrum curve for a set of given index pairs."""
+        total = 0
+        for indexPair in indexPairs:
+            total += float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[indexPair[1]: indexPair[0]]).sum())
+        return total
+
 
     def _getMultipletPositionCandidates(self, tabFrame, multipletIndex, spectrum, candidateNum=5):
         """
