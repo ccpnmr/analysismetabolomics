@@ -2200,12 +2200,44 @@ class ProfileByReferenceModule(CcpnModule):
             button.setMinimumWidth(30)
 
     def _autoFitAllActiveSubstances(self):
-        # self.scoreMatrices = {}
+        """
+        Mathod for automated fitting of all active simulated references.
+        Iterates through each sample spectrum and fits them independently of each other.
+        Sorts the simulated references by best candidate multiplet.
+        Fits all multiplets of a simulated references before moving on.
+        """
+        spectrumWidgetTexts = self.spectrumWidget.getTexts()
+        expSpectra = self.spectrumWidget.getSpectra()
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
-        for tabFrame in tabFrames:
-            multipletIndices = tabFrame.simulatedSpectrum.multiplets.index.to_list()
-            for multipletIndex in multipletIndices:
-                self. _autoFitMultipletChemicalShift(tabFrame, multipletIndex)
+        tabFrameRange = range(self._specParamTabsWidget.count())
+        with (progressHandler(title='Loading',
+                             maximum=100,
+                             text='Fitting References',
+                             hideCancelButton=True) as progress):
+            progressFragVal1 = (1 / len(expSpectra)) * 100
+            for expSpecNum, expSpec in enumerate(expSpectra):
+                specProgressVal = (expSpecNum / len(expSpectra)) * 100
+                progress.setValue(int(specProgressVal))
+                # Gather candidate scores for all the multiplets of all the reference simulations.
+                referenceSimScores = {tabFrameNum: {multipletIndex: max(self._getMultipletPositionCandidates(self._specParamTabsWidget.tabs[tabFrameNum], multipletIndex, expSpec)[1]) for multipletIndex in self._specParamTabsWidget.tabs[tabFrameNum].simulatedSpectrum.multiplets.index} for tabFrameNum in tabFrameRange}
+                # Truncate to maximum multiplet scores and sort the reference simulations.
+                refSimMaxScores = [(referenceSimId, max([score for score in referenceSimScores[referenceSimId].values()])) for referenceSimId in referenceSimScores.keys()]
+                referenceSimOrder = sorted(refSimMaxScores, key = lambda x:x[1], reverse=True)
+                progressFragVal2 = math.floor(1 / len(referenceSimOrder) * progressFragVal1)
+                for tabFrameNum, tabFramePair in enumerate(referenceSimOrder):
+                    tabFrame = tabFrames[tabFramePair[0]]
+                    tabProgressVal = specProgressVal + ((tabFrameNum / len(tabFrames)) * progressFragVal1)
+                    progress.setValue(int(tabProgressVal))
+                    candidateMaxScores = referenceSimScores[tabFramePair[0]]
+                    sortedScores = sorted(candidateMaxScores.items(), key = lambda x:x[1], reverse=True)
+                    progressFragVal3 = math.floor(1 / len(sortedScores) * progressFragVal2)
+                    for multipletIndexNum, multipletIndex in enumerate([scorePair[0] for scorePair in sortedScores]):
+                        multProgressVal = tabProgressVal + ((multipletIndexNum / len(sortedScores)) * progressFragVal2)
+                        progress.setValue(int(multProgressVal))
+                        candidates = self._getMultipletPositionCandidates(tabFrame, multipletIndex, expSpec)
+                        self._autoFitMultipletChemicalShift(tabFrame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal3)
+                    self._autoFitSimulatedSpectrumScale(tabFrame, expSpec)
+        self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
 
     def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressVal=0, progressFragVal=None):
         """
@@ -2239,7 +2271,8 @@ class ProfileByReferenceModule(CcpnModule):
         scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(expSpec, self.sumSpectra[expSpec.pid], minIndex, maxIndex)
         for candidateNum, candidate in enumerate(candidates):
             if progress is not None and progressFragVal is not None:
-                progress.setValue(progressVal + (int(candidateNum / len(candidates) * progressFragVal)))
+                candidateVal = (candidateNum / len(candidates) * progressFragVal)
+                progress.setValue(int(progressVal + candidateVal))
             step = 10
             # Set chemical shift index to the closest index of the peak of interest.
             index = round(((candidate[0] - multipletCenter) / 0.0001) + 501)
