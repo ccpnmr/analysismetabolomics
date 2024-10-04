@@ -619,7 +619,17 @@ class ProfileByReferenceModule(CcpnModule):
                                                               step=0.01,
                                                               min=0.01,
                                                               max=5)
-
+        # Default reference offset spinbox.
+        sGrid = _addRow(sGrid)
+        self.defaultReferenceOffsetWidget = DoubleSpinBoxCompoundWidget(self.settingsWidget,
+                                                                        self.mainWindow,
+                                                                        grid=sGrid,
+                                                                        labelText='Default Reference Offset:',
+                                                                        value=0,
+                                                                        decimals=4,
+                                                                        step=0.0001,
+                                                                        min=-10,
+                                                                        max=10)
         # Autoscale check box.
         sGrid = _addRow(sGrid)
         self.autoScaleHeightWidget = CheckBoxCompoundWidget(self.settingsWidget,
@@ -756,7 +766,7 @@ class ProfileByReferenceModule(CcpnModule):
 
             # Re-create the simulation line.
             simulatedSpectrum.spectrum.scale = 10 ** row['intensity']
-            simulatedSpectrum.setGlobalShift(row['reference_offset'])
+            simulatedSpectrum.setReferenceOffset(row['reference_offset'])
             simulatedSpectrum.setGlobalWidthScale(row['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, row[f'multiplet_{index}_center'])
@@ -966,7 +976,7 @@ class ProfileByReferenceModule(CcpnModule):
             tab.scaleWidget.setValue(line['intensity'])
             tab.simulatedSpectrum.spectrum.scale = 10**line['intensity']
             tab.referenceOffsetWidget.setValue(line['reference_offset'])
-            tab.simulatedSpectrum.globalShift = line['reference_offset']
+            tab.simulatedSpectrum.referenceOffset = line['reference_offset']
             tab.widthWidget.setValue(line['line_width'])
             tab.simulatedSpectrum.widthScale = line['line_width']
             # Set the multiplet spinBoxes
@@ -1154,7 +1164,7 @@ class ProfileByReferenceModule(CcpnModule):
                     'spectrum'          : spectrumPid,
                     'substance'         : tabFrame.substance.pid,
                     'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
-                    'reference_offset'  : float(tabFrame.simulatedSpectrum.globalShift),
+                    'reference_offset'  : float(tabFrame.simulatedSpectrum.referenceOffset),
                     'line_width'        : self.defaultLineWidths[spectrumPid],
                     'comment'           : None}
             # Control the variable number of multiplet columns in the temp df.
@@ -1210,7 +1220,7 @@ class ProfileByReferenceModule(CcpnModule):
             realSpecPid = self.spectrumWidget.getSpectra()[0].pid
             dfLine = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simId) & (self.profileTable.data['spectrum'] == realSpecPid)].iloc[0]
             simulatedSpectrum.spectrum.scale = 10 ** dfLine['intensity']
-            simulatedSpectrum.setGlobalShift(dfLine['reference_offset'])
+            simulatedSpectrum.setReferenceOffset(dfLine['reference_offset'])
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index}_center'])
@@ -1254,6 +1264,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                         signals=signals,
                                                         ssm=ssm,
                                                         widthScale=self.defaultLineWidths[realSpec.pid],
+                                                        referenceOffset=self.defaultReferenceOffsetWidget.getValue(),
                                                         frequency=frequency,
                                                         points=points,
                                                         limits=limits,
@@ -1545,7 +1556,7 @@ class ProfileByReferenceModule(CcpnModule):
         ptl = self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrumPid)].iloc[0]
         simSpec.spectrum.scale = 10**ptl['intensity']
         simSpec.spectrum.intensities = tabFrame.backupIntensities[spectrumPid]
-        simSpec.globalShift = ptl['reference_offset']
+        simSpec.referenceOffset = ptl['reference_offset']
         simSpec.widthScale = ptl['line_width']
         for index in simSpec.multiplets.index:
             simSpec.multiplets.loc[index, 'center'] = ptl[f'multiplet_{index}_center']
@@ -1768,7 +1779,7 @@ class ProfileByReferenceModule(CcpnModule):
             if self.callBackSuppression:
                 return
             shift = frame.referenceOffsetWidget.value()
-            difference = shift - simulatedSpectrum.globalShift
+            difference = shift - simulatedSpectrum.referenceOffset
             multipletWidgetIdList = [widget for widget in frame.spinBoxes if widget.endswith('center')]
             if len(multipletWidgetIdList) > 0:
                 with SimulationSuppressor(simulatedSpectrum):
@@ -1782,7 +1793,7 @@ class ProfileByReferenceModule(CcpnModule):
                 simulatedSpectrum.updateLineshapeFromSpinSystem()
             else:
                 simulatedSpectrum.setSpectrumLineshape()
-            simulatedSpectrum.globalShift = shift
+            simulatedSpectrum.referenceOffset = shift
             self._updateActiveRecord(simulatedSpectrumId, 'reference_offset', frame.referenceOffsetWidget.value(), frame)
             self._refreshAllSumSpectra()
 
@@ -1921,7 +1932,7 @@ class ProfileByReferenceModule(CcpnModule):
         if restore:
             value = dfLine['reference_offset']
         else:
-            value = 0
+            value = self.defaultReferenceOffsetWidget.getValue()
         frame.referenceOffsetWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                                     tipText=help['ReferenceOffset'],
                                                     value=value,
@@ -2134,7 +2145,7 @@ class ProfileByReferenceModule(CcpnModule):
         #     self._setUnsavedStatus(False)
 
         def resetMultiplet():
-            chemicalShiftDoubleSpinboxWidget.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.globalShift)
+            chemicalShiftDoubleSpinboxWidget.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.referenceOffset)
 
         def navigateToMultiplet():
             if self.project.application.current.strip is None:
