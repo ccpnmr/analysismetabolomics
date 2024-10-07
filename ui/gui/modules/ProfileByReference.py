@@ -2341,21 +2341,21 @@ class ProfileByReferenceModule(CcpnModule):
         minIndex = (np.abs(expSpec.positions - minShift)).argmin()
         maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
         end = False
-        areaMatrix = np.zeros(2001)
-        step = 100
-        bestIndex = 1000
-        index = 1000
+        areaMatrix = np.zeros(20001)
+        step = 1000
+        bestIndex = 10000
+        index = 10000
         tabFrame.scaleWidget.setValue(spectrumScale)
         areaMatrix[index] = float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex: minIndex]).sum())
         while not end:
             upIndex = index + step
             downIndex = index - step
             for newIndex in [upIndex, downIndex]:
-                if not 0 < newIndex < 2001:
+                if not 0 < newIndex < 20001:
                     end = True
                     break
                 if areaMatrix[newIndex] == 0:
-                    newScale = round(((newIndex - 1000) * 0.001) + spectrumScale, 3)
+                    newScale = round(((newIndex - 10000) * 0.001) + spectrumScale, 3)
                     tabFrame.scaleWidget.setValue(newScale)
                     areaMatrix[newIndex] = float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex: minIndex]).sum())
             if end:
@@ -2371,7 +2371,7 @@ class ProfileByReferenceModule(CcpnModule):
                 else:
                     step = int(step / 10)
             index = [index, upIndex, downIndex][bottomAreaIndex]
-            bestScale = round(((bestIndex - 1000) * 0.001) + spectrumScale, 3)
+            bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
             tabFrame.scaleWidget.setValue(bestScale)
 
     def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
@@ -2393,21 +2393,21 @@ class ProfileByReferenceModule(CcpnModule):
             maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
             indexPairs.append((minIndex, maxIndex))
         end = False
-        areaMatrix = np.zeros(2001)
-        step = 100
-        bestIndex = 1000
-        index = 1000
+        areaMatrix = np.zeros(20001)
+        step = 1000
+        bestIndex = 10000
+        index = 10000
         tabFrame.scaleWidget.setValue(spectrumScale)
         areaMatrix[index] = self._calculateMultiIndexArea(indexPairs, expSpec)
         while not end:
             upIndex = index + step
             downIndex = index - step
             for newIndex in [upIndex, downIndex]:
-                if not 0 < newIndex < 2001:
+                if not 0 < newIndex < 20001:
                     end = True
                     break
                 if areaMatrix[newIndex] == 0:
-                    newScale = round(((newIndex - 1000) * 0.001) + spectrumScale, 3)
+                    newScale = round(((newIndex - 10000) * 0.001) + spectrumScale, 3)
                     tabFrame.scaleWidget.setValue(newScale)
                     areaMatrix[newIndex] = self._calculateMultiIndexArea(indexPairs, expSpec)
             if end:
@@ -2423,7 +2423,7 @@ class ProfileByReferenceModule(CcpnModule):
                 else:
                     step = int(step / 10)
             index = [index, upIndex, downIndex][bottomAreaIndex]
-            bestScale = round(((bestIndex - 1000) * 0.001) + spectrumScale, 3)
+            bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
             tabFrame.scaleWidget.setValue(bestScale)
 
     def _calculateMultiIndexArea(self, indexPairs, expSpec):
