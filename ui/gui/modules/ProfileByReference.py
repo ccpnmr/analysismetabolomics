@@ -183,7 +183,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.project = mainWindow.project
         self.current = mainWindow.current
         self.simulatedSpectra = OD()
-        self.simulationSpectra = OD()
         self.sumSpectraArrays = {}
         self.sumSpectra = OD()
         self.subSpectra = OD()
@@ -991,7 +990,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.callBackSuppression = False
 
     def _findMetaboliteFromChemicalShift(self):
-        peaksData = self.caller.peaksData
+        peaksData = self.caller.peaksDataDict
         center = self.peakFinderWidget._widgets[1].value()
         range = self.peakFinderWidget._widgets[3].value()
         metaboliteNames = list(set([key for key in peaksData.keys() if np.any(np.where((np.array(peaksData[key]) < center + range) & (np.array(peaksData[key]) > center - range)))]))
