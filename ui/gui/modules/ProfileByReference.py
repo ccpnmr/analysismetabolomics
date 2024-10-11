@@ -1524,7 +1524,10 @@ class ProfileByReferenceModule(CcpnModule):
                                                                                                                                self.project.application.get(spectrum.pid).positions)
                 self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
             tabFrame.unsavedChanges[spectrum.pid] = False
-        self._revertSimSpecToRecord(tabFrame, self.spectrumWidget.getSpectra()[0].pid)
+        for spectrum in self.spectrumWidget.getSpectra():
+            if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
+                self._revertSimSpecToRecord(tabFrame, spectrum.pid)
+                break
         self._refreshAllSumSpectra()
         self._updateTabButtonsStatus(tabFrame)
 
@@ -1540,7 +1543,11 @@ class ProfileByReferenceModule(CcpnModule):
                                                                                                                                self.project.application.get(spectrum.pid).positions)
                 self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
             tabFrame.unsavedChanges[spectrum.pid] = False
-        self._revertSimSpecToRecord(tabFrame, self.spectrumGroupWidget.getSpectra()[0].pid)
+        # Revert to the value of the first spectrum in the spectrum widget that is also in the profile table.
+        for spectrum in self.spectrumWidget.getSpectra():
+            if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
+                self._revertSimSpecToRecord(tabFrame, spectrum.pid)
+                break
         self._refreshAllSumSpectra()
         self._updateTabButtonsStatus(tabFrame)
 
