@@ -755,7 +755,8 @@ class ProfileByReferenceModule(CcpnModule):
                                               'sample_name': 'pure_unknown_substance'
                                               })
                 # Create a simulation.
-                simulatedSpectrum = self._setupSimulatedSpectrum(row['simulated_spectrum'], f'{metaboliteName}.nef', None, representativeRealSpec)
+                with rebuildSidebar():
+                    simulatedSpectrum = self._setupSimulatedSpectrum(row['simulated_spectrum'], f'{metaboliteName}.nef', None, representativeRealSpec)
                 self.simulatedSpectra[row['simulated_spectrum']] = simulatedSpectrum
                 tableData['spectrum_pid'] = simulatedSpectrum.spectrum.pid
                 self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = tableData.iloc[0]
@@ -850,6 +851,7 @@ class ProfileByReferenceModule(CcpnModule):
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
         self._specParamTabsWidget.removeTab(tabIndex)
+        tabFrame.deleteLater()
 
     def _spectrumGroupWidgetChanged(self):
         """
@@ -1119,22 +1121,23 @@ class ProfileByReferenceModule(CcpnModule):
                     progress.setValue(expSpecNum)
 
         # Make a new simulation or regenerate an existing one, based on if the name is in the simulationsInProfileTable.
-        if simId not in self.simulationsInProfileTable.data['simulation_id'].tolist():
-            tabFrame = self._createNewSimulatedSpectrum(simId, selectedRow)
-            self._setUnsavedStatus(True)
-        else:
-            spectrum = self.project.application.get(self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simId, 'spectrum_pid'].tolist()[0])
-            tabFrame = self._restoreSimulatedSpectrumFromSimTable(simId, fileName, spectrum)
-            self._displayWidgetChanged()
-            self._setUnsavedStatus(False)
-        # Add the new spectra to the active displays
-        for display in self.displaysWidget.getDisplays():
-            display.displaySpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
-        # Store the metaData of the active simulation.
-        tabFrame.simulationMetaData = selectedRow.iloc[0]
-        # Apply the new changes to the sum and sub spectra.
-        self._refreshAllSumSpectra()
-        self._specParamButtonsWidget.show()
+        with rebuildSidebar():
+            if simId not in self.simulationsInProfileTable.data['simulation_id'].tolist():
+                tabFrame = self._createNewSimulatedSpectrum(simId, selectedRow)
+                self._setUnsavedStatus(True)
+            else:
+                spectrum = self.project.application.get(self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simId, 'spectrum_pid'].tolist()[0])
+                tabFrame = self._restoreSimulatedSpectrumFromSimTable(simId, fileName, spectrum)
+                self._displayWidgetChanged()
+                self._setUnsavedStatus(False)
+            # Add the new spectra to the active displays
+            for display in self.displaysWidget.getDisplays():
+                display.displaySpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
+            # Store the metaData of the active simulation.
+            tabFrame.simulationMetaData = selectedRow.iloc[0]
+            # Apply the new changes to the sum and sub spectra.
+            self._refreshAllSumSpectra()
+            self._specParamButtonsWidget.show()
 
     def _createNewSimulatedSpectrum(self, spectrumId, simTableRow):
         """Generate a new simulated spectrum."""
