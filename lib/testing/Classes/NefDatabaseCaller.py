@@ -294,7 +294,7 @@ class NefDatabaseCaller:
                 if ssm[i][i] in list(multiplets['center']):
                     multiplets.loc[multiplets['center'] == ssm[i][i], 'ssm_indices'].iloc[0].append(i)
                 else:
-                    multiplets.loc[len(multiplets)] = {'center': ssm[i][i], 'scale': 1.0, 'ssm_indices': [i]}
+                    multiplets.loc[len(multiplets) + 1] = {'center': ssm[i][i], 'scale': 1.0, 'ssm_indices': [i]}
         return multiplets, signals, ssm
 
     def add_to_database(self, sample):
