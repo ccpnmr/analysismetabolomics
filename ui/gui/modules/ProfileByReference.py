@@ -528,14 +528,14 @@ class ProfileByReferenceModule(CcpnModule):
         # Search for a display with everything in. Create one if it can't be found.
         # Needs to be done after other widgets have been built.
         suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if all([spec in [specView.spectrum for specView in specDisplay.spectrumViews] for spec in self.spectrumGroupWidget.getSpectra()])]
-        if len(suitableSpecDisplays) < 1:
+        if len(suitableSpecDisplays) < 1 & len(self.spectrumGroupWidget.getSpectra()) > 0:
             display = self.mainWindow.newSpectrumDisplay(self.spectrumGroupWidget.getSpectra(),
                                                          axisCodes=('H',),
                                                          stripDirection='Y',
                                                          position='right',
                                                          relativeTo=None)
             self.displaysWidget.listWidget.addItem(display.pid)
-        else:
+        elif len(self.spectrumGroupWidget.getSpectra()) > 0:
             self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
 
         # Setup notifiers

@@ -91,7 +91,9 @@ class Metabolomics(Assign):
         if self.ui.mainWindow.project.isTemporary:
             showWarning('Save Project',
                         'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
-            return
+            self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
+            if self.ui.mainWindow.project.isTemporary:
+                return
         if len(self.ui.mainWindow.project.spectrumGroups) < 1:
             dialog = showOkCancel('Create a Spectrum Group',
                                   'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
