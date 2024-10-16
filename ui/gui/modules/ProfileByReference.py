@@ -1154,10 +1154,13 @@ class ProfileByReferenceModule(CcpnModule):
         # Add the intensities to the current intensities record.
         # Add data to the temporary data frame.
         # Saves for all the possible spectra in the group
-        spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
-        for spectrumPid in spectrumPids:
-            # Set the width to the appropriate value and then add to the spectra array records.
+        spectra = [spectrum for sg in self.spectrumGroupWidget.getSpectrumGroups() for spectrum in sg.spectra]
+        for spectrum in spectra:
+            # Set the width and scale to the appropriate value and then add to the spectra array records.
+            spectrumPid = spectrum.pid
             simulatedSpectrum.widthScale = self.defaultLineWidths[spectrumPid]
+            scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
+            simulatedSpectrum.spectrum.scale = 10**(scaleValue)
             simulatedSpectrum.setSpectrumLineshape()
             self._addToArraysRecord(spectrumPid, tabFrame.simulatedSpectrumId)
             # Add the intensities to the current record
@@ -1171,7 +1174,7 @@ class ProfileByReferenceModule(CcpnModule):
                     'origin'            : tabFrame.origin,
                     'spectrum'          : spectrumPid,
                     'substance'         : tabFrame.substance.pid,
-                    'intensity'         : log10(tabFrame.simulatedSpectrum.spectrum.scale),
+                    'intensity'         : scaleValue,
                     'reference_offset'  : float(tabFrame.simulatedSpectrum.referenceOffset),
                     'line_width'        : self.defaultLineWidths[spectrumPid],
                     'comment'           : None}
@@ -1184,7 +1187,7 @@ class ProfileByReferenceModule(CcpnModule):
                 data[f'multiplet_{i}_center'] = multiplet['center']
             # Add the row to the temp df.
             self.tempProfileDataFrame.loc[index] = data
-        simulatedSpectrum.widthScale = self.defaultLineWidths[spectrumPids[0]]
+        simulatedSpectrum.widthScale = self.defaultLineWidths[spectra[0].pid]
         simulatedSpectrum.setSpectrumLineshape()
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
@@ -1923,12 +1926,13 @@ class ProfileByReferenceModule(CcpnModule):
             if len(self.spectrumWidget.getSpectra()) > 0:
                 # Get scale for half the max signal of the spectrum (> 0.1ppm).
                 spec = self.spectrumWidget.getSpectra()[0]
-                try:
-                    zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
-                except:
-                    zeroIndex = np.where(spec.positions == -min(abs(spec.positions)))[0][0]
-                pointChange = round(0.1 / spec.ppmPerPoints[0])
-                value = math.log10(max(spec.intensities[0:zeroIndex - pointChange]) / 2)
+                value = self._getSpectrumToSimulationScaleEstimate(spec, frame.simulatedSpectrum)
+                # try:
+                #     zeroIndex = np.where(spec.positions == min(abs(spec.positions)))[0][0]
+                # except:
+                #     zeroIndex = np.where(spec.positions == -min(abs(spec.positions)))[0][0]
+                # pointChange = round(0.1 / spec.ppmPerPoints[0])
+                # value = math.log10(max(spec.intensities[0:zeroIndex - pointChange]) / 2)
         frame.scaleWidget = DoubleSpinbox(spectrumWideParametersWidget,
                                           tipText=help['Scale'],
                                           value=value,
@@ -2051,6 +2055,18 @@ class ProfileByReferenceModule(CcpnModule):
         if not restore:
             scaleChange()
         return frame
+
+    def _getSpectrumToSimulationScaleEstimate(self, spectrum, simulatedSpectrum):
+        regionValues = []
+        for index, row in simulatedSpectrum.multiplets.iterrows():
+            try:
+                regionIndex = np.where(spectrum.positions - row.center == min(abs(spectrum.positions - row.center)))[0][0]
+            except:
+                regionIndex = np.where(spectrum.positions - row.center == -min(abs(spectrum.positions - row.center)))[0][0]
+            pointChange = round(0.1 / spectrum.ppmPerPoints[0])
+            value = math.log10(max(spectrum.intensities[regionIndex - pointChange:regionIndex + pointChange]))
+            regionValues.append(value)
+        return sum(regionValues)/len(regionValues)
 
     def _updateActiveRecord(self, simulatedSpectrumId, columnTitle, value, tabFrame):
         """Method that holds all the decision making for active record keeping of the simulation data."""
