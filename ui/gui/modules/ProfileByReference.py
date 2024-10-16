@@ -596,15 +596,21 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Profile table selection widget
         sGrid = _addRow(sGrid)
+        profileTableSelectionFrame = Widget(self.settingsWidget,
+                                            setLayout=True,
+                                            grid=sGrid)
+        textWidget = Label(profileTableSelectionFrame,
+                           text='Load Profile Table:',
+                           grid=(0, 0))
         texts = ['> Select <']
-        self.profileTableSelectionWidget = PulldownList(self.settingsWidget,
+        self.profileTableSelectionWidget = PulldownList(profileTableSelectionFrame,
                                                         texts=texts,
-                                                        grid=sGrid,
-                                                        clickToShowCallback=self._populateProfileTableSelectionWidget)
-        sGrid = _addColumn(sGrid)
-        self.loadFromProfileTableButton = Button(self.settingsWidget,
+                                                        grid=(0, 1),
+                                                        clickToShowCallback=self._populateProfileTableSelectionWidget,
+                                                        hAlign='right')
+        self.loadFromProfileTableButton = Button(profileTableSelectionFrame,
                                                  text='Load',
-                                                 grid=sGrid,
+                                                 grid=(0, 2),
                                                  callback=self._loadFromProfileTable)
 
         # Default line width spinbox.
