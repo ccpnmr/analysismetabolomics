@@ -39,12 +39,14 @@ import pandas as pd
 import numpy as np
 from math import log10
 from ccpn.ui.gui.lib.Strip import Strip1d
+from ccpn.util import Path
 from ccpn.framework.Current import Strip
 from PyQt5 import QtCore, QtGui, QtWidgets
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.framework.lib.Plugin import Plugin
 from ccpn.ui.gui.modules.PluginModule import PluginModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
+from ccpn.ui.gui.popups.Dialog import CcpnDialog
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.FileDialog import LineEditButtonDialog
 from ccpn.ui.gui.widgets.Label import Label
@@ -217,7 +219,6 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPath)
-
         # setup database metabolite tables
         self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
@@ -259,6 +260,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
+        self._openDefaultLineWidthDialog()
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
@@ -599,9 +601,9 @@ class ProfileByReferenceModule(CcpnModule):
         profileTableSelectionFrame = Widget(self.settingsWidget,
                                             setLayout=True,
                                             grid=sGrid)
-        textWidget = Label(profileTableSelectionFrame,
-                           text='Load Profile Table:',
-                           grid=(0, 0))
+        labelWidget = Label(profileTableSelectionFrame,
+                            text='Load Profile Table:',
+                            grid=(0, 0))
         texts = ['> Select <']
         self.profileTableSelectionWidget = PulldownList(profileTableSelectionFrame,
                                                         texts=texts,
@@ -615,15 +617,26 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Default line width spinbox.
         sGrid = _addRow(sGrid)
-        self.defaultWidthWidget = DoubleSpinBoxCompoundWidget(self.settingsWidget,
-                                                              self.mainWindow,
-                                                              grid=sGrid,
-                                                              labelText='Default Line Width:',
-                                                              value=1,
-                                                              decimals=2,
-                                                              step=0.01,
-                                                              min=0.01,
-                                                              max=5)
+        widthWidgetFrame = Widget(self.settingsWidget,
+                                  setLayout=True,
+                                  grid = sGrid)
+        labelWidget = Label(widthWidgetFrame,
+                            text='Default Line Widths:',
+                            grid=(0, 0))
+        defaultWidthEditButton = Button(widthWidgetFrame,
+                                        text='Edit',
+                                        grid=(0, 1),
+                                        callback=self._openDefaultLineWidthDialog
+                                        )
+        # self.defaultWidthWidget = DoubleSpinBoxCompoundWidget(self.settingsWidget,
+        #                                                       self.mainWindow,
+        #                                                       grid=sGrid,
+        #                                                       labelText='Default Line Widths:',
+        #                                                       value=1,
+        #                                                       decimals=2,
+        #                                                       step=0.01,
+        #                                                       min=0.01,
+        #                                                       max=5)
         # Default reference offset spinbox.
         sGrid = _addRow(sGrid)
         self.defaultReferenceOffsetWidget = DoubleSpinBoxCompoundWidget(self.settingsWidget,
@@ -732,10 +745,10 @@ class ProfileByReferenceModule(CcpnModule):
             # Stop the sidebar from building and generate sum spectra if they are not already present.
             # Create a sum spectrum if not already made.
             with rebuildSidebar():
-                if realSpec.pid not in self.defaultLineWidths.keys():
-                    defaultLineWidth = self._getSpectrumLineWidth(expSpec)
-                    self.defaultLineWidths[expSpec.pid] = defaultLineWidth
-                    self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
+                # if realSpec.pid not in self.defaultLineWidths.keys():
+                #     defaultLineWidth = self.defaultLineWidths[expSpec.pid]
+                #     self.defaultLineWidths[expSpec.pid] = defaultLineWidth
+                #     self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
                 if realSpec.pid not in self.sumSpectra.keys():
                     self._createSumandSubSpectrum(realSpec)
             # Create the simulated spectrum if not already made.
@@ -782,6 +795,10 @@ class ProfileByReferenceModule(CcpnModule):
         self.simulatedSpectra = OD()
         # Save the arrays to internal.
         self._saveArraysToInternal()
+
+    def _openDefaultLineWidthDialog(self):
+        dialog = DefaultWidthPopup(self, parent=self.mainWindow)
+        dialog.exec()
 
     def _browseForDatabase(self):
         databaseDirectoryPath = getNefDatabase()
@@ -1118,10 +1135,10 @@ class ProfileByReferenceModule(CcpnModule):
             # Stop the sidebar from building and generate sum spectra if they are not already present.
             with rebuildSidebar():
                 for expSpecNum, expSpec in enumerate(self.spectrumGroupWidget.getSpectra()):
-                    if expSpec.pid not in self.defaultLineWidths.keys():
-                        defaultLineWidth = self._getSpectrumLineWidth(expSpec)
-                        self.defaultLineWidths[expSpec.pid] = defaultLineWidth
-                        self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
+                    # if expSpec.pid not in self.defaultLineWidths.keys():
+                    #     defaultLineWidth = self._getSpectrumLineWidth(expSpec)
+                    #     self.defaultLineWidths[expSpec.pid] = defaultLineWidth
+                    #     self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
                     if expSpec.pid not in self.sumSpectra.keys():
                         self._createSumandSubSpectrum(expSpec)
                     progress.setValue(expSpecNum)
@@ -1238,9 +1255,9 @@ class ProfileByReferenceModule(CcpnModule):
             # simulatedSpectrum.intensities = self.sumSpectraArrays[realSpecPid][simId]
         return tabFrame
 
-    def _getSpectrumLineWidth(self, expSpec):
-        minIndex = (np.abs(expSpec.positions + 0.05)).argmin()
-        maxIndex = (np.abs(expSpec.positions - 0.05)).argmin()
+    def _getSpectrumLineWidth(self, expSpec, region=(0.05, -0.05)):
+        maxIndex = (np.abs(expSpec.positions - region[0])).argmin()
+        minIndex = (np.abs(expSpec.positions - region[1])).argmin()
         refSlice = expSpec.intensities[maxIndex:minIndex]
         refIndex = refSlice.argmax()
         widthPoints = signal.peak_widths(refSlice, [refIndex], 0.5)[0][0]
@@ -3378,6 +3395,91 @@ class SimulationSuppressor:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.simulatedSpectrum.update = True
+
+class DefaultWidthPopup(CcpnDialog):
+    def __init__(self, pbr, parent=None, title='Default Line Widths', **kwds):
+        CcpnDialog.__init__(self, parent, setLayout=True, windowTitle=title, **kwds)
+        self.pbr = pbr
+        self.regions = {'tsp (0.0ppm)': (0.1, -0.1),
+                        'glucose (5.24ppm)': (5.3, 5.2),
+                        'chloroform (7.26ppm)': (7.3, 7.2),
+                        'formic_acid (8.0ppm)': (8.1, 7.9)}
+        referenceRegionFrame = Widget(self,
+                                      setLayout=True,
+                                      grid=(0, 0))
+        labelWidget = Label(referenceRegionFrame,
+                            grid=(0, 0),
+                            text='Region:')
+        self.referenceRegionPullDown = PulldownList(referenceRegionFrame,
+                                                    grid=(0, 1),
+                                                    texts=list(self.regions.keys()))
+        self.widthReestimateButtonViaPreset = Button(referenceRegionFrame,
+                                                     grid=(0, 2),
+                                                     text='re-estimate widths',
+                                                     callback=self.reestimateWidthViaPreset)
+        labelWidget = Label(referenceRegionFrame,
+                            grid=(1, 0),
+                            text='Custom Region:')
+        customRegionSpinboxesFrame = Widget(referenceRegionFrame,
+                                            setLayout=True,
+                                            grid=(1, 1))
+        self.regionSpinbox1 = DoubleSpinBox(customRegionSpinboxesFrame,
+                                            grid=(0, 2),
+                                            value=0.05,
+                                            decimals=4,
+                                            step=0.0001,
+                                            min=-10,
+                                            max=15)
+        self.regionSpinbox2 = DoubleSpinBox(customRegionSpinboxesFrame,
+                                            grid=(0, 1),
+                                            value=-0.05,
+                                            decimals=4,
+                                            step=0.0001,
+                                            min=-10,
+                                            max=15)
+        self.widthReestimateButtonViaCustom = Button(referenceRegionFrame,
+                                                     grid=(1, 2),
+                                                     text='re-estimate widths',
+                                                     callback=self.reestimateWidthViaCustom)
+        widthSpinboxesFrame = Widget(self,
+                                     setLayout=True,
+                                     grid=(1, 0))
+        self.widthSpinboxes = {spectrum.pid: DoubleSpinBoxCompoundWidget(widthSpinboxesFrame,
+                                                           grid=(index, 0),
+                                                           labelText=f'{spectrum.pid}: line width: ',
+                                                           value=1,
+                                                           decimals=2,
+                                                           step=0.01,
+                                                           min=0.01,
+                                                           max=5)
+                               for index, spectrum in enumerate(pbr.spectrumGroupWidget.getSpectra())
+                               }
+        self.buttons = ButtonList(self, texts=['Close', 'Ok'],
+                                  callbacks=[self.accept, self.applyDefaultWidths],
+                                  tipTexts=['Close window', 'Confirm default line widths'],
+                                  grid=(2, 0), hAlign='r')
+        self.reestimateWidthViaPreset()
+        self.setMaximumWidth(self.size().width())
+        self.setMaximumHeight(self.size().height())
+        self.setMaximumSize(self.maximumWidth(), self.maximumHeight())
+        # CcpnDialog.fixedSize(self)
+
+    def reestimateWidthViaPreset(self):
+        region = self.regions[self.referenceRegionPullDown.getText()]
+        for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
+            width = self.pbr._getSpectrumLineWidth(spectrum, region)
+            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
+
+    def reestimateWidthViaCustom(self):
+        region = (max([self.regionSpinbox1.value(), self.regionSpinbox2.value()]), min([self.regionSpinbox1.value(), self.regionSpinbox2.value()]))
+        for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
+            width = self.pbr._getSpectrumLineWidth(spectrum, region)
+            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
+
+    def applyDefaultWidths(self):
+        for key, spinBox in self.widthSpinboxes.items():
+            self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
+        self.close()
 
 
 if __name__ == '__main__':
