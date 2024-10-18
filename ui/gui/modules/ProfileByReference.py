@@ -173,14 +173,15 @@ class ProfileByReferenceModule(CcpnModule):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='ProfileByReference', )
 
         self.notifiers = []
-        databaseDirectoryPath = mainWindow.application.preferences.modules.profileByReference.databasePath
-        if databaseDirectoryPath == "" or databaseDirectoryPath is None or not aPath(databaseDirectoryPath).exists():
+        databaseDirectoryPaths = mainWindow.application.preferences.modules.profileByReference.databasePaths
+        if databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in databaseDirectoryPaths]):
             showInfo('Info', 'Select database directory location')
-            databaseDirectoryPath = getNefDatabase()
-            if databaseDirectoryPath is None:
+            databaseDirectoryPaths = [getNefDatabase()]
+            if databaseDirectoryPaths[0] is None:
                 showInfo('Info', 'ProfileByReference requires a Database Directory. Download location tbc.')
                 self._closeModule()
-            mainWindow.application.preferences.modules.profileByReference.databasePath = databaseDirectoryPath
+            mainWindow.application.preferences.modules.profileByReference.databasePaths = databaseDirectoryPaths
+        databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
 
         self.project = mainWindow.project
         self.current = mainWindow.current
@@ -218,7 +219,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
 
         # Settings widgets
-        self._setSettingsWidgets(databaseDirectoryPath)
+        self._setSettingsWidgets(databaseDirectoryPaths)
         # setup database metabolite tables
         self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
@@ -565,7 +566,7 @@ class ProfileByReferenceModule(CcpnModule):
                           self._deleteStripNotifier,
                           self._deleteSpectrumViewNotifier]
 
-    def _setSettingsWidgets(self, databaseDirectoryPath):
+    def _setSettingsWidgets(self, databaseDirectoryPaths):
         """
         Creates all the settings widgets.
         """
@@ -575,7 +576,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                                labelText='Database Directory',
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'})
-        self.databaseDirectoryWidget.listWidget.addItem(databaseDirectoryPath)
+        for item in databaseDirectoryPaths:
+            self.databaseDirectoryWidget.listWidget.addItem(item)
         # handle signals when the items in the databseDirectoryWidget have changed
         model = self.databaseDirectoryWidget.listWidget.model()
         model.rowsInserted.connect(self._databaseDirectoryWidgetChanged)
@@ -682,7 +684,7 @@ class ProfileByReferenceModule(CcpnModule):
         metabolites = self.caller.metaData
         self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
         self._resetMetaboliteTable()
-        self.mainWindow.application.preferences.modules.profileByReference.databasePath = self.databaseDirectoryWidget.listWidget.getTexts()[0]
+        self.mainWindow.application.preferences.modules.profileByReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
 
     def _displayWidgetChanged(self):
         """Handle adding/removing items from display selection
