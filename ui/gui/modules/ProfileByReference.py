@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-18 16:23:56 +0100 (Fri, October 18, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-18 18:11:22 +0100 (Fri, October 18, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -2424,65 +2424,91 @@ class ProfileByReferenceModule(CcpnModule):
             bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
             tabFrame.scaleWidget.setValue(bestScale)
 
+    # def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
+    #     """
+    #     Method for finding the optimal scale value for all multiplets in a simulated reference spectrum.
+    #     Calculates the best scale by minimising the total absolute area under the subtraction spectrum curve.
+    #     Progressivly changes and checks subraction spectrum absolute area.
+    #     It needs to be calculated this way because there may be other multiplets involved in the same region.
+    #     """
+    #     # tabFrame = self._specParamTabsWidget.widget(tabIndex)
+    #     spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
+    #     # Set up areas to scan.
+    #     indexPairs = []
+    #     for multipletIndex in tabFrame.simulatedSpectrum.multiplets.index:
+    #         multipletCenter = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), f'multiplet_{multipletIndex}_center'].iloc[0]
+    #         # Get the boundaries to scan and the peaks within.
+    #         minShift, maxShift = (multipletCenter - 0.02, multipletCenter + 0.02)
+    #         minIndex = (np.abs(expSpec.positions - minShift)).argmin()
+    #         maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
+    #         indexPairs.append((minIndex, maxIndex))
+    #     end = False
+    #     areaMatrix = np.zeros(20001)
+    #     step = 1000
+    #     bestIndex = 10000
+    #     index = 10000
+    #     tabFrame.scaleWidget.setValue(spectrumScale)
+    #     areaMatrix[index] = self._calculateMultiIndexArea(indexPairs, expSpec)
+    #     while not end:
+    #         upIndex = index + step
+    #         downIndex = index - step
+    #         for newIndex in [upIndex, downIndex]:
+    #             if not 0 < newIndex < 20001:
+    #                 end = True
+    #                 break
+    #             if areaMatrix[newIndex] == 0:
+    #                 newScale = round(((newIndex - 10000) * 0.001) + spectrumScale, 3)
+    #                 tabFrame.scaleWidget.setValue(newScale)
+    #                 areaMatrix[newIndex] = self._calculateMultiIndexArea(indexPairs, expSpec)
+    #         if end:
+    #             break
+    #         areas = [areaMatrix[index], areaMatrix[upIndex], areaMatrix[downIndex]]
+    #         bottomAreaIndex = areas.index(min(areas))
+    #         if bottomAreaIndex == 0:
+    #             if areaMatrix[index] < areaMatrix[bestIndex]:
+    #                 bestIndex = index
+    #             if step == 1:
+    #                 end = True
+    #                 break
+    #             else:
+    #                 step = int(step / 10)
+    #         index = [index, upIndex, downIndex][bottomAreaIndex]
+    #         bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
+    #         tabFrame.scaleWidget.setValue(bestScale)
+    #
+    # def _calculateMultiIndexArea(self, indexPairs, expSpec):
+    #     """Method to calculate the combined absolute area under the subtraction spectrum curve for a set of given index pairs."""
+    #     total = 0
+    #     for indexPair in indexPairs:
+    #         total += float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[indexPair[1]: indexPair[0]]).sum())
+    #     return total
+
     def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
         """
-        Method for finding the optimal scale value for all multiplets in a simulated reference spectrum.
-        Calculates the best scale by minimising the total absolute area under the subtraction spectrum curve.
-        Progressivly changes and checks subraction spectrum absolute area.
-        It needs to be calculated this way because there may be other multiplets involved in the same region.
+        Simple scale fitter for a given simulated spectrum to a given experimental spectrum.
+        First, the multiplet area (+- 0.02ppm of the multiplet center) with the smallest subtraction area is chosen.
+        Then the difference in scale required to increase the multiplet area for the simulated spectrum by this amount is calculated and applied.
+        This gets the simulated spectrum to be as large as possible without the sum spectra being too large in any part.
         """
-        # tabFrame = self._specParamTabsWidget.widget(tabIndex)
-        spectrumScale = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
-        # Set up areas to scan.
-        indexPairs = []
+        simSpecSpectrum = tabFrame.simulatedSpectrum.spectrum
+        minSubArea = None
+        minAreaIndexPair = None
         for multipletIndex in tabFrame.simulatedSpectrum.multiplets.index:
             multipletCenter = self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == expSpec.pid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), f'multiplet_{multipletIndex}_center'].iloc[0]
             # Get the boundaries to scan and the peaks within.
             minShift, maxShift = (multipletCenter - 0.02, multipletCenter + 0.02)
             minIndex = (np.abs(expSpec.positions - minShift)).argmin()
             maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
-            indexPairs.append((minIndex, maxIndex))
-        end = False
-        areaMatrix = np.zeros(20001)
-        step = 1000
-        bestIndex = 10000
-        index = 10000
-        tabFrame.scaleWidget.setValue(spectrumScale)
-        areaMatrix[index] = self._calculateMultiIndexArea(indexPairs, expSpec)
-        while not end:
-            upIndex = index + step
-            downIndex = index - step
-            for newIndex in [upIndex, downIndex]:
-                if not 0 < newIndex < 20001:
-                    end = True
-                    break
-                if areaMatrix[newIndex] == 0:
-                    newScale = round(((newIndex - 10000) * 0.001) + spectrumScale, 3)
-                    tabFrame.scaleWidget.setValue(newScale)
-                    areaMatrix[newIndex] = self._calculateMultiIndexArea(indexPairs, expSpec)
-            if end:
-                break
-            areas = [areaMatrix[index], areaMatrix[upIndex], areaMatrix[downIndex]]
-            bottomAreaIndex = areas.index(min(areas))
-            if bottomAreaIndex == 0:
-                if areaMatrix[index] < areaMatrix[bestIndex]:
-                    bestIndex = index
-                if step == 1:
-                    end = True
-                    break
-                else:
-                    step = int(step / 10)
-            index = [index, upIndex, downIndex][bottomAreaIndex]
-            bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
-            tabFrame.scaleWidget.setValue(bestScale)
-
-    def _calculateMultiIndexArea(self, indexPairs, expSpec):
-        """Method to calculate the combined absolute area under the subtraction spectrum curve for a set of given index pairs."""
-        total = 0
-        for indexPair in indexPairs:
-            total += float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[indexPair[1]: indexPair[0]]).sum())
-        return total
-
+            if minSubArea is None:
+                minSubArea = float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex]))
+                minAreaIndexPair = (maxIndex, minIndex)
+            elif float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex])) < minSubArea:
+                minSubArea = float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex]))
+                minAreaIndexPair = (maxIndex, minIndex)
+        simSpecMultArea = float(np.trapz(simSpecSpectrum.intensities[minAreaIndexPair[0]:minAreaIndexPair[1]]))
+        areaTarget = simSpecMultArea + minSubArea
+        scaleTarget = math.log10(simSpecSpectrum.scale * (areaTarget/simSpecMultArea))
+        tabFrame.scaleWidget.setValue(scaleTarget)
 
     def _getMultipletPositionCandidates(self, tabFrame, multipletIndex, spectrum, candidateNum=5):
         """
