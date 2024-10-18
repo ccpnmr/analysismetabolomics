@@ -228,8 +228,8 @@ class NefDatabaseCaller:
                 ogDbId = substSf['bmrb_accession']
             sampleSf = [sf for sf in sampSfs if sf.name == spectrumSf['ccpn_sample']][0]
             row = {'simulation_type'            : spectrumSf['ccpn_spectrum_type'],
-                   'spectrometer_frequency'     : spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency'],
-                   'metabolite_concentration'   : sampleSf['ccpn_sample_component'].data[0]['concentration'],
+                   'spectrometer_frequency'     : float(spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency']),
+                   'metabolite_concentration'   : float(sampleSf['ccpn_sample_component'].data[0]['concentration']),
                    'concentration_units'        : sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
                    'sample_pH'                  : None,
                    'temperature'                : None,
@@ -240,7 +240,7 @@ class NefDatabaseCaller:
                    'sample_name'                : sampleSf['name'],
                    'simulation_origin'          : spectrumSf['ccpn_origin']}
             data.loc[len(data)] = row
-        return data
+        return data.astype(object)
 
     def getSpectrumData(self, fileData, spectrumId):
         """Returns a data frame of the spectrum of interest"""

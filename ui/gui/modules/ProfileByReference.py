@@ -18,9 +18,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2024-07-05 16:15:48 +0100 (Fri, July 05, 2024) $"
-__version__ = "$Revision: 3.2.5 $"
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2024-10-18 16:23:56 +0100 (Fri, October 18, 2024) $"
+__version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -686,7 +686,7 @@ class ProfileByReferenceModule(CcpnModule):
         self._resetMetaboliteTable()
         self.mainWindow.application.preferences.modules.profileByReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
 
-    def _displayWidgetChanged(self):
+    def _displayWidgetChanged(self, data=None):
         """Handle adding/removing items from display selection
         """
         self._clearInfiniteLines()
@@ -903,7 +903,7 @@ class ProfileByReferenceModule(CcpnModule):
     #                                     headerText='> select-to-choose <',
     #                                     headerEnabled=True, )
 
-    def _spectrumWidgetChanged(self):
+    def _spectrumWidgetChanged(self, data=None):
         """
         Callback for changing the contents of the Focused Spectrum widget.
         """
