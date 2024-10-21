@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-21 12:17:04 +0100 (Mon, October 21, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-21 13:25:56 +0100 (Mon, October 21, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -263,7 +263,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                                labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
         dialog = self._openDefaultLineWidthDialog()
-        if not dialog:
+        if dialog is False:
             self.defaultLineWidths = {spectrum.pid: 1.0 for spectrum in self.spectrumGroupWidget.getSpectra()}
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
@@ -857,10 +857,13 @@ class ProfileByReferenceModule(CcpnModule):
             # Update the baseline of the sum spectra if the closed tab was saved.
             if not self.profileTableWidget._df.empty:
                 if tabFrame.simulatedSpectrumId in list(self.profileTableWidget._df['simulated_spectrum']):
+                    self._removeUnsavedLinesFromTempProfileDataFrame(tabFrame)
                     self._revertAll(tabFrame)
                 else:
+                    self._removeUnsavedLinesFromTempProfileDataFrame(tabFrame)
                     self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
             else:
+                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId].index)
                 self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
             self._refreshAllSumSpectra()
         # Clean up records of the simulation.
@@ -920,6 +923,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.commitFocusedButton.setToolTip(f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.revertFocusedButton.setToolTip(f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.fitSubstanceButton.setToolTip(f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
+            self._updateTabButtonsStatus(tabFrame)
 
     def setSpectrumViewsUp(self):
         """Change the focused spectra to the previous spectrum in the group."""
@@ -1483,7 +1487,7 @@ class ProfileByReferenceModule(CcpnModule):
                 subSpectrum.spectrum.delete()
                 self.sumSpectraArrays.pop(spectrumPid)
                 # Remove the values from the temporary data frame.
-                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == 'SP:10-1'].index)
+                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrumPid].index)
 
     def _updateTabButtonsStatus(self, tabFrame):
         """
@@ -1493,10 +1497,10 @@ class ProfileByReferenceModule(CcpnModule):
         """
         # Enable/disable save and revert all buttons if any/no unsaved changes.
         if any(tabFrame.unsavedChanges.values()):
-            tabFrame.saveAllButton.setEnabled(True)
+            tabFrame.commitAllButton.setEnabled(True)
             tabFrame.revertAllButton.setEnabled(True)
         else:
-            tabFrame.saveAllButton.setEnabled(False)
+            tabFrame.commitAllButton.setEnabled(False)
             tabFrame.revertAllButton.setEnabled(False)
         # Enable/disable save and revert focused buttons if the unsaved changes are in the focused spectra.
         if any([tabFrame.unsavedChanges[key] for key in tabFrame.unsavedChanges.keys() if key in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]]):
@@ -2064,7 +2068,7 @@ class ProfileByReferenceModule(CcpnModule):
                                        grid=(2, 1),
                                        fixedWidth=130,
                                        enabled=False)
-        frame.saveAllButton = Button(frame.buttonsWidget,
+        frame.commitAllButton = Button(frame.buttonsWidget,
                                      text='Commit All',
                                      tipText=help['CommitAll'],
                                      callback=saveAll,
@@ -2591,6 +2595,16 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _removeFromArraysRecords(self, spectrumPid, simulatedSpectrumId):
         self.sumSpectraArrays[spectrumPid].pop(simulatedSpectrumId)
+
+    def _removeUnsavedLinesFromTempProfileDataFrame(self, tabFrame):
+        """
+        Checks if there are any lines in the temporary profile table that are not in the real profile table and removes them.
+        Called when closing a tab without saving changes.
+        """
+        pidsInProfile = self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list()
+        for spectrumPid in self.tempProfileDataFrame.loc[self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
+            if spectrumPid not in pidsInProfile:
+                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrumPid].index)
 
     def _createSumandSubSpectrum(self, expSpec, sumSpec=None, subSpec=None):
         """
@@ -3544,7 +3558,7 @@ class DefaultWidthPopup(CcpnDialog):
     def applyDefaultWidths(self):
         for key, spinBox in self.widthSpinboxes.items():
             self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
-        self.close()
+        self.accept()
 
 
 if __name__ == '__main__':
