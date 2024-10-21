@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-21 10:30:12 +0100 (Mon, October 21, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-21 12:17:04 +0100 (Mon, October 21, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -34,6 +34,7 @@ __date__ = "$Date: 2023-05-26 13:40:33 +0000 (Fri, May 26, 2023) $"
 import os, copy, json, pprint, math, shutil, pandas, operator
 from abc import ABC
 from collections import OrderedDict as OD
+import statistics
 
 import pandas as pd
 import numpy as np
@@ -3497,8 +3498,11 @@ class DefaultWidthPopup(CcpnDialog):
                                                                             decimals=2,
                                                                             step=0.01,
                                                                             min=0.01,
-                                                                            max=5)
+                                                                            max=5,
+                                                                            callback=self.widthWidgetCallback)
             self.widthSpinboxes[spectrum.pid].label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setAutoFillBackground(True)
+        self.widthWidgetCallback()
         self.buttons = ButtonList(self, texts=['Close', 'Ok'],
                                   callbacks=[self.accept, self.applyDefaultWidths],
                                   tipTexts=['Close window', 'Confirm default line widths'],
@@ -3508,6 +3512,22 @@ class DefaultWidthPopup(CcpnDialog):
         self.setMaximumWidth(self.size().width())
         self.setMaximumHeight(self.size().height())
         self.setMaximumSize(self.maximumWidth(), self.maximumHeight())
+
+    def widthWidgetCallback(self):
+        widths = [spinbox.doubleSpinBox.value() for spinbox in self.widthSpinboxes.values()]
+        widthMean = statistics.mean(widths)
+        widthStdev = statistics.pstdev(widths)
+        for spinBox in self.widthSpinboxes.values():
+            if not widthMean - widthStdev < spinBox.doubleSpinBox.value() < widthMean + widthStdev:
+                p = spinBox.doubleSpinBox.palette()
+                p.setColor(spinBox.doubleSpinBox.backgroundRole(), QtCore.Qt.red)
+                spinBox.doubleSpinBox.setPalette(p)
+                spinBox.doubleSpinBox.setToolTip('Width value is outside one standard deviation of the peak width estimates.')
+            else:
+                p = spinBox.doubleSpinBox.palette()
+                p.setColor(spinBox.doubleSpinBox.backgroundRole(), QtCore.Qt.transparent)
+                spinBox.doubleSpinBox.setPalette(p)
+                spinBox.doubleSpinBox.setToolTip(None)
 
     def reestimateWidthViaPreset(self):
         region = self.regions[self.referenceRegionPullDown.getText()]
