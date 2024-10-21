@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-18 18:11:22 +0100 (Fri, October 18, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-21 10:30:12 +0100 (Mon, October 21, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -261,7 +261,9 @@ class ProfileByReferenceModule(CcpnModule):
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
-        self._openDefaultLineWidthDialog()
+        dialog = self._openDefaultLineWidthDialog()
+        if not dialog:
+            self.defaultLineWidths = {spectrum.pid: 1.0 for spectrum in self.spectrumGroupWidget.getSpectra()}
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
@@ -3457,40 +3459,55 @@ class DefaultWidthPopup(CcpnDialog):
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
-                                            max=15)
+                                            max=15,
+                                            suffix='ppm')
         self.regionSpinbox2 = DoubleSpinBox(customRegionSpinboxesFrame,
                                             grid=(0, 1),
                                             value=-0.05,
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
-                                            max=15)
+                                            max=15,
+                                            suffix='ppm')
         self.widthReestimateButtonViaCustom = Button(referenceRegionFrame,
                                                      grid=(1, 2),
                                                      text='re-estimate widths',
                                                      callback=self.reestimateWidthViaCustom)
+        Spacer(self,
+               width=1,
+               height=10,
+               grid=(1, 0))
         widthSpinboxesFrame = Widget(self,
                                      setLayout=True,
-                                     grid=(1, 0))
-        self.widthSpinboxes = {spectrum.pid: DoubleSpinBoxCompoundWidget(widthSpinboxesFrame,
-                                                           grid=(index, 0),
-                                                           labelText=f'{spectrum.pid}: line width: ',
-                                                           value=1,
-                                                           decimals=2,
-                                                           step=0.01,
-                                                           min=0.01,
-                                                           max=5)
-                               for index, spectrum in enumerate(pbr.spectrumGroupWidget.getSpectra())
-                               }
+                                     grid=(2, 0))
+        self.widthSpinboxes = {}
+        labelWidget = Label(widthSpinboxesFrame,
+                            text='Peak Width at half height (Hz)',
+                            grid=(0, 0),
+                            hAlign='right')
+        for index, spectrum in enumerate(pbr.spectrumGroupWidget.getSpectra()):
+            if spectrum.pid in self.pbr.defaultLineWidths.keys():
+                value = self.pbr.defaultLineWidths[spectrum.pid]
+            else:
+                value = 1.0
+            self.widthSpinboxes[spectrum.pid] = DoubleSpinBoxCompoundWidget(widthSpinboxesFrame,
+                                                                            grid=(index + 1, 0),
+                                                                            labelText=f'{spectrum.pid}:',
+                                                                            value=value,
+                                                                            decimals=2,
+                                                                            step=0.01,
+                                                                            min=0.01,
+                                                                            max=5)
+            self.widthSpinboxes[spectrum.pid].label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         self.buttons = ButtonList(self, texts=['Close', 'Ok'],
                                   callbacks=[self.accept, self.applyDefaultWidths],
                                   tipTexts=['Close window', 'Confirm default line widths'],
-                                  grid=(2, 0), hAlign='r')
-        self.reestimateWidthViaPreset()
+                                  grid=(3, 0), hAlign='r')
+        if len(self.pbr.defaultLineWidths) == 0:
+            self.reestimateWidthViaPreset()
         self.setMaximumWidth(self.size().width())
         self.setMaximumHeight(self.size().height())
         self.setMaximumSize(self.maximumWidth(), self.maximumHeight())
-        # CcpnDialog.fixedSize(self)
 
     def reestimateWidthViaPreset(self):
         region = self.regions[self.referenceRegionPullDown.getText()]
