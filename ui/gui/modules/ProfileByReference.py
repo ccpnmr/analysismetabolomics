@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-23 15:25:26 +0100 (Wed, October 23, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-23 15:34:14 +0100 (Wed, October 23, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -920,6 +920,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.commitFocusedButton.setToolTip(f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.revertFocusedButton.setToolTip(f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.fitSubstanceButton.setToolTip(f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
+            self._fitAllSimulationsButton.setToolTip(f'Fit all active simulations for {str(self.spectrumWidget.getSpectra())}')
             self._updateTabButtonsStatus(tabFrame)
 
     def setSpectrumViewsUp(self):
