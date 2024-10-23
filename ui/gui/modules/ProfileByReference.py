@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-23 15:34:14 +0100 (Wed, October 23, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-23 17:08:39 +0100 (Wed, October 23, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -197,7 +197,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTable = None
         self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns))
         self.simulationsInProfileTable = None
-        self.unsavedChanges = False
         self.firstCallStatus = True
         self.callBackSuppression = False
 
@@ -894,18 +893,6 @@ class ProfileByReferenceModule(CcpnModule):
         """Placeholder method for when importing profile tables becomes available."""
         pass
 
-    # def _selectProfileTable(self, profileTablePid):
-    #     if profileTablePid == 'None':
-    #         self.profileTable = None
-    #         return
-    #     self.profileTable = self.project.getByPid(profileTablePid)
-
-    # def _populateProfileTableWidget(self):
-    #     tableList = [dataTable.pid for dataTable in self.project.dataTables]
-    #     self.profileTableWidget.setData(tableList,
-    #                                     headerText='> select-to-choose <',
-    #                                     headerEnabled=True, )
-
     def _spectrumWidgetChanged(self, data=None):
         """
         Callback for changing the contents of the Focused Spectrum widget.
@@ -1152,12 +1139,10 @@ class ProfileByReferenceModule(CcpnModule):
             # Make a new simulation or regenerate an existing one, based on if the name is in the simulationsInProfileTable.
             if simId not in self.simulationsInProfileTable.data['simulation_id'].tolist():
                 tabFrame = self._createNewSimulatedSpectrum(simId, selectedRow)
-                self._setUnsavedStatus(True)
             else:
                 spectrum = self.project.application.get(self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simId, 'spectrum_pid'].tolist()[0])
                 tabFrame = self._restoreSimulatedSpectrumFromSimTable(simId, fileName, spectrum)
                 self._displayWidgetChanged()
-                self._setUnsavedStatus(False)
             # Add the new spectra to the active displays
             for display in self.displaysWidget.getDisplays():
                 display.displaySpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
@@ -1259,10 +1244,12 @@ class ProfileByReferenceModule(CcpnModule):
                 scaleValue = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]['intensity'].iloc[0]
                 referenceOffset = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]['reference_offset'].iloc[0]
                 lineWidth = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]['line_width'].iloc[0]
+                tabFrame.unsavedChanges[spectrum.pid] = False
             else:
                 scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
                 referenceOffset = float(tabFrame.simulatedSpectrum.referenceOffset)
                 lineWidth = self.defaultLineWidths[spectrum.pid]
+                tabFrame.unsavedChanges[spectrum.pid] = True
             self._addToActiveRecordDataFrame(tabFrame=tabFrame,
                                              spectrumPid=spectrum.pid,
                                              scaleValue=scaleValue,
@@ -1277,7 +1264,6 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index}_center'])
-            # simulatedSpectrum.intensities = self.sumSpectraArrays[realSpecPid][simId]
         return tabFrame
 
     def _getSpectrumLineWidth(self, expSpec, region=(0.05, -0.05)):
@@ -1391,7 +1377,6 @@ class ProfileByReferenceModule(CcpnModule):
         # Check if the record already exists in the table.
         for tabFrame in [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]:
             self._saveTabToProfile(tabFrame)
-        self._setUnsavedStatus(False)
 
     def _saveFocused(self, tabFrame):
         """Save any changes related to the focused biosample spectra of the tab."""
@@ -1566,7 +1551,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertFocused(self, tabFrame):
         """Reverts any changes made to all focused spectra for the tab."""
         for spectrum in self.spectrumWidget.getSpectra():
-            if len(self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrum.pid)]) < 1:
+            if len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]) < 1:
                 continue
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._setCurrentIntensitiesToBackup(tabFrame, spectrum.pid)
@@ -1576,7 +1561,7 @@ class ProfileByReferenceModule(CcpnModule):
                 self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
             tabFrame.unsavedChanges[spectrum.pid] = False
         for spectrum in self.spectrumWidget.getSpectra():
-            if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
+            if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
                 self._revertSimSpecToRecord(tabFrame, spectrum.pid)
                 break
         self._refreshAllSumSpectra()
@@ -1585,7 +1570,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertAll(self, tabFrame):
         """Reverts any changes made to all spectra for the tab."""
         for spectrum in self.spectrumGroupWidget.getSpectra():
-            if len(self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrum.pid)]) < 1:
+            if len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]) < 1:
                 continue
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._setCurrentIntensitiesToBackup(tabFrame, spectrum.pid)
@@ -1596,7 +1581,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.unsavedChanges[spectrum.pid] = False
         # Revert to the value of the first spectrum in the spectrum widget that is also in the profile table.
         for spectrum in self.spectrumWidget.getSpectra():
-            if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
+            if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
                 self._revertSimSpecToRecord(tabFrame, spectrum.pid)
                 break
         self._refreshAllSumSpectra()
@@ -1613,7 +1598,7 @@ class ProfileByReferenceModule(CcpnModule):
         Also sets the GUI to match the simulated spectrum.
         """
         simSpec = tabFrame.simulatedSpectrum
-        ptl = self.profileTableWidget._df.loc[(self.profileTableWidget._df['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrumPid)].iloc[0]
+        ptl = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)].iloc[0]
         simSpec.spectrum.scale = 10**ptl['intensity']
         simSpec.spectrum.intensities = tabFrame.backupIntensities[spectrumPid]
         simSpec.referenceOffset = ptl['reference_offset']
@@ -1632,7 +1617,6 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _exportProfile(self):
         """Opens the export dialog for the simplified profile table."""
-        # self.simplifiedProfileTableWidget.exportMenu._exportTableDialog(exportAll=True)
         simplifiedDataFrame = self.simplifiedProfileTableWidget._df
         profileDataFrame = self.profileTableWidget._df
         if profileDataFrame.empty:
@@ -1672,8 +1656,6 @@ class ProfileByReferenceModule(CcpnModule):
         # Fix cells in the profile table if it is built yet.
         if self.profileTable is not None:
             if oldPid in self.profileTable.data['spectrum'].to_list():
-                # self.resultsTable.data = self.resultsTable.data.rename(columns={oldPid: expSpecPid})
-                # self.simplifiedProfileTableWidget.updateDf(self.resultsTable.data)
                 self.profileTable.data.loc[self.profileTable.data['spectrum'] == oldPid, 'spectrum'] = specPid
                 self.profileTableWidget.updateDf(self.profileTable.data)
                 self._refreshSimplifiedResultsTable()
@@ -1826,8 +1808,6 @@ class ProfileByReferenceModule(CcpnModule):
         #         frequency = frame.frequencyWidget.value()
         #         simulatedSpectrum.setFrequency(frequency)
         #         self._refreshAllSumSpectra()
-        #         # self._setUnsavedStatus(True)
-        #         # self._setFrameUnsavedStatus(frame, True)
 
         def referenceOffsetChange():
             """
@@ -2118,22 +2098,18 @@ class ProfileByReferenceModule(CcpnModule):
         # Such as when simulations are being restored.
         if not tabFrame.updateActiveRecord:
             return
-        self._setUnsavedStatus(True)
         # Update temporary profile table regardless.
         for spectrum in self.spectrumWidget.getSpectra():
             self._updateTemporaryProfileValue(spectrum.pid, simulatedSpectrumId, columnTitle, value)
             tabFrame.currentIntensities[spectrum.pid] = tabFrame.simulatedSpectrum.spectrum.intensities
-        # Check if there is a profile table.
-        if not self.profileTableWidget._df.empty:
-            # Check if the simulated spectrum is already in the profile table.
-            if simulatedSpectrumId in self.profileTableWidget._df['simulated_spectrum'].to_list():
-                for spectrum in self.spectrumWidget.getSpectra():
-                    if spectrum.pid in self.profileTableWidget._df.loc[self.profileTableWidget._df['simulated_spectrum'] == simulatedSpectrumId, 'spectrum'].to_list():
-                        self._colourAdvancedProfileTableWidget(spectrum.pid, simulatedSpectrumId, columnTitle)
-                        if not tabFrame.unsavedChanges[spectrum.pid]:
-                            tabFrame.unsavedChanges[spectrum.pid] = True
-                            # self._setFrameUnsavedStatus(tabFrame, spectrum.pid, True)
-                            self._colourSimplifiedProfileTableWidget(spectrum.pid, tabFrame.substance.name)
+        # Check if the simulated spectrum is already in the profile table.
+        if simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
+            for spectrum in self.spectrumWidget.getSpectra():
+                if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId, 'spectrum'].to_list():
+                    self._colourAdvancedProfileTableWidget(spectrum.pid, simulatedSpectrumId, columnTitle)
+                    if not tabFrame.unsavedChanges[spectrum.pid]:
+                        tabFrame.unsavedChanges[spectrum.pid] = True
+                        self._colourSimplifiedProfileTableWidget(spectrum.pid, tabFrame.substance.name)
         self._updateTabButtonsStatus(tabFrame)
 
     def _updateTemporaryProfileValue(self, spectrumPid, simulatedSpectrumId, columnTitle, value):
@@ -2143,8 +2119,8 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _colourAdvancedProfileTableWidget(self, spectrumPid, simulatedSpectrumId, columnTitle):
         """Colour the first cell and the value cell of the simulation row in the profile table widget."""
-        ptri = self.profileTableWidget._df.index[(self.profileTableWidget._df['spectrum'] == spectrumPid) & (self.profileTableWidget._df['simulated_spectrum'] == simulatedSpectrumId)].to_list()[0]
-        ptci = self.profileTableWidget._df.columns.get_loc(columnTitle)
+        ptri = self.profileTable.data.index[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId)].to_list()[0]
+        ptci = self.profileTable.data.columns.get_loc(columnTitle)
         self.profileTableWidget.setBackground(ptri, 0, '#ffbf00')
         self.profileTableWidget.setBackground(ptri, ptci, '#ffbf00')
 
@@ -2159,17 +2135,17 @@ class ProfileByReferenceModule(CcpnModule):
         Resets the appropriate cells in both advanced and simplified profile tables.
         Called when a tab save occurs.
         """
-        ptris = self.profileTableWidget._df.index[self.profileTableWidget._df['simulated_spectrum'] == simulatedSpectrumId].to_list()
+        ptris = self.profileTable.data.index[self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId].to_list()
         for i in ptris:
-            for j in range(self.profileTableWidget._df.shape[-1]):
+            for j in range(self.profileTable.data.shape[-1]):
                 self.profileTableWidget.setBackground(i, j, None)
         ptci = self.simplifiedProfileTableWidget._df.columns.get_loc(substanceName)
         for i in range(self.simplifiedProfileTableWidget._df.shape[0]):
             self.simplifiedProfileTableWidget.setBackground(i, ptci, None)
 
     def _resetProfileTableRowColour(self, simulatedSpectrumId, spectrumPid, substanceName):
-        ptri = self.profileTableWidget._df.index[(self.profileTableWidget._df['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTableWidget._df['spectrum'] == spectrumPid)].to_list()[0]
-        for columnIndex in range(self.profileTableWidget._df.shape[-1]):
+        ptri = self.profileTable.data.index[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)].to_list()[0]
+        for columnIndex in range(self.profileTable.data.shape[-1]):
             self.profileTableWidget.setBackground(ptri, columnIndex, None)
         ptci = self.simplifiedProfileTableWidget._df.columns.get_loc(substanceName)
         ptri = self.simplifiedProfileTableWidget._df.index[self.simplifiedProfileTableWidget._df['spectrum'] == spectrumPid].to_list()[0]
@@ -2210,12 +2186,6 @@ class ProfileByReferenceModule(CcpnModule):
                 scale = heightTarget / tabFrame.simulatedSpectrum.originalSignals.loc[maxPeakId, 'height']
                 tabFrame.scaleWidget.setValue(math.log10(scale))
             self._updateActiveRecord(tabFrame.simulatedSpectrumId, f'multiplet_{index}_center', shift, tabFrame)
-
-        # def heightChange():
-        #     height = heightWidget.value()
-        #     simulatedSpectrum.scaleMultiplet(multipletId, height)
-        #     self._refreshAllSumSpectra()
-        #     self._setUnsavedStatus(False)
 
         def resetMultiplet():
             chemicalShiftDoubleSpinboxWidget.setValue(tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletId]['center'] + tabFrame.simulatedSpectrum.referenceOffset)
@@ -2685,9 +2655,6 @@ class ProfileByReferenceModule(CcpnModule):
         Controls the correct deletion of a simulated spectrum object.
         """
         pass
-
-    def _setUnsavedStatus(self, status):
-        self.unsavedChanges = status
 
     def _scoreSumSpectrumToReal(self, realSpec, sumSpec, minIndex=-1, maxIndex=0):
         # spectrumId = self.spectrumGroupWidget.getSpectra()[0].pid
