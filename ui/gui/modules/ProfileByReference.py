@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-23 09:51:27 +0100 (Wed, October 23, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-23 10:42:58 +0100 (Wed, October 23, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -2604,7 +2604,7 @@ class ProfileByReferenceModule(CcpnModule):
         pidsInProfile = self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list()
         for spectrumPid in self.tempProfileDataFrame.loc[self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
             if spectrumPid not in pidsInProfile:
-                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[self.tempProfileDataFrame['spectrum'] == spectrumPid].index)
+                self.tempProfileDataFrame = self.tempProfileDataFrame.drop(self.tempProfileDataFrame.loc[(self.tempProfileDataFrame['spectrum'] == spectrumPid) & (self.tempProfileDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId)].index)
 
     def _createSumandSubSpectrum(self, expSpec, sumSpec=None, subSpec=None):
         """
