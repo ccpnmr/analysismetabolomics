@@ -227,9 +227,15 @@ class NefDatabaseCaller:
             elif spectrumSf['ccpn_origin'] == 'BMRB':
                 ogDbId = substSf['bmrb_accession']
             sampleSf = [sf for sf in sampSfs if sf.name == spectrumSf['ccpn_sample']][0]
+            specFrequency = spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency']
+            if specFrequency is not None:
+                specFrequency = float(specFrequency)
+            metabConc = sampleSf['ccpn_sample_component'].data[0]['concentration']
+            if metabConc is not None:
+                metabConc = float(metabConc)
             row = {'simulation_type'            : spectrumSf['ccpn_spectrum_type'],
-                   'spectrometer_frequency'     : float(spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency']),
-                   'metabolite_concentration'   : float(sampleSf['ccpn_sample_component'].data[0]['concentration']),
+                   'spectrometer_frequency'     : specFrequency,
+                   'metabolite_concentration'   : metabConc,
                    'concentration_units'        : sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
                    'sample_pH'                  : None,
                    'temperature'                : None,

@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-21 13:25:56 +0100 (Mon, October 21, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-23 09:37:33 +0100 (Wed, October 23, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -541,7 +541,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                          position='right',
                                                          relativeTo=None)
             self.displaysWidget.listWidget.addItem(display.pid)
-        elif len(self.spectrumGroupWidget.getSpectra()) > 0:
+        elif len(suitableSpecDisplays) > 0 & len(self.spectrumGroupWidget.getSpectra()) > 0:
             self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
 
         # Setup notifiers
