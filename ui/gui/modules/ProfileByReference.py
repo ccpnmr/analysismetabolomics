@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-23 17:08:39 +0100 (Wed, October 23, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-24 18:21:40 +0100 (Thu, October 24, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -1238,7 +1238,6 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.currentIntensities[spectrum.pid] = self.sumSpectraArrays[spectrum.pid][simId]
             # Establish the backup intensities.
             tabFrame.backupIntensities[spectrum.pid] = tabFrame.currentIntensities[spectrum.pid]
-            tabFrame.unsavedChanges[spectrum.pid] = False
             # Add values to the activeRecordDataFrame
             if len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]) > 0:
                 scaleValue = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrum.pid)]['intensity'].iloc[0]
@@ -1264,6 +1263,7 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'])
             for index, multiplet in simulatedSpectrum.multiplets.iterrows():
                 simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index}_center'])
+        self._updateTabButtonsStatus(tabFrame)
         return tabFrame
 
     def _getSpectrumLineWidth(self, expSpec, region=(0.05, -0.05)):
@@ -1496,27 +1496,26 @@ class ProfileByReferenceModule(CcpnModule):
         If there are any unsaved changes, all buttons are active.
         Unless there is no record in the profile table, wherein the record cannot be reverted.
         """
-        # Enable/disable save and revert all buttons if any/no unsaved changes.
+        # Enable/disable commit all button if any/no unsaved changes.
         if any(tabFrame.unsavedChanges.values()):
             tabFrame.commitAllButton.setEnabled(True)
-            tabFrame.revertAllButton.setEnabled(True)
         else:
             tabFrame.commitAllButton.setEnabled(False)
+        # Enable/disable the revert all button if there are unsaved changes and there is a value
+        if any([tabFrame.unsavedChanges[key] and len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == key)]) > 0 for key in tabFrame.unsavedChanges.keys()]):
+            tabFrame.revertAllButton.setEnabled(True)
+        else:
             tabFrame.revertAllButton.setEnabled(False)
-        # Enable/disable save and revert focused buttons if the unsaved changes are in the focused spectra.
+        # Enable/disable commit focused button if the unsaved changes are in the focused spectra.
         if any([tabFrame.unsavedChanges[key] for key in tabFrame.unsavedChanges.keys() if key in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]]):
             tabFrame.commitFocusedButton.setEnabled(True)
-            tabFrame.revertFocusedButton.setEnabled(True)
         else:
             tabFrame.commitFocusedButton.setEnabled(False)
+        # Enable/disable revert focused button if the unsaved changes are in the focused spectra.
+        if any([tabFrame.unsavedChanges[key] and len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == key)]) > 0 for key in tabFrame.unsavedChanges.keys() if key in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]]):
+            tabFrame.revertFocusedButton.setEnabled(True)
+        else:
             tabFrame.revertFocusedButton.setEnabled(False)
-        # Disable revert buttons if there is no record in the profile or there is no profile table.
-        if self.profileTable is None:
-            tabFrame.revertFocusedButton.setEnabled(False)
-            tabFrame.revertAllButton.setEnabled(False)
-        elif tabFrame.simulatedSpectrumId not in list(self.profileTable.data['simulated_spectrum']):
-            tabFrame.revertFocusedButton.setEnabled(False)
-            tabFrame.revertAllButton.setEnabled(False)
         self._updateGlobalButtonsStatus()
 
     def _updateGlobalButtonsStatus(self):
@@ -1533,12 +1532,9 @@ class ProfileByReferenceModule(CcpnModule):
             self._commitEverythingButton.setEnabled(False)
             self._revertEverythingButton.setEnabled(False)
         # Disable revert button if the unsaved changes are for simulations that are not in the profile or there is no profile table.
-        if self.profileTable is None:
+        simulatedSpectraIds = [tabFrame.simulatedSpectrumId for tabFrame in self._specParamTabsWidget.tabs if any(tabFrame.unsavedChanges.values())]
+        if all([simulatedSpectrumId not in self.profileTable.data['simulated_spectrum'].to_list() for simulatedSpectrumId in simulatedSpectraIds]):
             self._revertEverythingButton.setEnabled(False)
-        else:
-            simulatedSpectraIds = [tabFrame.simulatedSpectrumId for tabFrame in self._specParamTabsWidget.tabs if any(tabFrame.unsavedChanges.values())]
-            if all([simulatedSpectrumId not in self.profileTable.data['simulated_spectrum'].to_list() for simulatedSpectrumId in simulatedSpectraIds]):
-                self._revertEverythingButton.setEnabled(False)
 
     def getProfileUnsavedChangesStatus(self):
         """
