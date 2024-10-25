@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-25 14:59:10 +0100 (Fri, October 25, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-25 15:16:41 +0100 (Fri, October 25, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -193,9 +193,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
         self.profileTable = None
+        self.simulationsInProfileTable = None
         self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns)) # Data frame to store the data of active simulations. Has the same structure as profile table.
         self.unsavedChangesCoordinates = [] # List of tuples [(simulatedSpectrumId, spectrumId, columnTitle, substanceName)}
-        self.simulationsInProfileTable = None
         self.firstCallStatus = True
         self.callBackSuppression = False
 
@@ -220,6 +220,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPaths)
         self._createNewProfileTable()
+        self._createNewSimulationsInProfileTable()
         # setup database metabolite tables
         self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
@@ -539,6 +540,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                          stripDirection='Y',
                                                          position='right',
                                                          relativeTo=None)
+            display.rename('PBR_Spectrum_Display')
             self.displaysWidget.listWidget.addItem(display.pid)
         elif len(suitableSpecDisplays) > 0 and len(self.spectrumGroupWidget.getSpectra()) > 0:
             self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
