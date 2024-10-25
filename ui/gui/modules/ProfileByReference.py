@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-24 18:21:40 +0100 (Thu, October 24, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-25 08:38:33 +0100 (Fri, October 25, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -1524,16 +1524,15 @@ class ProfileByReferenceModule(CcpnModule):
         If there are any unsaved changes, all buttons are active.
         Unless there is no record in the profile table, wherein the record cannot be reverted.
         """
-        # Enable/disable save and revert everything buttons if any/no unsaved changes.
+        # Enable/disable the commit everything button if any/no unsaved changes.
         if any([any(tabFrame.unsavedChanges.values()) for tabFrame in self._specParamTabsWidget.tabs]):
             self._commitEverythingButton.setEnabled(True)
-            self._revertEverythingButton.setEnabled(True)
         else:
             self._commitEverythingButton.setEnabled(False)
-            self._revertEverythingButton.setEnabled(False)
-        # Disable revert button if the unsaved changes are for simulations that are not in the profile or there is no profile table.
-        simulatedSpectraIds = [tabFrame.simulatedSpectrumId for tabFrame in self._specParamTabsWidget.tabs if any(tabFrame.unsavedChanges.values())]
-        if all([simulatedSpectrumId not in self.profileTable.data['simulated_spectrum'].to_list() for simulatedSpectrumId in simulatedSpectraIds]):
+        # Enable/disable the revert everything button if there are any unsaved changes on simulation records that are in the profile table.
+        if any([any([tabFrame.unsavedChanges[key] and len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == key)]) > 0 for key in tabFrame.unsavedChanges.keys()]) for tabFrame in self._specParamTabsWidget.tabs]):
+            self._revertEverythingButton.setEnabled(True)
+        else:
             self._revertEverythingButton.setEnabled(False)
 
     def getProfileUnsavedChangesStatus(self):
