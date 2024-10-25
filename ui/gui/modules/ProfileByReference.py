@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-25 08:38:33 +0100 (Fri, October 25, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-25 14:59:10 +0100 (Fri, October 25, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -187,15 +187,14 @@ class ProfileByReferenceModule(CcpnModule):
         self.project = mainWindow.project
         self.current = mainWindow.current
         self.simulatedSpectra = OD()
-        self.sumSpectraArrays = {}
+        self.sumSpectraArrays = {} # Dict to store the component intensity arrays for the sum spectra.
         self.sumSpectra = OD()
         self.subSpectra = OD()
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
-        self.expSpecGroup = None
-        self.refSpecGroup = None
         self.profileTable = None
-        self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns))
+        self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns)) # Data frame to store the data of active simulations. Has the same structure as profile table.
+        self.unsavedChangesCoordinates = [] # List of tuples [(simulatedSpectrumId, spectrumId, columnTitle, substanceName)}
         self.simulationsInProfileTable = None
         self.firstCallStatus = True
         self.callBackSuppression = False
@@ -1386,8 +1385,11 @@ class ProfileByReferenceModule(CcpnModule):
                 self._setBackupIntensitiesToCurrent(tabFrame, spectrum.pid)
         self._consolidateSave(tabFrame)
         self._updateTabButtonsStatus(tabFrame)
-        for spectrum in self.spectrumWidget.getSpectra():
-            self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
+        # Remove unsavedChanges coordinates and recolour the profile tables.
+        focusedSpectraPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
+        for coordinate in [coordinate for coordinate in self.unsavedChangesCoordinates if coordinate[0] == tabFrame.simulatedSpectrumId and coordinate[1] in focusedSpectraPids]:
+            self.unsavedChangesCoordinates.pop(self.unsavedChangesCoordinates.index(coordinate))
+        self._colourProfileTables()
 
     def _saveAll(self, tabFrame):
         """Save any changes related to all biosample spectra of the tab."""
@@ -1397,8 +1399,11 @@ class ProfileByReferenceModule(CcpnModule):
                 self._setBackupIntensitiesToCurrent(tabFrame, spectrum.pid)
         self._consolidateSave(tabFrame)
         self._updateTabButtonsStatus(tabFrame)
-        for spectrum in self.spectrumGroupWidget.getSpectra():
-            self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
+        # Remove unsavedChanges coordinates and recolour the profile tables.
+        spectraPids = [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]
+        for coordinate in [coordinate for coordinate in self.unsavedChangesCoordinates if coordinate[0] == tabFrame.simulatedSpectrumId]:
+            self.unsavedChangesCoordinates.pop(self.unsavedChangesCoordinates.index(coordinate))
+        self._colourProfileTables()
 
     def _saveEverything(self):
         for tabFrame in self._specParamTabsWidget.tabs:
@@ -1457,6 +1462,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._refreshSimplifiedResultsTable()
         # Set saved statuses if active. Otherwise, remove from the sum spectra.
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count()) if self._specParamTabsWidget.widget(i).simulatedSpectrumId == simulationId]
+        # Refresh the profile tables colourings.
+        self._colourProfileTables()
         if len(tabFrames) > 0:
             tabFrames[0].unsavedChanges[spectrumPid] = True
             # Update the tab buttons.
@@ -1555,10 +1562,15 @@ class ProfileByReferenceModule(CcpnModule):
                                                                                                                                self.project.application.get(spectrum.pid).positions)
                 self._resetProfileTableRowColour(tabFrame.simulatedSpectrumId, spectrum.pid, tabFrame.substance.name)
             tabFrame.unsavedChanges[spectrum.pid] = False
+        # Revert the simulation to the record for the first spectrum in the focused spectra.
         for spectrum in self.spectrumWidget.getSpectra():
             if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
                 self._revertSimSpecToRecord(tabFrame, spectrum.pid)
                 break
+        # Remove unsavedChanges coordinates.
+        focusedSpectraPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
+        for coordinate in [coordinate for coordinate in self.unsavedChangesCoordinates if coordinate[0] == tabFrame.simulatedSpectrumId and coordinate[1] in focusedSpectraPids]:
+            self.unsavedChangesCoordinates.pop(self.unsavedChangesCoordinates.index(coordinate))
         self._refreshAllSumSpectra()
         self._updateTabButtonsStatus(tabFrame)
 
@@ -1579,6 +1591,9 @@ class ProfileByReferenceModule(CcpnModule):
             if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId]['spectrum'].to_list():
                 self._revertSimSpecToRecord(tabFrame, spectrum.pid)
                 break
+        # Remove unsavedChanges coordinates.
+        for coordinate in [coordinate for coordinate in self.unsavedChangesCoordinates if coordinate[0] == tabFrame.simulatedSpectrumId]:
+            self.unsavedChangesCoordinates.pop(self.unsavedChangesCoordinates.index(coordinate))
         self._refreshAllSumSpectra()
         self._updateTabButtonsStatus(tabFrame)
 
@@ -2097,14 +2112,12 @@ class ProfileByReferenceModule(CcpnModule):
         for spectrum in self.spectrumWidget.getSpectra():
             self._updateTemporaryProfileValue(spectrum.pid, simulatedSpectrumId, columnTitle, value)
             tabFrame.currentIntensities[spectrum.pid] = tabFrame.simulatedSpectrum.spectrum.intensities
-        # Check if the simulated spectrum is already in the profile table.
-        if simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
-            for spectrum in self.spectrumWidget.getSpectra():
-                if spectrum.pid in self.profileTable.data.loc[self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId, 'spectrum'].to_list():
-                    self._colourAdvancedProfileTableWidget(spectrum.pid, simulatedSpectrumId, columnTitle)
-                    if not tabFrame.unsavedChanges[spectrum.pid]:
-                        tabFrame.unsavedChanges[spectrum.pid] = True
-                        self._colourSimplifiedProfileTableWidget(spectrum.pid, tabFrame.substance.name)
+            tabFrame.unsavedChanges[spectrum.pid] = True
+            # Colour the appropriate cells in the profile tables.
+            coordinate = (tabFrame.simulatedSpectrumId, spectrum.pid, columnTitle, tabFrame.substance.name)
+            if coordinate not in self.unsavedChangesCoordinates:
+                self.unsavedChangesCoordinates.append(coordinate)
+        self._colourProfileTables()
         self._updateTabButtonsStatus(tabFrame)
 
     def _updateTemporaryProfileValue(self, spectrumPid, simulatedSpectrumId, columnTitle, value):
@@ -2112,7 +2125,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Update the temporary profile table value.
         self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == spectrumPid) & (self.activeRecordDataFrame['simulated_spectrum'] == simulatedSpectrumId), columnTitle] = value
 
-    def _colourAdvancedProfileTableWidget(self, spectrumPid, simulatedSpectrumId, columnTitle):
+    def _colourAdvancedProfileTableWidget(self, simulatedSpectrumId, spectrumPid, columnTitle):
         """Colour the first cell and the value cell of the simulation row in the profile table widget."""
         ptri = self.profileTable.data.index[(self.profileTable.data['spectrum'] == spectrumPid) & (self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId)].to_list()[0]
         ptci = self.profileTable.data.columns.get_loc(columnTitle)
@@ -2125,20 +2138,22 @@ class ProfileByReferenceModule(CcpnModule):
         ptci = self.simplifiedProfileTableWidget._df.columns.get_loc(substanceName)
         self.simplifiedProfileTableWidget.setBackground(ptri, ptci, '#ffbf00')
 
-    def _resetProfileTableColour(self, simulatedSpectrumId, substanceName):
+    def _colourProfileTables(self):
         """
-        Resets the appropriate cells in both advanced and simplified profile tables.
-        Called when a tab save occurs.
+        Set the colours of the profile tables to show where changes are.
+        Uses the unsavedChangesCoordinates list of tuples to avoid iterating over the whole table.
         """
-        ptris = self.profileTable.data.index[self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId].to_list()
-        for i in ptris:
-            for j in range(self.profileTable.data.shape[-1]):
-                self.profileTableWidget.setBackground(i, j, None)
-        ptci = self.simplifiedProfileTableWidget._df.columns.get_loc(substanceName)
-        for i in range(self.simplifiedProfileTableWidget._df.shape[0]):
-            self.simplifiedProfileTableWidget.setBackground(i, ptci, None)
+        for coordinate in self.unsavedChangesCoordinates:
+            if len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == coordinate[0]) & (self.profileTable.data['spectrum'] == coordinate[1])]) > 0:
+                self._colourAdvancedProfileTableWidget(coordinate[0], coordinate[1], coordinate[2])
+                self._colourSimplifiedProfileTableWidget(coordinate[1], coordinate[3])
 
     def _resetProfileTableRowColour(self, simulatedSpectrumId, spectrumPid, substanceName):
+        """
+        Removes the colours from a profile table row.
+        This method is only used when reverting. This is because reverting does not require the table to be updated; which would reset the table colours.
+        Therefore its needs to be done by this method.
+        """
         ptri = self.profileTable.data.index[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)].to_list()[0]
         for columnIndex in range(self.profileTable.data.shape[-1]):
             self.profileTableWidget.setBackground(ptri, columnIndex, None)
@@ -2794,18 +2809,6 @@ class ProfileByReferenceModule(CcpnModule):
         for notifier in self.notifiers:
             if notifier is not None:
                 notifier.unRegister()
-        # for simspec in self.simulatedSpectra.values():
-        #     simspec.spectrum.delete()
-        #     self.simulatedSpectra = OD()
-        # for sumspec in self.sumSpectra.values():
-        #     sumspec.spectrum.delete()
-        #     self.sumSpectra = OD()
-        # for subspec in self.subSpectra.values():
-        #     subspec.spectrum.delete()
-        #     self.subSpectra = OD()
-        # if self.refSpecGroup is not None:
-        #     self.refSpecGroup.delete()
-        #     self.refSpecGroup = None
         if self.profileTable.data.empty:
             self.profileTable.delete()
         if self.simulationsInProfileTable.data.empty:
