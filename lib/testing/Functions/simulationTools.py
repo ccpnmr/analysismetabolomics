@@ -1,9 +1,10 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2023"
-__credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
-               "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
+               "Timothy J Ragan, Brian O Smith, Daniel Thompson",
+               "Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -12,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-07-16 15:20:33 +0100 (Tue, July 16, 2024) $"
-__version__ = "$Revision: 3.2.0 $"
+__dateModified__ = "$dateModified: 2024-10-27 13:40:10 +0000 (Sun, October 27, 2024) $"
+__version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -150,7 +151,7 @@ def make_ss_matrix(matrix_data, frequency):
     return shifts, ss_matrix
 
 
-def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None,
+def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None, temperature=None,
                             widthScale=1.0, referenceOffset=0.0, points=65536, limits=None, spectrum=None):
     """
     Creates a simulated spectrum object based on spectrum annotation aka peak lists or spin system matrices.
@@ -170,6 +171,7 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
                                            spectralWidthsHz=[(max(x) - min(x)) * float(frequency)],
                                            pointCounts=[len(x)],
                                            spectrometerFrequencies=[frequency],
+                                           temperature=temperature,
                                            autoVersioning=False,
                                            overwrite=True)
         spectrum.setSliceData(y)
@@ -181,7 +183,7 @@ def spectrumFromFile(filePath):
     pass
 
 
-def spectrumFromScratch(project, name, frequency, points, limits):
+def spectrumFromScratch(project, name, frequency, temperature, points, limits):
     """
     Creates a simulated spectrum object and a new hdf5 spectrum with no signals.
     Returns the simulated spectrum object.
@@ -196,6 +198,7 @@ def spectrumFromScratch(project, name, frequency, points, limits):
                                        spectralWidthsHz=[(max(x) - min(x)) * float(frequency)],
                                        pointCounts=[len(x)],
                                        spectrometerFrequencies=[frequency],
+                                       temperature=temperature,
                                        autoVersioning=False,
                                        overwrite=True)
     spectrum.setSliceData(y)

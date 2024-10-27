@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-25 15:16:41 +0100 (Fri, October 25, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-27 13:40:10 +0000 (Sun, October 27, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -1306,6 +1306,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                         widthScale=self.defaultLineWidths[realSpec.pid],
                                                         referenceOffset=self.defaultReferenceOffsetWidget.getValue(),
                                                         frequency=frequency,
+                                                        temperature=None,
                                                         points=points,
                                                         limits=limits,
                                                         spectrum=spectrum)
@@ -1322,9 +1323,9 @@ class ProfileByReferenceModule(CcpnModule):
         else:  # Generate a new simulation from scratch for an unknown substance.
             simulatedSpectrum = spectrumFromScratch(self.project,
                                                     name='unknown_substance',
-                                                                        frequency=frequency,
-                                                                        points=self.expSpecPoints,
-                                                                        limits=self.expSpecLimits)
+                                                    frequency=frequency,
+                                                    points=self.expSpecPoints,
+                                                    limits=self.expSpecLimits)
             self.substance = buildCcpnSubstance(self.project,
                                                 name='unknown_substance')
             self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
