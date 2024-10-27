@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-27 15:09:56 +0000 (Sun, October 27, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-27 16:02:58 +0000 (Sun, October 27, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -262,9 +262,6 @@ class ProfileByReferenceModule(CcpnModule):
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
-        dialog = self._openDefaultLineWidthDialog()
-        if dialog is False:
-            self.defaultLineWidths = {spectrum.pid: 1.0 for spectrum in self.spectrumGroupWidget.getSpectra()}
         spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
@@ -678,6 +675,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._simulationsInProfileTablePidWidget.hide()
         self._activeSimulationsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
         self._activeSimulationsRecordWidget.hide()
+        self._defaultLineWidthsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
+        self._defaultLineWidthsRecordWidget.hide()
 
     ##############################
     # Settings Widgets callbacks #
@@ -1129,10 +1128,6 @@ class ProfileByReferenceModule(CcpnModule):
                                  text='Building Sum and Subtraction Spectra',
                                  hideCancelButton=True) as progress:
                 for expSpecNum, expSpec in enumerate(self.spectrumGroupWidget.getSpectra()):
-                    # if expSpec.pid not in self.defaultLineWidths.keys():
-                    #     defaultLineWidth = self._getSpectrumLineWidth(expSpec)
-                    #     self.defaultLineWidths[expSpec.pid] = defaultLineWidth
-                    #     self._updateTemporaryProfileValue(expSpec.pid, simId, 'line_width', defaultLineWidth)
                     if expSpec.pid not in self.sumSpectra.keys():
                         self._createSumandSubSpectrum(expSpec)
                     progress.setValue(expSpecNum)
@@ -2766,11 +2761,17 @@ class ProfileByReferenceModule(CcpnModule):
                 else:
                     self.sumSpectraArrays[key][subKey] = listArrays[key][subKey]
         self.project = self.mainWindow.project
+        # Reassign the default line widths.
+        if self._defaultLineWidthsRecordWidget.text() != '':
+            try:
+                import ast
+                self.defaultLineWidths = ast.literal_eval(self._defaultLineWidthsRecordWidget.text())
+            except ValueError:
+                self._openDefaultLineWidthDialog()
         # Reassign the profile table and recreate the simplified profile table.
         if self._profileTablePidWidget.text() != '':
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
-            self.activeRecordDataFrame = self.profileTable.data.copy()
             self._refreshSimplifiedResultsTable()
         # Reassign the simulations in profile table and update the module widget.
         if self._simulationsInProfileTablePidWidget.text() != '':
@@ -3542,6 +3543,7 @@ class DefaultWidthPopup(CcpnDialog):
     def applyDefaultWidths(self):
         for key, spinBox in self.widthSpinboxes.items():
             self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
+        self.pbr._defaultLineWidthsRecordWidget.setText(str(self.pbr.defaultLineWidths))
         self.accept()
 
 
