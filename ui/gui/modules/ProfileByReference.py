@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 11:38:04 +0000 (Mon, October 28, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-28 16:36:52 +0000 (Mon, October 28, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -3475,13 +3475,10 @@ class DefaultWidthPopup(CcpnDialog):
                                                      grid=(1, 2),
                                                      text='re-estimate widths',
                                                      callback=self.reestimateWidthViaCustom)
-        Spacer(self,
-               width=1,
-               height=10,
-               grid=(1, 0))
-        widthSpinboxesFrame = Widget(self,
-                                     setLayout=True,
-                                     grid=(2, 0))
+        widthSpinboxesFrame = Frame(None, setLayout=True)
+        scrollArea = ScrollArea(self, grid=(1, 0))
+        scrollArea.setWidgetResizable(True)
+        scrollArea.setWidget(widthSpinboxesFrame)
         self.widthSpinboxes = {}
         labelWidget = Label(widthSpinboxesFrame,
                             text='Peak Width at half height (Hz)',
@@ -3504,15 +3501,20 @@ class DefaultWidthPopup(CcpnDialog):
             self.widthSpinboxes[spectrum.pid].label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             self.widthSpinboxes[spectrum.pid].doubleSpinBox.setAutoFillBackground(True)
         self.widthWidgetCallback()
+        self.widthReestimateButtonViaCustom.setMinimumHeight(list(self.widthSpinboxes.values())[0].height())
+        Spacer(self,
+               width=1,
+               height=10,
+               grid=(2, 0),
+               hPolicy='ignored')
         self.buttons = ButtonList(self, texts=['Close', 'Ok'],
                                   callbacks=[self.accept, self.applyDefaultWidths],
                                   tipTexts=['Close window', 'Confirm default line widths'],
                                   grid=(3, 0), hAlign='r')
         if len(self.pbr.defaultLineWidths) == 0:
             self.reestimateWidthViaPreset()
-        self.setMaximumWidth(self.size().width())
-        self.setMaximumHeight(self.size().height())
-        self.setMaximumSize(self.maximumWidth(), self.maximumHeight())
+        self.setFixedWidth(500)
+        self.setBaseSize(500, 350)
 
     def widthWidgetCallback(self):
         widths = [spinbox.doubleSpinBox.value() for spinbox in self.widthSpinboxes.values()]
