@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 12:02:01 +0000 (Mon, October 28, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-28 12:36:05 +0000 (Mon, October 28, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -425,15 +425,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
             # Get the spectra data
             spectrumObject = frame.simulatedSpectrum.spectrum
+            multiplets = frame.simulatedSpectrum.multiplets
             signals = frame.simulatedSpectrum.signals
             pl = spectrumObject.peakLists[0]
             ml = spectrumObject.newMultipletList()
-            for multipletNum in set(signals['multiplet_id']):
-                peaks = []
-                for index, line in signals.loc[signals['multiplet_id'] == multipletNum].iterrows():
-                    peak = pl.newPeak([line['chemical_shift']], line['height'])
-                    peaks.append(peak)
-                ml.newMultiplet(peaks)
+            for multipletNum in multiplets.sort_values('center').index.to_list():
+                ml.newMultiplet([pl.newPeak([line['chemical_shift']], line['height']) for index, line in signals.loc[signals['multiplet_id'] == multipletNum].iterrows()])
             spectrumObject.sample = frame.sample
             # Get the peak data for this spectrum
             pids.append(pl.pid)
@@ -480,6 +477,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             filepath = directoryPath + f'/{frame.substance.name}.nef'
             with open(filepath, 'w') as f:
                 f.write(block.toString())
+            [peak.delete() for peak in frame.simulatedSpectrum.spectrum.peaks]
+            ml.delete()
             showInfo('Simulation Saved', f'Filepath: {filepath}')
 
         # Add a widget for setting the metabolite name
