@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 16:36:52 +0000 (Mon, October 28, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-28 17:08:44 +0000 (Mon, October 28, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -611,8 +611,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileTableSelectionWidget = PulldownList(profileTableSelectionFrame,
                                                         texts=texts,
                                                         grid=(0, 1),
-                                                        clickToShowCallback=self._populateProfileTableSelectionWidget,
-                                                        hAlign='right')
+                                                        clickToShowCallback=self._populateProfileTableSelectionWidget)
         self.loadFromProfileTableButton = Button(profileTableSelectionFrame,
                                                  text='Load',
                                                  grid=(0, 2),
