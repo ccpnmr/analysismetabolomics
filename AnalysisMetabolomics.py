@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-27 16:02:58 +0000 (Sun, October 27, 2024) $"
+__dateModified__ = "$dateModified: 2024-10-28 13:09:16 +0000 (Mon, October 28, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -70,11 +70,11 @@ class Metabolomics(Assign):
         if self.ui.mainWindow.project.isTemporary:
             showWarning('Save Project',
                         'Create Database Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Create Database Reference.')
-            return
-
-        showInfo(title='Disclaimer',
-                 message='The Create Database Reference module is in beta state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
-
+            self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
+            if self.ui.mainWindow.project.isTemporary:
+                return
+        # showInfo(title='Info',
+        #          message='The Create Database Reference module is in beta state, therefore some process may be slow and have bugs that can effect the quality of data interpretation.')
         CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
         self.ui.mainWindow.moduleArea.addModule(CreateDatabaseReferenceModule, position='bottom')
 
@@ -100,10 +100,8 @@ class Metabolomics(Assign):
                                   'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
             if not dialog:
                 return
-
-        showInfo('Disclaimer',
-                 'The Profile By Reference module is in beta state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
-
+        showInfo('Info',
+                 'The Profile By Reference module is in beta state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we recommend regular committing of data to the profile table and saving the project.')
         profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
         dialog = profileByReferenceModule._openDefaultLineWidthDialog()
         if dialog is False:
