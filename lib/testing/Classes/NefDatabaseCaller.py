@@ -227,9 +227,15 @@ class NefDatabaseCaller:
             elif spectrumSf['ccpn_origin'] == 'BMRB':
                 ogDbId = substSf['bmrb_accession']
             sampleSf = [sf for sf in sampSfs if sf.name == spectrumSf['ccpn_sample']][0]
+            specFrequency = spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency']
+            if specFrequency is not None:
+                specFrequency = float(specFrequency)
+            metabConc = sampleSf['ccpn_sample_component'].data[0]['concentration']
+            if metabConc is not None:
+                metabConc = float(metabConc)
             row = {'simulation_type'            : spectrumSf['ccpn_spectrum_type'],
-                   'spectrometer_frequency'     : spectrumSf['nef_spectrum_dimension'].data[0]['spectrometer_frequency'],
-                   'metabolite_concentration'   : sampleSf['ccpn_sample_component'].data[0]['concentration'],
+                   'spectrometer_frequency'     : specFrequency,
+                   'metabolite_concentration'   : metabConc,
                    'concentration_units'        : sampleSf['ccpn_sample_component'].data[0]['concentration_unit'],
                    'sample_pH'                  : None,
                    'temperature'                : None,
@@ -240,7 +246,7 @@ class NefDatabaseCaller:
                    'sample_name'                : sampleSf['name'],
                    'simulation_origin'          : spectrumSf['ccpn_origin']}
             data.loc[len(data)] = row
-        return data
+        return data.astype(object)
 
     def getSpectrumData(self, fileData, spectrumId):
         """Returns a data frame of the spectrum of interest"""
@@ -294,7 +300,7 @@ class NefDatabaseCaller:
                 if ssm[i][i] in list(multiplets['center']):
                     multiplets.loc[multiplets['center'] == ssm[i][i], 'ssm_indices'].iloc[0].append(i)
                 else:
-                    multiplets.loc[len(multiplets)] = {'center': ssm[i][i], 'scale': 1.0, 'ssm_indices': [i]}
+                    multiplets.loc[len(multiplets) + 1] = {'center': ssm[i][i], 'scale': 1.0, 'ssm_indices': [i]}
         return multiplets, signals, ssm
 
     def add_to_database(self, sample):

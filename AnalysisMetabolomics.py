@@ -15,9 +15,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-09-11 16:39:03 +0100 (Wed, September 11, 2024) $"
-__version__ = "$Revision: 3.2.5 $"
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2024-10-28 13:09:16 +0000 (Mon, October 28, 2024) $"
+__version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -48,42 +48,37 @@ class Metabolomics(Assign):
             from ccpn.AnalysisMetabolomics.ui.gui.Gui import AnalysisMetabolomicsGui
             ui = AnalysisMetabolomicsGui(application=self)
 
+            # menuSpec = ('Metabolomics', [("Decomposition (PCA)", self.showDecompositionModule), [('shortcut', 'de')],
+            #                              ("Create Database Reference", self.showCreateDatabaseReferenceModule, [('shortcut', 'cr')]),
+            #                              ("Profile By Reference", self.showProfileByReferenceModule, [('shortcut', 'pr')]),
+            #                              ("Pipeline", self.showMetabolomicsPipeline,),
+            #                              ])
+
         else:
             from ccpn.ui.Ui import NoUi
             ui = NoUi(application=self)
 
         return ui
 
+    # TODO: MH - check with AnalysisMetabolomicsGui
     # GWV 9/2/24: Now in Metabolomics/ui/gui/Gui.py
-    # def _setupMenus(self):
-    #     super()._setupMenus()
-    #     menuSpec = ('Metabolomics', [("Decomposition (PCA)", self.showDecompositionModule), [('shortcut', 'de')],
-    #                                  ("Create Database Reference", self.showCreateDatabaseReferenceModule, [('shortcut', 'cr')]),
-    #                                  ("Profile By Reference", self.showProfileByReferenceModule, [('shortcut', 'pr')]),
-    #                                  ("Pipeline", self.showMetabolomicsPipeline,),
-    #                                  ])
-    #     self._addApplicationMenuSpec(menuSpec)
-    #
-    # @logCommand('application.')
-    # def showMetabolomicsPipeline(self, position='bottom', relativeTo=None):
-    #     """Display the Metabolomics Pipeline module
-    #     """
-    #     from ccpn.ui.gui.modules.PipelineModule import GuiPipeline
-    #
-    #     pipes = None
-    #     mainWindow = self.ui.mainWindow
-    #     guiPipeline = GuiPipeline(mainWindow=mainWindow, pipes=pipes)
-    #
-    #     mainWindow._addModule(guiPipeline, position='bottom')
-    #
     # @logCommand('application.')
     # def showCreateDatabaseReferenceModule(self, position='bottom', relativeTo=None):
     #     """Display the Create Database Reference module
     #     """
     #     from ccpn.AnalysisMetabolomics.ui.gui.modules.CreateDatabaseReference import CreateDatabaseReferenceModule
+    #     from ccpn.ui.gui.widgets.MessageDialog import showWarning, showInfo
     #
+    #     if self.ui.mainWindow.project.isTemporary:
+    #         showWarning('Save Project',
+    #                     'Create Database Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Create Database Reference.')
+    #         self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
+    #         if self.ui.mainWindow.project.isTemporary:
+    #             return
+    #     # showInfo(title='Info',
+    #     #          message='The Create Database Reference module is in beta state, therefore some process may be slow and have bugs that can effect the quality of data interpretation.')
     #     CreateDatabaseReferenceModule = CreateDatabaseReferenceModule(mainWindow=self.ui.mainWindow)
-    #     self.ui.mainWindow._addModule(CreateDatabaseReferenceModule, position='bottom')
+    #     self.ui.mainWindow.moduleArea.addModule(CreateDatabaseReferenceModule, position='bottom')
     #
     # @logCommand('application.')
     # def showProfileByReferenceModule(self, position='bottom', relativeTo=None):
@@ -99,18 +94,21 @@ class Metabolomics(Assign):
     #     if self.ui.mainWindow.project.isTemporary:
     #         showWarning('Save Project',
     #                     'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
-    #         return
+    #         self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
+    #         if self.ui.mainWindow.project.isTemporary:
+    #             return
     #     if len(self.ui.mainWindow.project.spectrumGroups) < 1:
     #         dialog = showOkCancel('Create a Spectrum Group',
     #                               'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
     #         if not dialog:
     #             return
-    #
-    #     showInfo('Disclaimer',
-    #              'The Profile By Reference module is in alpha state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
-    #
+    #     showInfo('Info',
+    #              'The Profile By Reference module is in beta state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we recommend regular committing of data to the profile table and saving the project.')
     #     profileByReferenceModule = ProfileByReferenceModule(mainWindow=self.ui.mainWindow)
-    #     self.ui.mainWindow._addModule(profileByReferenceModule, position='bottom')
+    #     dialog = profileByReferenceModule._openDefaultLineWidthDialog()
+    #     if dialog is False:
+    #         profileByReferenceModule.defaultLineWidths = {spectrum.pid: 1.0 for spectrum in profileByReferenceModule.spectrumGroupWidget.getSpectra()}
+    #     self.ui.mainWindow.moduleArea.addModule(profileByReferenceModule, position='bottom')
     #
     # @logCommand('application.')
     # def showDecompositionModule(self):
@@ -120,4 +118,4 @@ class Metabolomics(Assign):
     #     from ccpn.AnalysisMetabolomics.ui.gui.modules.PcaModule import PcaModule
     #
     #     pcaModule = PcaModule(mainWindow=self.ui.mainWindow)
-    #     self.ui.mainWindow._addModule(pcaModule, position='bottom')
+    #     self.ui.mainWindow.moduleArea.addModule(pcaModule, position='bottom')

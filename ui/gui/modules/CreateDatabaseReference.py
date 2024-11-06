@@ -12,9 +12,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-08-17 11:54:47 +0100 (Sat, August 17, 2024) $"
-__version__ = "$Revision: 3.2.5 $"
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2024-10-28 12:36:05 +0000 (Mon, October 28, 2024) $"
+__version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -36,6 +36,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.framework.lib.Plugin import Plugin
 from ccpn.ui.gui.modules.PluginModule import PluginModule
+from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.Tabs import Tabs
@@ -48,6 +49,7 @@ from ccpn.ui.gui.widgets.Spinbox import Spinbox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
+from ccpn.ui.gui.widgets.HLine import HLine
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo
@@ -71,7 +73,7 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.Simulator import Simulator
+from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import spectrumFromScratch
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum, signalColumns
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 import numpy as np
@@ -88,10 +90,6 @@ ALL = '<Use all>'
 ############
 # Settings #
 ############
-
-# Widths in pixels for nice widget alignments, length depends on the number of fixed columns in the plugin.
-# Variable number of columns will take the last value in the list
-columnWidths = [75]
 
 # Set some tooltip texts
 help = {'SimulationType': 'The type of simulation to create. Spin System: Accurate and flexible but only for very small molecules. Peak List: Less flexible but can be made for any molecule.'}
@@ -115,7 +113,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaLayout = Frame(None, setLayout=True)
         self.scrollArea.setWidget(self.scrollAreaLayout)
-        # self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
 
         # Set up notifiers for key changes that the module needs to follow.
         self._createDisplayNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumDisplay',
@@ -137,16 +135,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._changePeakNotifier = Notifier(self.project, Notifier.CHANGE, targetName='Peak',
                                             onceOnly=True, callback=self._peakChanged, setterObject=self)
 
-        showInfo('Disclaimer',
-                 'The Create Database Reference module is in alpha state, therefore some process may be slow and have bugs that can effect the quality of data interpretation. As such we do not yet recommend this module for large projects.')
         #### Settings widgets
         self._setSettingsWidgets()
-        # showInfo('Info', 'Select database directory location')
-        # self._browseForDatabase()
 
-        # setup database metabolite tables
-        self.simulator = Simulator(self.project)
-        # self.caller = NefDatabaseCaller(self.project, self.databaseLocationLineEdit.text())
+        # setup database reader/writer
         self.nefReader = CcpnNefReader(self.project.application)
         self.nefReader.project = self.project
         self.nefWriter = CcpnNefWriter(self.project)
@@ -177,7 +169,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
               hAlign='right')
         self.simTypeRadioButtons = RadioButtons(self.setupWidgets,
                                                 grid=(1, 1),
-                                                texts=['Spin System', 'Peak List'],
+                                                texts=['Peak List', 'Spin System'],
                                                 selectedInd=0,
                                                 callback=self._chooseSimulationType)
         self._chooseSimulationType()
@@ -218,7 +210,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                              labelText='Display(s)',
                                                              hAlign=None,
                                                              vPolicy=None)
-        self.displaysWidget.listWidget.addItem(ALL)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
 
         labelWidget = Label(self.settingsWidget,
@@ -235,7 +226,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                    callback=self._browseForDatabase,
                                                    enabled=False)
 
-    def _displayWidgetChanged(self):
+    def _displayWidgetChanged(self, data=None):
         """Handle adding/removing items from display selection
         """
         self._clearAllInfiniteLines()
@@ -266,8 +257,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Callback for the simulation type radio buttons
         Sets the self.simulationType variable.
         """
-        simType = self.simTypeRadioButtons.getSelectedText()
-        self.simulationType = simType
+        self.simulationType = self.simTypeRadioButtons.getSelectedText()
 
     def _createNewSimulation(self, fileData=None):
         """
@@ -286,11 +276,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         temperature = referenceSpectrum.temperature
         if fileData is not None:
             substanceName = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
-            simulatedSpectrum = self.simulator.spectrumFromScratch(substanceName, frequency, points, limits)
+            simulatedSpectrum = spectrumFromScratch(self.project,
+                                                    substanceName,
+                                                    frequency,
+                                                    temperature,
+                                                    points,
+                                                    limits)
             # If loading from a nef file
             substance = self.nefReader.load_ccpn_substance(self.project, self.caller.getMetaboliteData(fileData))
             sample = self.nefReader.load_ccpn_sample(self.project, self.caller.getSamplesSaveFrames(fileData))
-            # spectrum = self.simulator.buildCcpnSpectrum(self.simulatedSpectrum, temperature, frequency, name)
             simulatedSpectrum.spectrum = simulatedSpectrum.spectrum
             substance.referenceSpectra = [simulatedSpectrum.spectrum]
             sample.spectra = [simulatedSpectrum.spectrum]
@@ -306,7 +300,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                           prompt='Please enter a name of the substance.')
             if substanceName is None:
                 return
-            simulatedSpectrum = self.simulator.spectrumFromScratch(substanceName, frequency, points, limits)
+            simulatedSpectrum = spectrumFromScratch(self.project,
+                                                    substanceName,
+                                                    frequency,
+                                                    temperature,
+                                                    points,
+                                                    limits)
             substance = self.project.newSubstance(name=substanceName,
                                                   labelling='metabolite',
                                                   substanceType='Molecule')
@@ -341,6 +340,23 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self.setupSsmWidgets(frame, fileData)
         elif self.simulationType == 'Peak List':
             self.setupPeakListWidgets(frame, fileData)
+
+        # If there are no displays already chosen. Choose a suitable display or make one.
+        if len(self.displaysWidget.getDisplays()) < 1:
+            suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if any([self.referenceSpectrum in [specView.spectrum for specView in specDisplay.spectrumViews]])]
+            if len(suitableSpecDisplays) < 1:
+                display = self.mainWindow.newSpectrumDisplay(self.referenceSpectrum,
+                                                             axisCodes=('H',),
+                                                             stripDirection='Y',
+                                                             position='top',
+                                                             relativeTo=None)
+                self.displaysWidget.listWidget.addItem(display.pid)
+            else:
+                self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
+
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=frame.simulatedSpectrum.spectrum)
 
     def setupSimulationTab(self, substance, sample, simulatedSpectrum):
         """
@@ -418,15 +434,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
             # Get the spectra data
             spectrumObject = frame.simulatedSpectrum.spectrum
+            multiplets = frame.simulatedSpectrum.multiplets
             signals = frame.simulatedSpectrum.signals
             pl = spectrumObject.peakLists[0]
             ml = spectrumObject.newMultipletList()
-            for multipletNum in set(signals['multiplet_id']):
-                peaks = []
-                for index, line in signals.loc[signals['multiplet_id'] == multipletNum].iterrows():
-                    peak = pl.newPeak([line['chemical_shift']], line['height'])
-                    peaks.append(peak)
-                ml.newMultiplet(peaks)
+            for multipletNum in multiplets.sort_values('center').index.to_list():
+                ml.newMultiplet([pl.newPeak([line['chemical_shift']], line['height']) for index, line in signals.loc[signals['multiplet_id'] == multipletNum].iterrows()])
             spectrumObject.sample = frame.sample
             # Get the peak data for this spectrum
             pids.append(pl.pid)
@@ -446,7 +459,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 'ccpn_file_type'       : fileType,
                 'ccpn_similarity_score': None}
             # Assign all spectra to the current substance
-            frame.substance.refrenceSpectra = tuple([spectrumObject])
+            frame.substance.referenceSpectra = tuple([spectrumObject])
             # Create the data block for saving to Nef
             if not frame.sample.name.startswith('pure_'):
                 frame.sample.name = f'pure_{frame.sample.name}'
@@ -473,6 +486,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             filepath = directoryPath + f'/{frame.substance.name}.nef'
             with open(filepath, 'w') as f:
                 f.write(block.toString())
+            [peak.delete() for peak in frame.simulatedSpectrum.spectrum.peaks]
+            ml.delete()
             showInfo('Simulation Saved', f'Filepath: {filepath}')
 
         # Add a widget for setting the metabolite name
@@ -483,67 +498,72 @@ class CreateDatabaseReferenceModule(CcpnModule):
                        hAlign='right')
         nameLineEdit = LineEdit(frame,
                                 text=substanceName,
-                                grid=(0, 1))
+                                grid=(0, 1),
+                                hAlign='left')
         nameLineEdit.textChanged.connect(nameChange)
+
+        # Add a widget for the simulated spectrum frequency
+        widget = Label(frame,
+                       text=f'Frequency (MHz)',
+                       grid=(1, 0),
+                       hAlign='right')
+        frequency = round(self.referenceSpectrum.spectrometerFrequencies[0] / 10) * 10
+        widget = Label(frame,
+                       text=str(frequency),
+                       grid=(1, 1),
+                       hAlign='left')
+        # frequencySpinbox = DoubleSpinbox(frame,
+        #                                  value=frequency,
+        #                                  step=10,
+        #                                  grid=(3, 1),
+        #                                  min=10,
+        #                                  max=1200,
+        #                                  callback=frequencyChange)
 
         # Add a widget for the simulated spectrum peak width
         widget = Label(frame,
                        text=f'Peak Width Scale (Hz)',
-                       grid=(1, 0),
+                       grid=(0, 2),
                        hAlign='right')
         frame.widthSpinbox = DoubleSpinbox(frame,
-                                     value=1,
-                                     decimals=1,
-                                     step=0.1,
-                                     grid=(1, 1),
-                                     min=0.1,
-                                     max=5,
-                                     callback=widthChange)
+                                           value=1,
+                                           decimals=1,
+                                           step=0.1,
+                                           grid=(0, 3),
+                                           min=0.1,
+                                           max=5,
+                                           callback=widthChange)
 
         # Add a widget for the simulated spectrum scale
         widget = Label(frame,
                        text='Scale (10^n)',
-                       grid=(2, 0),
+                       grid=(1, 2),
                        hAlign='right')
         frame.scaleWidget = DoubleSpinbox(frame,
                                           value=log10(max(self.referenceSpectrum.intensities)),
                                           decimals=3,
                                           step=0.001,
-                                          grid=(2, 1),
+                                          grid=(1, 3),
                                           min=-10,
                                           max=10,
                                           callback=scaleChange)
         scaleChange(log10(max(self.referenceSpectrum.intensities)))
 
-        # Add a widget for the simulated spectrum frequency
-        widget = Label(frame,
-                       text=f'Frequency (MHz)',
-                       grid=(3, 0),
-                       hAlign='right')
-        frequency = round(self.referenceSpectrum.spectrometerFrequencies[0] / 10) * 10
-        frequencySpinbox = DoubleSpinbox(frame,
-                                         value=frequency,
-                                         step=10,
-                                         grid=(3, 1),
-                                         min=10,
-                                         max=1200,
-                                         callback=frequencyChange)
-
         # Frames to store the widgets for manipulating the simulation
         frame.simTypeUniqueWidgets = Widget(frame,
                                             setLayout=True,
-                                            grid=(4, 0),
-                                            gridSpan=(1, 2))
+                                            grid=(2, 0),
+                                            gridSpan=(1, 4))
 
         exportSimulationButton = Button(parent=frame,
                                         text='Export Simulation',
-                                        grid=(5, 1),
-                                        fixedWidth=130,
+                                        grid=(3, 3),
                                         callback=exportToNef)
         Spacer(frame,
                width=1,
                height=1,
-               grid=(6, 0))
+               grid=(4, 0),
+               gridSpan=(1, 4))
         self._specParamTabsWidget.addTab(frame, substanceName)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         return frame
@@ -629,11 +649,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Spinbox for the number of multiplets
         frame.multipletSpinboxLabel = Label(frame.simTypeUniqueWidgets,
                                             text='Total Multiplets',
-                                            grid=(1, 0),
+                                            grid=(0, 2),
                                             hAlign='right')
         frame.multipletSpinbox = Spinbox(frame.simTypeUniqueWidgets,
                                          value=frame.ssmSize,
-                                         grid=(1, 1),
+                                         grid=(0, 3),
                                          min=1,
                                          max=10,
                                          callback=multipletChange)
@@ -641,43 +661,39 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Create the frames to store the simulation spinboxes
         frame.ssmListStyleFrame = Widget(frame.simTypeUniqueWidgets,
                                    setLayout=True,
-                                   grid=(2, 0),
-                                   gridSpan=(1, 2))
+                                   grid=(1, 0),
+                                   gridSpan=(1, 4))
         frame.ssmGridStyleFrame = Widget(frame.simTypeUniqueWidgets,
                                    setLayout=True,
                                    grid=(2, 0),
-                                   gridSpan=(1, 2),
+                                   gridSpan=(1, 4),
                                    hidden=True)
 
         # Labels and spinboxes for the list style frame.
-        Label(frame.ssmListStyleFrame,
-              text='Proton Counts',
-              grid=(0, 1),
-              hAlign='right')
-        Label(frame.ssmListStyleFrame,
-              text='Chemical Shift (ppm)',
-              grid=(0, 2),
-              hAlign='right')
         for rowNum in range(1, 13):
-            multipletFrame = Widget(frame.ssmListStyleFrame,
-                                    setLayout=True,
-                                    grid=(rowNum, 0),
-                                    gridSpan=(1, 3))
-            frame.multipletWidgetsFrames[f'Multiplet_{rowNum}'] = multipletFrame
+            mlf = MoreLessFrame(frame.ssmListStyleFrame,
+                                name=f'Multiplet_{rowNum}',
+                                grid=(rowNum, 0),
+                                showMore=False)
+            multipletFrame = mlf.contentsFrame
+            frame.multipletWidgetsFrames[f'Multiplet_{rowNum}'] = mlf
             Label(multipletFrame,
-                  text=f'Multiplet {rowNum}',
+                  text=f'Protons',
                   grid=(0, 0),
                   hAlign='right')
             widget = self.createProtonCountSpinbox(frame, multipletFrame, rowNum, (0, 1))
             frame.spinBoxes[f'ssmList_protonCount_{rowNum}'] = widget
-            widget = self._createSsmGridSpinbox(frame, multipletFrame, rowNum, rowNum, (0, 2))
+            Label(multipletFrame,
+                  text=f'Chemical Shift (ppm)',
+                  grid=(0, 2),
+                  hAlign='right')
+            widget = self._createSsmGridSpinbox(frame, multipletFrame, rowNum, rowNum, (0, 3))
             frame.spinBoxes[f'ssmList_chemicalShift_{rowNum}'] = widget
-            mlf = MoreLessFrame(multipletFrame,
-                                name='Couplings',
-                                grid=(1, 1),
-                                gridSpan=(1, 2),
-                                showMore=False)
-            couplingsFrame = mlf.contentsFrame
+            couplingsFrame = Widget(multipletFrame,
+                                    setLayout=True,
+                                    grid=(1, 2),
+                                    gridSpan=(1, 2),
+                                    showMore=False)
             for index in range(1, 13):
                 if index == rowNum:
                     continue
@@ -693,6 +709,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Label(frame.ssmGridStyleFrame,
               text=f'Proton Counts',
               grid=(0, 0),
+              hAlign='right')
+        HLine(frame.ssmGridStyleFrame,
+              style='DashLine',
+              colour=getColours()[DIVIDER],
+              grid=(1, 0),
+              gridSpan=(1, 13))
+        Label(frame.ssmGridStyleFrame,
+              text=f'Chemical Shifts / Couplings',
+              grid=(2, 0),
               hAlign='right')
         for rowNum in range(1, 13):
             widget = self.createProtonCountSpinbox(frame, frame.ssmGridStyleFrame, rowNum, (0, rowNum + 2))
@@ -726,6 +751,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         As the number of peaks is unlimited, we have to allow creation of widgets as needed.
         """
         # If peaks and multiplets are detected in the reference spectrum. Offer to automatically create a simulation.
+        frame.autoGenerated = False
         if len(self.referenceSpectrum.multiplets) > 0 and len(self.referenceSpectrum.peaks) > 0:
             frame.autoGenerated = showYesNo(title='Build simulation from peaks?',
                                             message='Reference spectrum contains peak and multiplets. Would you like to automatically generate the simulation from these?')
@@ -734,7 +760,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.peakCount = 0
         frame.unassignedPeakCount = 0
 
-        def addMultiplet():
+        def addMultiplet(includePeak=True):
             """Callback for the add multiplet button."""
             def addPeak():
                 """Callback for the add peak buttons in the multiplet frames."""
@@ -818,62 +844,68 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.simulatedSpectrum.signals = frame.simulatedSpectrum.signals.drop(frame.simulatedSpectrum.signals.loc[frame.simulatedSpectrum.signals['multiplet_id'] == multipletId].index)
                 frame.simulatedSpectrum.setSpectrumLineshape()
                 multipletFrame.deleteLater()
+                mlf.deleteLater()
                 frame.spinBoxes.pop(f'peakList_chemicalShift_{multipletId}')
                 for key in frame.infiniteLines:
                     if key.split('-')[-1] == str(multipletId):
                         self._deleteInfiniteLine(frame, key)
 
             # Create the widgets for the multiplet frame.
-            multipletFrame = Widget(frame.multipletsFrame,
-                                    setLayout=True,
-                                    grid=(frame.multipletCount, 0))
-            multipletFrame.peakSpinBoxes = OD()
             frame.multipletCount += 1
             multipletId = frame.multipletCount
+            mlf = MoreLessFrame(frame.multipletsFrame,
+                                name=f'Multiplet {multipletId}',
+                                grid=(frame.multipletCount, 0),
+                                showMore=True)
+
+            multipletFrame = mlf.contentsFrame
+            multipletFrame.peakSpinBoxes = OD()
             frame.simulatedSpectrum.multiplets.loc[multipletId] = {'center': 0.0, 'scale': 1.0}
             frame.multipletWidgetsFrames[f'Multiplet_{multipletId}'] = multipletFrame
             Label(multipletFrame,
-                  text=f'Multiplet {multipletId}',
-                  grid=(0, 0),
-                  hAlign='right')
-            Button(parent=multipletFrame,
-                   icon=Icon('icons/window-close'),
-                   grid=(0, 1),
-                   callback=removeMultiplet,
-                   hAlign='right')
-            Label(multipletFrame,
                   text=f'Chemical shift (ppm)',
-                  grid=(1, 0),
+                  grid=(0, 0),
                   hAlign='right')
             multipletCenterSpinbox = DoubleSpinbox(multipletFrame,
                                                    value=0,
                                                    step=0.0001,
-                                                   grid=(1, 1),
+                                                   grid=(0, 1),
                                                    min=-2,
                                                    max=12,
                                                    callback=changeMultipletCenter)
             frame.spinBoxes[f'peakList_chemicalShift_{multipletId}'] = multipletCenterSpinbox
             Button(parent=multipletFrame,
-                   text='Add peak',
-                   grid=(2, 1),
-                   callback=addPeak)
-            mlf = MoreLessFrame(multipletFrame,
-                                name='Peaks',
-                                grid=(3, 1),
-                                showMore=False)
-            peaksFrame = mlf.contentsFrame
+                   icon=Icon('icons/window-close'),
+                   text='Remove Multiplet',
+                   grid=(0, 3),
+                   callback=removeMultiplet,
+                   hAlign='right')
+            peaksFrame = Widget(multipletFrame,
+                                setLayout=True,
+                                grid=(1, 0),
+                                gridSpan=(1, 4))
             Label(peaksFrame,
                   text='Chemical shift (ppm)',
                   grid=(0, 1))
             Label(peaksFrame,
                   text='Height',
                   grid=(0, 2))
-            # Add ifinite lines to any open displays that are in the displays widget.
+            Button(parent=multipletFrame,
+                   text='Add peak',
+                   icon=Icon('icons/plus-large'),
+                   grid=(2, 0),
+                   callback=addPeak,
+                   hAlign='right')
+            # Add infinite lines to any open displays that are in the displays widget.
             for display in self.displaysWidget.getDisplays():
                 if frame.simulatedSpectrum.spectrum in display.strips[0].spectra:
                     for strip in display.strips:
                         self._addNewInfiniteLine(strip, multipletId, multipletCenterSpinbox, frame)
-            # Returns the multipletId and the addPeak function to allow the automated creation of simulation from an annotated spectrum.
+            # Call add peak once so that new multiplets start with one peak by default.
+            if includePeak:
+                addPeak()
+            # Returns the multipletId and the addPeak function to
+            # This allows the automated creation of simulation from an annotated spectrum.
             return multipletId, addPeak
 
         def addUnassignedPeak():
@@ -881,33 +913,36 @@ class CreateDatabaseReferenceModule(CcpnModule):
             pass
 
         # Create the core widgets for this frame.
-        frame.addMultipletButton = Button(parent=frame.simTypeUniqueWidgets,
-                                          text='Add multiplet',
-                                          grid=(0, 2),
-                                          callback=addMultiplet)
-        frame.addUnassignedPeakButton = Button(parent=frame.simTypeUniqueWidgets,
-                                               text='Add unassigned peak',
-                                               grid=(0, 3),
-                                               callback=addUnassignedPeak,
-                                               enabled=False)
-
         frame.multipletsFrame = Widget(frame.simTypeUniqueWidgets,
                                        setLayout=True,
-                                       grid=(1, 0),
+                                       grid=(0, 0),
                                        gridSpan=(1, 4))
         frame.unassignedPeakFrame = Widget(frame.simTypeUniqueWidgets,
                                            setLayout=True,
-                                           grid=(2, 0),
+                                           grid=(1, 0),
                                            gridSpan=(1, 4))
+        frame.addMultipletButton = Button(parent=frame.simTypeUniqueWidgets,
+                                          text='Add multiplet',
+                                          icon=Icon('icons/plus-large'),
+                                          grid=(2, 3),
+                                          callback=addMultiplet)
+        # frame.addUnassignedPeakButton = Button(parent=frame.simTypeUniqueWidgets,
+        #                                        text='Add unassigned peak',
+        #                                        grid=(2, 3),
+        #                                        callback=addUnassignedPeak,
+        #                                        enabled=False)
+
         # Use the above widgets and methods to automatically build a simulation if requested.
         if frame.autoGenerated:
             for multiplet in self.referenceSpectrum.multiplets:
-                multipletId, addPeak = addMultiplet()
+                multipletId, addPeak = addMultiplet(includePeak=False)
                 frame.spinBoxes[f'peakList_chemicalShift_{multipletId}'].setValue(multiplet.position[0])
                 for peak in multiplet.peaks:
                     peakId = addPeak()
                     frame.spinBoxes[f'peakList_peak_chemicalShift_{peakId}'].setValue(peak.position[0])
                     frame.spinBoxes[f'peakList_peak_height_{peakId}'].setValue(peak.height/10**frame.scaleWidget.value())
+        else:
+            addMultiplet()
 
     def _clearAllInfiniteLines(self):
         """Properly deletes all infinite line widgets from all frames and removes them from the ODs."""
@@ -1026,6 +1061,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.spinBoxes[f'ssmList_coupling_{column}_{row}'].setValue(coupling)
             elif row < column:
                 frame.spinBoxes[f'ssmGrid_coupling_{row}_{column}'].setValue(coupling)
+            elif column < row:
+                frame.spinBoxes[f'ssmGrid_coupling_{column}_{row}'].setValue(coupling)
 
         # Create the spinbox widget.
         widget = DoubleSpinbox(widgetFrame,
@@ -1071,7 +1108,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         for i, shift in enumerate(realShifts):
             ss_matrix[i][i] = shift
         frame.simulatedSpectrum.ssm = ss_matrix
-        frame.ssmTable.data = pd.DataFrame(ss_matrix, columns=[f'multiplet{i + 1}' for i in range(len(ss_matrix))])
+        frame.ssmTable = pd.DataFrame(ss_matrix, columns=[f'multiplet_{i + 1}' for i in range(len(ss_matrix))])
 
     def _loadDatabaseEntry(self):
         """Method for loading a simulation from a database entry. Currently not in use."""

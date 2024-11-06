@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, function='lorentzian', storedLineshape=None, update=True):
+    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, widthScale=1.0, referenceOffset=0.0, function='lorentzian', storedLineshape=None, update=True):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -62,6 +62,8 @@ class SimulatedSpectrum:
         else:
             self.signals = pd.DataFrame(data=None, columns=signalColumns)
         self.originalSignals = self.signals.copy()
+        for signalId in self.signals.index:
+            signals.loc[signalId, 'chemical_shift'] += referenceOffset
 
         if multiplets is not None:
             if not isinstance(multiplets, pd.DataFrame):
@@ -72,6 +74,8 @@ class SimulatedSpectrum:
         else:
             self.multiplets = pd.DataFrame(data=None, columns=multipletColumns)
         self.originalMultiplets = self.multiplets.copy()
+        for multipletId in self.multiplets.index:
+            self.multiplets.loc[multipletId, 'center'] += referenceOffset
 
         self.ssm = None
         self.originalSsm = None
@@ -87,8 +91,8 @@ class SimulatedSpectrum:
         self.frequency = spectrum.spectrometerFrequencies[0]
         self.function = function
         self.heightScale = 1
-        self.widthScale = 1
-        self.globalShift = 0
+        self.widthScale = widthScale
+        self.referenceOffset = referenceOffset
         self.storedLineshape = storedLineshape
         self.update = update
         if not self.signals.empty:
@@ -121,9 +125,9 @@ class SimulatedSpectrum:
         self.ssm = self.originalSsm
         self.setSpectrumLineshape()
 
-    def setGlobalShift(self, shift):
-        totalShift = self.globalShift + shift
-        self.globalShift = shift
+    def setReferenceOffset(self, shift):
+        totalShift = self.referenceOffset + shift
+        self.referenceOffset = shift
         for multipletId in self.multiplets.index:
             newShift = self.originalMultiplets.loc[multipletId, 'center'] + totalShift
             self.moveMultiplet(multipletId, newShift, update=False)
@@ -134,7 +138,7 @@ class SimulatedSpectrum:
     # Multiplet manipulation methods #
     ##################################
 
-    def moveMultiplet(self, multipletId, newShift, update=True):
+    def moveMultiplet(self, multipletId, newShift, update=True, setLineshape=True):
         if self.ssm is not None:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
@@ -145,7 +149,8 @@ class SimulatedSpectrum:
             diff = newShift - oldShift
             self.signals.loc[self.signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
         self.multiplets.loc[multipletId, 'center'] = newShift
-        self.setSpectrumLineshape()
+        if setLineshape:
+            self.setSpectrumLineshape()
 
     def resetMultipletPosition(self, multipletId):
         self.moveMultiplet(multipletId, self.originalMultiplets.loc[multipletId]['center'])
