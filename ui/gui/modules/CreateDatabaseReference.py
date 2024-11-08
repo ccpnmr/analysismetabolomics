@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 12:36:05 +0000 (Mon, October 28, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-08 19:30:35 +0000 (Fri, November 08, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -93,7 +93,8 @@ ALL = '<Use all>'
 
 # Set some tooltip texts
 help = {'SimulationType': 'The type of simulation to create. Spin System: Accurate and flexible but only for very small molecules. Peak List: Less flexible but can be made for any molecule.'}
-
+spectrumTypes = {'Spin System': 'spin_system',
+                 'Peak List': 'peak_list'}
 
 class CreateDatabaseReferenceModule(CcpnModule):
     includeSettingsWidget = True
@@ -439,13 +440,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # Prepare special data for post modification of the NefIo data block
             spectrumType = frame.simType
             fileType = None
+            if frame.simulatedSpectrum.ssm is not None:
+                columns = [f'multiplet_{i}' for i in range(len(frame.simulatedSpectrum.ssm))]
+                ssMatrixdf = pd.DataFrame(frame.simulatedSpectrum.ssm, columns=columns)
             spectraMod[f'{spectrumObject.pid}'] = {
                 f'frameCode'           : f"nef_nmr_spectrum_{spectrumObject.name}`1`",
-                'ccpn_spectrum_type'   : spectrumType,
+                'ccpn_spectrum_type'   : spectrumTypes[spectrumType],
                 'ccpn_origin'          : 'user_defined',
                 'multiplets'           : None,
                 'couplings'            : None,
-                'ssMatrix'             : None,
+                'ssMatrix'             : ssMatrixdf,
                 'ccpn_file_path'       : spectrumObject.path,
                 'ccpn_file_type'       : fileType,
                 'ccpn_similarity_score': None}
@@ -713,7 +717,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         for rowNum in range(1, 13):
             widget = self.createProtonCountSpinbox(frame, frame.ssmGridStyleFrame, rowNum, (0, rowNum + 2))
             frame.spinBoxes[f'ssmGrid_protonCount_{rowNum}'] = widget
-            frame.simulatedSpectrum.multiplets[str(rowNum)] = {'center': float(0), 'indices': [rowNum]}
+            frame.simulatedSpectrum.multiplets.loc[str(rowNum)] = {'center': float(0), 'ssm_indices': [rowNum]}
             for colNum in range(1, 13):
                 if rowNum <= colNum:
                     widget = self._createSsmGridSpinbox(frame, frame.ssmGridStyleFrame, rowNum, colNum, (rowNum + 1, colNum + 2))
@@ -1034,7 +1038,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             frame.ssmValues[ssmRow][ssmRow] = shift
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
-            frame.simulatedSpectrum.multiplets[multipletId]['center'] = shift
+            frame.simulatedSpectrum.multiplets.loc[multipletId, 'center'] = shift
             for lineWidget in [frame.infiniteLines[key] for key in frame.infiniteLines if key.split('-')[-1] == (str(column))]:
                 lineWidget.setValue(shift)
             if widgetFrame == frame.ssmGridStyleFrame:
