@@ -19,8 +19,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-08 17:37:45 +0000 (Fri, November 08, 2024) $"
-__version__ = "$Revision: 3.2.7 $"
+__dateModified__ = "$dateModified: 2024-11-14 09:32:40 +0000 (Thu, November 14, 2024) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -544,32 +544,50 @@ class ProfileByReferenceModule(CcpnModule):
             self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)
 
         # Setup notifiers
-        self._specNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='Spectrum',
-                                                onceOnly=True, callback=self._specNameChange)
-        self._spectrumGroupNameChangeNotifier = Notifier(self.project, [Notifier.RENAME], targetName='SpectrumGroup',
-                                                 onceOnly=True, callback=self._specGroupNameChange)
-        self._spectrumDeletedNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Spectrum',
-                                                 onceOnly=True, callback=self._spectrumDeleted)
-        self._createDisplayNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay',
-                                               onceOnly=True, callback=self._displayCreated)
-        self._createStripNotifier = Notifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True,
-                                             callback=self._stripCreated)
-        self._createSpectrumViewNotifier = Notifier(self.project, [Notifier.CREATE], targetName='SpectrumView',
-                                                    onceOnly=False, callback=self._spectrumViewCreated)
-        self._deleteDisplayNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay',
-                                               onceOnly=True, callback=self._displayDeleted)
-        self._deleteStripNotifier = Notifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True,
-                                             callback=self._stripDeleted)
-        self._deleteSpectrumViewNotifier = Notifier(self.project, [Notifier.DELETE], targetName='SpectrumView',
-                                                    onceOnly=True, callback=self._spectrumViewDeleted)
-        self.notifiers = [self._specNameChangeNotifier,
-                          self._spectrumGroupNameChangeNotifier,
-                          self._createDisplayNotifier,
-                          self._createStripNotifier,
-                          self._createSpectrumViewNotifier,
-                          self._deleteDisplayNotifier,
-                          self._deleteStripNotifier,
-                          self._deleteSpectrumViewNotifier]
+        self.setNotifier(self.project,
+                         [Notifier.RENAME],
+                         targetName='Spectrum',
+                         onceOnly=True,
+                         callback=self._specNameChange)
+        self.setNotifier(self.project,
+                         [Notifier.RENAME],
+                         targetName='SpectrumGroup',
+                         onceOnly=True,
+                         callback=self._specGroupNameChange)
+        self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='Spectrum',
+                         onceOnly=True,
+                         callback=self._spectrumDeleted)
+        self.setNotifier(self.project,
+                         [Notifier.CREATE],
+                         targetName='SpectrumDisplay',
+                         onceOnly=True,
+                         callback=self._displayCreated)
+        self.setNotifier(self.project,
+                         [Notifier.CREATE],
+                         targetName='Strip',
+                         onceOnly=True,
+                         callback=self._stripCreated)
+        self.setNotifier(self.project,
+                         [Notifier.CREATE],
+                         targetName='SpectrumView',
+                         callback=self._spectrumViewCreated)
+        self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='SpectrumDisplay',
+                         onceOnly=True,
+                         callback=self._displayDeleted)
+        self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='Strip',
+                         onceOnly=True,
+                         callback=self._stripDeleted)
+        self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='SpectrumView',
+                         onceOnly=True,
+                         callback=self._spectrumViewDeleted)
 
     def _setSettingsWidgets(self, databaseDirectoryPaths):
         """
@@ -2840,9 +2858,6 @@ class ProfileByReferenceModule(CcpnModule):
         # for tabIndex in range(self._specParamTabsWidget.count()):
         #     tabFrame = self._specParamTabsWidget.widget(tabIndex)
         #     self._closeTabAction(dialog, tabFrame, tabIndex)
-        for notifier in self.notifiers:
-            if notifier is not None:
-                notifier.unRegister()
         if self.profileTable.data.empty:
             self.profileTable.delete()
         if self.simulationsInProfileTable.data.empty:
