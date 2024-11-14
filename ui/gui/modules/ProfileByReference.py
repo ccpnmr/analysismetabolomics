@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 17:08:44 +0000 (Mon, October 28, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-08 17:37:45 +0000 (Fri, November 08, 2024) $"
 __version__ = "$Revision: 3.2.7 $"
 #=========================================================================================
 # Created
@@ -156,6 +156,7 @@ simulationColumns = ('simulation_type',
 profileTableColumns = ('simulated_spectrum',
                        'origin',
                        'spectrum',
+                       'spectrum_groups',
                        'substance',
                        'intensity',
                        'reference_offset',
@@ -262,7 +263,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
         self.spectrumGroupWidget.listWidget.addItem(ALL)
-        spText = [sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]] if self.expSpectrumGroups is not None else []
+        spText = list(dict.fromkeys([sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]])) if self.expSpectrumGroups is not None else []
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
@@ -545,6 +546,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Setup notifiers
         self._specNameChangeNotifier = Notifier(self.project, Notifier.RENAME, targetName='Spectrum',
                                                 onceOnly=True, callback=self._specNameChange, setterObject=self)
+        self._spectrumGroupNameChangeNotifier = Notifier(self.project, Notifier.RENAME, targetName='SpectrumGroup',
+                                                 onceOnly=True, callback=self._specGroupNameChange)
         self._spectrumDeletedNotifier = Notifier(self.project, Notifier.DELETE, targetName='Spectrum',
                                                  onceOnly=True, callback=self._spectrumDeleted)
         self._createDisplayNotifier = Notifier(self.project, Notifier.CREATE, targetName='SpectrumDisplay',
@@ -560,6 +563,7 @@ class ProfileByReferenceModule(CcpnModule):
         self._deleteSpectrumViewNotifier = Notifier(self.project, Notifier.DELETE, targetName='SpectrumView',
                                                     onceOnly=True, callback=self._spectrumViewDeleted, setterObject=self)
         self.notifiers = [self._specNameChangeNotifier,
+                          self._spectrumGroupNameChangeNotifier,
                           self._createDisplayNotifier,
                           self._createStripNotifier,
                           self._createSpectrumViewNotifier,
@@ -731,7 +735,6 @@ class ProfileByReferenceModule(CcpnModule):
         # Set the new profile table.
         self.profileTable = profileTable
         self.profileTableWidget.updateDf(self.profileTable.data)
-        self.activeRecordDataFrame = self.profileTable.data.copy()
         self._refreshSimplifiedResultsTable()
         # Reset the module variables.
         for key in self.simulatedSpectra.keys():
@@ -1158,7 +1161,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Add the intensities to the current intensities record.
         # Add data to the temporary data frame.
         # Saves for all the possible spectra in the group
-        spectra = [spectrum for sg in self.spectrumGroupWidget.getSpectrumGroups() for spectrum in sg.spectra]
+        spectra = list(dict.fromkeys([spectrum for sg in self.spectrumGroupWidget.getSpectrumGroups() for spectrum in sg.spectra]))
         for spectrum in spectra:
             # Set the width and scale to the appropriate value and then add to the spectra array records.
             spectrumPid = spectrum.pid
@@ -1186,6 +1189,7 @@ class ProfileByReferenceModule(CcpnModule):
         data = {'simulated_spectrum': tabFrame.databaseId,
                 'origin'            : tabFrame.origin,
                 'spectrum'          : spectrumPid,
+                'spectrum_groups'   : [sg.pid for sg in self.project.application.get(spectrumPid).spectrumGroups],
                 'substance'         : tabFrame.substance.pid,
                 'intensity'         : scaleValue,
                 'reference_offset'  : referenceOffset,
@@ -1677,6 +1681,23 @@ class ProfileByReferenceModule(CcpnModule):
             if oldPid in list(tab.backupIntensities.keys()):
                 tab.backupIntensities[specPid] = tab.backupIntensities.pop(oldPid)
 
+    def _specGroupNameChange(self, data):
+        """This callback adapts any objects that are stored in relation to the pid of the spectrum they are associated with."""
+        oldPid = data['oldPid']
+        specGroupPid = data[Notifier.OBJECT].pid
+        specGroupName = data[Notifier.OBJECT].name
+        # Fix cells in the temporary profile table if it is built yet.
+        if self.activeRecordDataFrame is not None:
+            for index, row in self.activeRecordDataFrame.iterrows():
+                if oldPid in row['spectrum_groups']:
+                    self.activeRecordDataFrame.at[index, 'spectrum_groups'] = [sgpid if sgpid != oldPid else specGroupPid for sgpid in row['spectrum_groups']]
+        # Fix cells in the profile table if it is built yet.
+        if self.profileTable is not None:
+            for index, row in self.profileTable.data.iterrows():
+                if oldPid in row['spectrum_groups']:
+                    self.profileTable.data.at[index, 'spectrum_groups'] = [sgpid if sgpid != oldPid else specGroupPid for sgpid in row['spectrum_groups']]
+            self.profileTableWidget.updateDf(self.profileTable.data)
+            self._refreshSimplifiedResultsTable()
 
     def _spectrumDeleted(self, data):
         """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
@@ -2549,6 +2570,7 @@ class ProfileByReferenceModule(CcpnModule):
         profileTableData = pd.DataFrame({'simulated_spectrum': pd.Series(dtype='str'),
                                          'origin': pd.Series(dtype='str'),
                                          'spectrum': pd.Series(dtype='str'),
+                                         'spectrum_groups': pd.Series(dtype='str'),
                                          'substance': pd.Series(dtype='str'),
                                          'intensity': pd.Series(dtype='float'),
                                          'reference_offset': pd.Series(dtype='float'),
@@ -2572,6 +2594,7 @@ class ProfileByReferenceModule(CcpnModule):
         for index, row in self.profileTable.data.iterrows():
             expSpec = row['spectrum']
             metabolite = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
+            resultsTableData.loc[resultsTableData['spectrum'] == expSpec, 'spectrum_groups'] = str(row['spectrum_groups'])
             resultsTableData.loc[resultsTableData['spectrum'] == expSpec, metabolite] = row['intensity']
         self.simplifiedProfileTableWidget.updateDf(resultsTableData)
 
@@ -2869,7 +2892,7 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
 
     def getSpectra(self):
         """Returns a list of all the spectra from all the spectrum groups."""
-        return [sp for sg in self.getSpectrumGroups() for sp in sg.spectra]
+        return list(dict.fromkeys([sp for sg in self.getSpectrumGroups() for sp in sg.spectra]))
 
     def _fillPulldownListWidget(self):
         """Fill the pulldownList with the currently available objects
@@ -2926,7 +2949,7 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
         if len(gids) == 0:
             return spectra
         if ALL in gids:
-            return [sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
+            return list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
             # return sum([list(i.spectra) for i in self.pbr.spectrumGroupWidget.getSpectrumGroups()], [])
         else:
             spectra = self._getObjects()
@@ -2938,7 +2961,7 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
         ll = [SelectToAdd] + self.standardListItems
         pulldownObjs = [None] * len(ll)
         if self.project:
-            objects = [sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
+            objects = list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
             ll += [obj.pid for obj in objects]
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
