@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-14 09:52:38 +0000 (Thu, November 14, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-15 12:02:47 +0000 (Fri, November 15, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -908,6 +908,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
+        self.setSpectrumViewsToSpectra(spectrumPids)
 
 
     def _importProfile(self):
