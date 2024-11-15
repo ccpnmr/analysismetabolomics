@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-15 17:19:34 +0000 (Fri, November 15, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-15 18:19:24 +0000 (Fri, November 15, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -909,6 +909,9 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
         self.setDisplaysToFocusedSpectra()
+        # Force the spectrum widget to fire its callback if it only contains ALL
+        if ALL in self.spectrumWidget.getTexts():
+            self._spectrumWidgetChanged()
 
     def _importProfile(self):
         """Placeholder method for when importing profile tables becomes available."""
@@ -1279,7 +1282,28 @@ class ProfileByReferenceModule(CcpnModule):
         tabFrame = self._setUpSimulationTab(simId, simulatedSpectrum, 'database', restore=restore)
         for spectrum in self.spectrumGroupWidget.getSpectra():
             # Add the intensities to the current record
-            tabFrame.currentIntensities[spectrum.pid] = self.sumSpectraArrays[spectrum.pid][simId]
+            if simId in self.sumSpectraArrays[spectrum.pid].keys():
+                tabFrame.currentIntensities[spectrum.pid] = self.sumSpectraArrays[spectrum.pid][simId]
+            else:
+                simulatedSpectrum = tabFrame.simulatedSpectrum
+                initialWidth = simulatedSpectrum.widthScale
+                initialScale = simulatedSpectrum.spectrum.scale
+                scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
+                simulatedSpectrum.widthScale = self.defaultLineWidths[spectrum.pid]
+                simulatedSpectrum.setSpectrumLineshape()
+                simulatedSpectrum.spectrum.scale = 10**(scaleValue)
+                self._addToArraysRecord(spectrum.pid, tabFrame.simulatedSpectrumId)
+                # Add the intensities to the current record
+                tabFrame.currentIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
+                # Establish the backup intensities.
+                tabFrame.backupIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
+                # Add the appropriate values to the active record data frame
+                self._addToActiveRecordDataFrame(tabFrame, spectrum.pid, scaleValue, float(tabFrame.simulatedSpectrum.referenceOffset), self.defaultLineWidths[spectrum.pid])
+                simulatedSpectrum.widthScale = initialWidth
+                simulatedSpectrum.setSpectrumLineshape()
+                simulatedSpectrum.spectrum.scale = initialScale
+                self._refreshSumAndSubSpectrum(spectrum)
+
             # Establish the backup intensities.
             tabFrame.backupIntensities[spectrum.pid] = tabFrame.currentIntensities[spectrum.pid]
             # Add values to the activeRecordDataFrame
