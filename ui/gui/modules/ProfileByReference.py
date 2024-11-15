@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-15 12:02:47 +0000 (Fri, November 15, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-15 13:36:11 +0000 (Fri, November 15, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -266,7 +266,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
-        self.currentSelectedSpectrum = ALL
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         self.spectrumViewNavigationFrame = Widget(self.spectrumWidgetsRight,
@@ -908,8 +907,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
-        self.setSpectrumViewsToSpectra(spectrumPids)
-
+        self.setDisplaysToFocusedSpectra()
 
     def _importProfile(self):
         """Placeholder method for when importing profile tables becomes available."""
@@ -921,7 +919,7 @@ class ProfileByReferenceModule(CcpnModule):
         """
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
-        self.setDisplaysToSelectedSpectrum()
+        self.setDisplaysToFocusedSpectra()
         self._setTabGuiToSelectedSpectrum()
         # Set the tooltips for the tabFrames.
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
@@ -934,59 +932,50 @@ class ProfileByReferenceModule(CcpnModule):
 
     def setSpectrumViewsUp(self):
         """Change the focused spectra to the previous spectrum in the group."""
-        if len(self.spectrumWidget.getSpectra()) < 1:
+        if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
-        if len(self.spectrumWidget.listWidget.getTexts()) > 1:
-            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[2]
+        if len(self.spectrumWidget.getSpectra()) > 1:
+            text = self.spectrumWidget.getSpectra()[-1].pid
+        elif len(self.spectrumWidget.getSpectra()) < 1:
+            text = self.spectrumGroupWidget.getSpectra()[-1].pid
         else:
-            currentIndex = self.spectrumWidget.pulldownList.getItemIndex(self.currentSelectedSpectrum)
-            if currentIndex == 1:
-                targetIndex = -1
+            currentIndex = self.spectrumGroupWidget.getSpectra().index(self.spectrumWidget.getSpectra()[0])
+            if currentIndex == 0:
+                text = ALL
             else:
-                targetIndex = currentIndex - 1
-            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+                text = self.spectrumGroupWidget.getSpectra()[currentIndex - 1].pid
         self.spectrumWidget.listWidget.clear()
-        self.spectrumWidget.addText(self.currentSelectedSpectrum)
-        self.setDisplaysToSelectedSpectrum()
+        self.spectrumWidget.addText(text)
+        self.setDisplaysToFocusedSpectra()
 
     def setSpectrumViewsDown(self):
         """Change the focused spectra to the next spectrum in the group."""
-        if len(self.spectrumWidget.getSpectra()) < 1:
+        if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
-        if len(self.spectrumWidget.listWidget.getTexts()) > 1:
-            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[-1]
+        if len(self.spectrumWidget.getSpectra()) > 1:
+            text = self.spectrumWidget.getSpectra()[0].pid
+        elif len(self.spectrumWidget.getSpectra()) < 1:
+            text = self.spectrumGroupWidget.getSpectra()[0].pid
         else:
-            currentIndex = self.spectrumWidget.pulldownList.getItemIndex(self.currentSelectedSpectrum)
-            if currentIndex == len(self.spectrumWidget.pulldownList.texts) - 1:
-                targetIndex = 1
+            currentIndex = self.spectrumGroupWidget.getSpectra().index(self.spectrumWidget.getSpectra()[0])
+            if currentIndex == len(self.spectrumGroupWidget.getSpectra()) - 1:
+                text = ALL
             else:
-                targetIndex = currentIndex + 1
-            self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+                text = self.spectrumGroupWidget.getSpectra()[currentIndex + 1].pid
         self.spectrumWidget.listWidget.clear()
-        self.spectrumWidget.addText(self.currentSelectedSpectrum)
-        self.setDisplaysToSelectedSpectrum()
+        self.spectrumWidget.addText(text)
+        self.setDisplaysToFocusedSpectra()
 
-    def setSpectrumViewsToSpectrum(self, spectrumPid):
+    def setSpectrumViewsToSpectra(self, spectra):
         """Change the focused spectra to the given spectrum pid."""
         if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
-        targetIndex = self.spectrumWidget.pulldownList.getItemIndex(spectrumPid)
-        self.currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
+        spectra = [spectrum for spectrum in spectra if spectrum in self.spectrumGroupWidget.getSpectra()]
         self.spectrumWidget.listWidget.clear()
-        self.spectrumWidget.addText(self.currentSelectedSpectrum)
-        self.setDisplaysToSelectedSpectrum()
+        for spectrum in spectra:
+            self.spectrumWidget.addText(spectrum.pid)
 
-    def setSpectrumViewsToSpectra(self, spectrumPids):
-        """Change the focused spectra to the given spectrum pid."""
-        if len(self.spectrumGroupWidget.getSpectra()) < 1:
-            return
-        self.spectrumWidget.listWidget.clear()
-        for spectrumPid in spectrumPids:
-            targetIndex = self.spectrumWidget.pulldownList.getItemIndex(spectrumPid)
-            currentSelectedSpectrum = self.spectrumWidget.pulldownList.texts[targetIndex]
-            self.spectrumWidget.addText(currentSelectedSpectrum)
-
-    def setDisplaysToSelectedSpectrum(self):
+    def setDisplaysToFocusedSpectra(self):
         """
         Iterates through the spectrum displays.
         Sets the biosample spectrum and the related sum spectrum to visible if it is also in the spectrumWidget.
@@ -1892,13 +1881,12 @@ class ProfileByReferenceModule(CcpnModule):
             Fits in the order of the max candidate scores, from highest to lowest.
             Performs a single scale fit after all multiplets have been fit.
             """
-            spectrumWidgetTexts = self.spectrumWidget.getTexts()
+            # Need to define expSpectra here because the widget changes during the iteration.
+            expSpectra = self.spectrumWidget.getSpectra()
             with progressHandler(title='Loading',
                                  maximum=1000,
                                  text=f'Fitting All Multiplets',
                                  hideCancelButton=True) as progress:
-                # Need to define expSpectra here because the widget changes during the iteration.
-                expSpectra = self.spectrumWidget.getSpectra()
                 progressFragVal1 = math.floor(1 / len(expSpectra) * 1000)
                 for specNum, expSpec in enumerate(expSpectra):
                     specProgressVal = int(specNum / len(expSpectra) * 1000)
@@ -1912,8 +1900,7 @@ class ProfileByReferenceModule(CcpnModule):
                         candidates = self._getMultipletPositionCandidates(frame, multipletIndex, expSpec)
                         self._autoFitMultipletChemicalShift(frame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal2)
                     self._autoFitSimulatedSpectrumScale(frame, expSpec)
-            self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
-
+            self.setSpectrumViewsToSpectra(expSpectra)
 
         def saveFocused():
             self._saveFocused(frame)
@@ -2251,13 +2238,12 @@ class ProfileByReferenceModule(CcpnModule):
             self.project.application.current.strip.navigateToPosition([target])
 
         def autoFitMultiplet():
-            spectrumWidgetTexts = self.spectrumWidget.getTexts()
+            # Need to define expSpectra here because the widget changes during the iteration.
+            expSpectra = self.spectrumWidget.getSpectra()
             with progressHandler(title='Loading',
                                  maximum=100,
                                  text=f'Fitting Multiplet {index}',
                                  hideCancelButton=True) as progress:
-                # Need to define expSpectra here because the widget changes during the iteration.
-                expSpectra = self.spectrumWidget.getSpectra()
                 progressFragVal = math.floor(1/len(expSpectra) * 100)
                 for specNum, expSpec in enumerate(expSpectra):
                     progressVal = int(specNum / len(expSpectra) * 100)
@@ -2265,7 +2251,7 @@ class ProfileByReferenceModule(CcpnModule):
                     candidates = self._getMultipletPositionCandidates(tabFrame, index, expSpec)
                     self._autoFitMultipletChemicalShift(tabFrame, index, expSpec, candidates, progress, progressVal, progressFragVal)
                     self._autoFitMultipletScale(tabFrame, expSpec, index)
-            self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
+            self.setSpectrumViewsToSpectra(expSpectra)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2314,7 +2300,6 @@ class ProfileByReferenceModule(CcpnModule):
         Sorts the simulated references by best candidate multiplet.
         Fits all multiplets of a simulated references before moving on.
         """
-        spectrumWidgetTexts = self.spectrumWidget.getTexts()
         expSpectra = self.spectrumWidget.getSpectra()
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         tabFrameRange = range(self._specParamTabsWidget.count())
@@ -2345,7 +2330,7 @@ class ProfileByReferenceModule(CcpnModule):
                         candidates = self._getMultipletPositionCandidates(tabFrame, multipletIndex, expSpec)
                         self._autoFitMultipletChemicalShift(tabFrame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal3)
                     self._autoFitSimulatedSpectrumScale(tabFrame, expSpec)
-        self.setSpectrumViewsToSpectra(spectrumWidgetTexts)
+        self.setSpectrumViewsToSpectra(expSpectra)
 
     def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressVal=0, progressFragVal=None):
         """
@@ -2361,7 +2346,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Set up the progress bar popup.
         # Iterate through each spectrum that is currently focussed.
         # Set the focused spectrum.
-        self.setSpectrumViewsToSpectrum(expSpec.pid)
+        self.setSpectrumViewsToSpectra([expSpec])
         # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
         multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
         spectrumScale = self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
