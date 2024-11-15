@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-15 14:44:54 +0000 (Fri, November 15, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-15 17:19:34 +0000 (Fri, November 15, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -198,6 +198,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.unsavedChangesCoordinates = [] # List of tuples [(simulatedSpectrumId, spectrumId, columnTitle, substanceName)}
         self.firstCallStatus = True
         self.callBackSuppression = False
+        self.spectrumWidgetCallbackSuppression = False # Context boolean to prevent new sum spectra from triggering the spectrumWidget callback.
 
         # Open the spectrum group editor popup if no spectrum groups are made.
         if len(self.project.spectrumGroups) < 1:
@@ -917,8 +918,42 @@ class ProfileByReferenceModule(CcpnModule):
         """
         Callback for changing the contents of the Focused Spectrum widget.
         """
+        if self.spectrumWidgetCallbackSuppression:
+            return
+        self.spectrumWidgetCallbackSuppression = True
         if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
+        # Create sum and sub spectra for any spectra that don't have any yet.
+        sumlessSpectra = [spectrum for spectrum in self.spectrumWidget.getSpectra() if spectrum.pid not in self.sumSpectra.keys()]
+        if len(sumlessSpectra) > 0 and len(self._specParamTabsWidget.tabs) > 0:
+            with rebuildSidebar():
+                with progressHandler(title='Loading',
+                                     maximum=len(sumlessSpectra),
+                                     text='Building Sum and Subtraction Spectra',
+                                     hideCancelButton=True) as progress:
+                    for specNum, spectrum in enumerate(sumlessSpectra):
+                        self._createSumandSubSpectrum(spectrum)
+                        progress.setValue(specNum)
+                        # Add the arrays to the record
+                        for tab in self._specParamTabsWidget.tabs:
+                            simulatedSpectrum = tab.simulatedSpectrum
+                            initialWidth = simulatedSpectrum.widthScale
+                            initialScale = simulatedSpectrum.spectrum.scale
+                            scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
+                            simulatedSpectrum.widthScale = self.defaultLineWidths[spectrum.pid]
+                            simulatedSpectrum.setSpectrumLineshape()
+                            simulatedSpectrum.spectrum.scale = 10**(scaleValue)
+                            self._addToArraysRecord(spectrum.pid, tab.simulatedSpectrumId)
+                            # Add the intensities to the current record
+                            tab.currentIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
+                            # Establish the backup intensities.
+                            tab.backupIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
+                            # Add the appropriate values to the active record data frame
+                            self._addToActiveRecordDataFrame(tab, spectrum.pid, scaleValue, float(tab.simulatedSpectrum.referenceOffset), self.defaultLineWidths[spectrum.pid])
+                            simulatedSpectrum.widthScale = initialWidth
+                            simulatedSpectrum.setSpectrumLineshape()
+                            simulatedSpectrum.spectrum.scale = initialScale
+                        self._refreshSumAndSubSpectrum(spectrum)
         self.setDisplaysToFocusedSpectra()
         self._setTabGuiToSelectedSpectrum()
         # Set the tooltips for the tabFrames.
@@ -929,6 +964,7 @@ class ProfileByReferenceModule(CcpnModule):
             tabFrame.fitSubstanceButton.setToolTip(f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
             self._fitAllSimulationsButton.setToolTip(f'Fit all active simulations for {str(self.spectrumWidget.getSpectra())}')
             self._updateTabButtonsStatus(tabFrame)
+        self.spectrumWidgetCallbackSuppression = False
 
     def setSpectrumViewsUp(self):
         """Change the focused spectra to the previous spectrum in the group."""
