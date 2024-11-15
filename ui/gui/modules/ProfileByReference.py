@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-15 13:36:11 +0000 (Fri, November 15, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-15 14:44:54 +0000 (Fri, November 15, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -1669,6 +1669,9 @@ class ProfileByReferenceModule(CcpnModule):
             self.sumSpectraArrays[specPid] = self.sumSpectraArrays.pop(oldPid)
             self.sumSpectra[specPid].spectrum.rename(f'{specName}_profile_sum')
             self.subSpectra[specPid].spectrum.rename(f'{specName}_profile_subtraction')
+        # Fix keys in the default widths dictionary.
+        if oldPid in self.defaultLineWidths.keys():
+            self.defaultLineWidths[specPid] = self.defaultLineWidths.pop(oldPid)
         # Fix cells in the temporary profile table if it is built yet.
         if self.activeRecordDataFrame is not None:
             if oldPid in self.activeRecordDataFrame['spectrum'].to_list():
