@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-15 18:19:24 +0000 (Fri, November 15, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-22 10:37:52 +0000 (Fri, November 22, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -130,7 +130,7 @@ help = {'SpectrumGroup'         : 'Select spectrum group',
         'PeakWidth'             : 'Set the simulated spectrum peak width',
         'MultipletMultiSelect'  : 'Multiselect multiplet',
         'MultipletChemicalShift': 'Multiplet chemical shift',
-        'Reset'                 : 'Reset the multiplet to its original chemical shift',
+        'Reset'                 : 'Reset the multiplet chemical shift to the database value',
         'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
         'AutoFit'               : 'Auto-Fit the chemical shift of the multiplet.',
         'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance simulation',
