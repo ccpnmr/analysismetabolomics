@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-22 11:03:16 +0000 (Fri, November 22, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-22 13:45:45 +0000 (Fri, November 22, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -192,7 +192,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.subSpectra = OD()
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
-        self.defaultLineWidthRegion = (0.05, -0.05)
+        self.defaultLineWidthRegion = (0.1, -0.1)
         self.profileTable = None
         self.simulationsInProfileTable = None
         self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns)) # Data frame to store the data of active simulations. Has the same structure as profile table.
@@ -263,11 +263,6 @@ class ProfileByReferenceModule(CcpnModule):
                                                                grid=(0, 0),
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
-        self.spectrumGroupWidget.listWidget.addItem(ALL)
-        spText = list(dict.fromkeys([sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]])) if self.expSpectrumGroups is not None else []
-        self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
-        self.spectrumWidget.listWidget.addItem(ALL)
-        self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
         self.spectrumWidgets.setMinimumHeight(sum([w.height() for w in self.spectrumWidget._widgets]) + 5)
 
         self.spectrumViewNavigationFrame = Widget(self.spectrumWidgetsRight,
@@ -438,7 +433,6 @@ class ProfileByReferenceModule(CcpnModule):
                grid=(0, 0))
         self._fitAllSimulationsButton = Button(self._specParamButtonsWidget,
                                                text='Fit All Simulations',
-                                               tipText=f'Fit all multiplets of all active substances for {str(self.spectrumWidget.getSpectra())}',
                                                callback=self._autoFitAllActiveSubstances,
                                                grid=(1, 2),
                                                fixedWidth=130,
@@ -529,8 +523,14 @@ class ProfileByReferenceModule(CcpnModule):
                                            enabled=True,
                                            hAlign='r')
 
-        # Search for a display with everything in. Create one if it can't be found.
         # Needs to be done after other widgets have been built.
+        # Populate the spectrum and spectrum group widgets
+        self.spectrumGroupWidget.listWidget.addItem(ALL)
+        spText = list(dict.fromkeys([sp.pid for sp in [sp for sg in self.expSpectrumGroups for sp in sg.spectra]])) if self.expSpectrumGroups is not None else []
+        self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
+        self.spectrumWidget.listWidget.addItem(ALL)
+        self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
+        # Search for a display with everything in. Create one if it can't be found.
         suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if all([spec in [specView.spectrum for specView in specDisplay.spectrumViews] for spec in self.spectrumGroupWidget.getSpectra()])]
         if len(suitableSpecDisplays) < 1 and len(self.spectrumGroupWidget.getSpectra()) > 0:
             display = self.mainWindow.newSpectrumDisplay(self.spectrumGroupWidget.getSpectra(),
@@ -550,15 +550,30 @@ class ProfileByReferenceModule(CcpnModule):
                          onceOnly=True,
                          callback=self._specNameChange)
         self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='Spectrum',
+                         onceOnly=True,
+                         callback=self._spectrumDeleted)
+        self.setNotifier(self.project,
                          [Notifier.RENAME],
                          targetName='SpectrumGroup',
                          onceOnly=True,
                          callback=self._specGroupNameChange)
         self.setNotifier(self.project,
-                         [Notifier.DELETE],
-                         targetName='Spectrum',
+                         [Notifier.CREATE],
+                         targetName='SpectrumGroup',
                          onceOnly=True,
-                         callback=self._spectrumDeleted)
+                         callback=self._specGroupCreated)
+        self.setNotifier(self.project,
+                         [Notifier.CHANGE],
+                         targetName='SpectrumGroup',
+                         onceOnly=True,
+                         callback=self._specGroupChanged)
+        self.setNotifier(self.project,
+                         [Notifier.DELETE],
+                         targetName='SpectrumGroup',
+                         onceOnly=True,
+                         callback=self._specGroupDeleted)
         self.setNotifier(self.project,
                          [Notifier.CREATE],
                          targetName='SpectrumDisplay',
@@ -912,25 +927,8 @@ class ProfileByReferenceModule(CcpnModule):
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
         self.setDisplaysToFocusedSpectra()
-        # Force the spectrum widget to fire its callback if it only contains ALL
-        if ALL in self.spectrumWidget.getTexts():
-            self._spectrumWidgetChanged()
-
-    def _importProfile(self):
-        """Placeholder method for when importing profile tables becomes available."""
-        pass
-
-    def _spectrumWidgetChanged(self, data=None):
-        """
-        Callback for changing the contents of the Focused Spectrum widget.
-        """
-        if self.spectrumWidgetCallbackSuppression:
-            return
-        self.spectrumWidgetCallbackSuppression = True
-        if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
-            showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         # Create sum and sub spectra for any spectra that don't have any yet.
-        sumlessSpectra = [spectrum for spectrum in self.spectrumWidget.getSpectra() if spectrum.pid not in self.sumSpectra.keys()]
+        sumlessSpectra = [spectrum for spectrum in self.spectrumGroupWidget.getSpectra() if spectrum.pid not in self.sumSpectra.keys()]
         if len(sumlessSpectra) > 0 and len(self._specParamTabsWidget.tabs) > 0:
             with rebuildSidebar():
                 with progressHandler(title='Loading',
@@ -938,6 +936,9 @@ class ProfileByReferenceModule(CcpnModule):
                                      text='Building Sum and Subtraction Spectra',
                                      hideCancelButton=True) as progress:
                     for specNum, spectrum in enumerate(sumlessSpectra):
+                        if spectrum.pid not in self.defaultLineWidths.keys():
+                            region = (max(self.defaultLineWidthRegion), min(self.defaultLineWidthRegion))
+                            self.defaultLineWidths[spectrum.pid] = self._getSpectrumLineWidth(spectrum, region)
                         self._createSumandSubSpectrum(spectrum)
                         progress.setValue(specNum)
                         # Add the arrays to the record
@@ -960,6 +961,23 @@ class ProfileByReferenceModule(CcpnModule):
                             simulatedSpectrum.setSpectrumLineshape()
                             simulatedSpectrum.spectrum.scale = initialScale
                         self._refreshSumAndSubSpectrum(spectrum)
+        # Force the spectrum widget to fire its callback.
+        self._spectrumWidgetChanged()
+
+
+    def _importProfile(self):
+        """Placeholder method for when importing profile tables becomes available."""
+        pass
+
+    def _spectrumWidgetChanged(self, data=None):
+        """
+        Callback for changing the contents of the Focused Spectrum widget.
+        """
+        if self.spectrumWidgetCallbackSuppression:
+            return
+        self.spectrumWidgetCallbackSuppression = True
+        if len(set([round(spectrum.spectrometerFrequencies[0] / 10) * 10 for spectrum in self.spectrumWidget.getSpectra()])) > 1:
+            showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         self.setDisplaysToFocusedSpectra()
         self._setTabGuiToSelectedSpectrum()
         # Set the tooltips for the tabFrames.
@@ -1771,6 +1789,26 @@ class ProfileByReferenceModule(CcpnModule):
                     self.profileTable.data.at[index, 'spectrum_groups'] = [sgpid if sgpid != oldPid else specGroupPid for sgpid in row['spectrum_groups']]
             self.profileTableWidget.updateDf(self.profileTable.data)
             self._refreshSimplifiedResultsTable()
+
+    def _specGroupCreated(self, data):
+        """
+        This cllback ensures spectrum-group related changes happen if a spectrum group is created.
+        Particularly for generating sum and sub spectra if a new group is made.
+        """
+        if data['object'] in self.spectrumGroupWidget.getSpectrumGroups():
+            self._spectrumGroupWidgetChanged()
+
+    def _specGroupChanged(self, data):
+        """
+        This cllback ensures spectrum-group related changes happen if a spectrum group is modified.
+        Particularly for generating sum and sub spectra if a new spectrum is added to a group.
+        """
+        if data['object'] in self.spectrumGroupWidget.getSpectrumGroups():
+            self._spectrumGroupWidgetChanged()
+
+    def _specGroupDeleted(self, data):
+        """Placeholder callback for if a spectrum group is deleted."""
+        pass
 
     def _spectrumDeleted(self, data):
         """This callback cleans up any simulated spectra if their spectrum is deleted from the project."""
@@ -2858,7 +2896,7 @@ class ProfileByReferenceModule(CcpnModule):
         if self._defaultLineWidthsRegionRecordWidget.text() != '':
             self.defaultLineWidthRegion = tuple(float(x) for x in self._defaultLineWidthsRegionRecordWidget.text().strip('()').split(','))
         else:
-            self.defaultLineWidthRegion = (0.05, -0.05)
+            self.defaultLineWidthRegion = (0.1, -0.1)
             self._defaultLineWidthsRegionRecordWidget.setText(str(self.defaultLineWidthRegion))
         if self._defaultLineWidthsRecordWidget.text() != '':
             try:
@@ -3529,6 +3567,7 @@ class DefaultWidthPopup(CcpnDialog):
                         'glucose (5.24ppm)': (5.3, 5.2),
                         'chloroform (7.26ppm)': (7.3, 7.2),
                         'formic_acid (8.0ppm)': (8.1, 7.9)}
+        self.regionToExport = self.pbr.defaultLineWidthRegion
         referenceRegionFrame = Widget(self,
                                       setLayout=True,
                                       grid=(0, 0))
@@ -3550,7 +3589,7 @@ class DefaultWidthPopup(CcpnDialog):
                                             grid=(1, 1))
         self.regionSpinbox1 = DoubleSpinBox(customRegionSpinboxesFrame,
                                             grid=(0, 2),
-                                            value=self.pbr.defaultLineWidthRegion[0],
+                                            value=self.regionToExport[0],
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
@@ -3558,7 +3597,7 @@ class DefaultWidthPopup(CcpnDialog):
                                             suffix='ppm')
         self.regionSpinbox2 = DoubleSpinBox(customRegionSpinboxesFrame,
                                             grid=(0, 1),
-                                            value=self.pbr.defaultLineWidthRegion[1],
+                                            value=self.regionToExport[1],
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
@@ -3630,19 +3669,21 @@ class DefaultWidthPopup(CcpnDialog):
         for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
             width = self.pbr._getSpectrumLineWidth(spectrum, region)
             self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
+        self.regionToExport = region
 
     def reestimateWidthViaCustom(self):
         region = (max([self.regionSpinbox1.value(), self.regionSpinbox2.value()]), min([self.regionSpinbox1.value(), self.regionSpinbox2.value()]))
         for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
             width = self.pbr._getSpectrumLineWidth(spectrum, region)
             self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
+        self.regionToExport = region
 
     def applyDefaultWidths(self):
         for key, spinBox in self.widthSpinboxes.items():
             self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
-        self.pbr.defaultLineWidthRegion = (self.regionSpinbox1.value(), self.regionSpinbox2.value())
         self.pbr._defaultLineWidthsRecordWidget.setText(str(self.pbr.defaultLineWidths))
-        self.pbr._defaultLineWidthsRegionRecordWidget.setText(str((self.regionSpinbox1.value(), self.regionSpinbox2.value())))
+        self.pbr.defaultLineWidthRegion = self.regionToExport
+        self.pbr._defaultLineWidthsRegionRecordWidget.setText(str(self.regionToExport))
         self.accept()
 
 
