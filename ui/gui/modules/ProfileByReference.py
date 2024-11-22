@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-22 10:37:52 +0000 (Fri, November 22, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-22 11:03:16 +0000 (Fri, November 22, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -192,6 +192,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.subSpectra = OD()
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
+        self.defaultLineWidthRegion = (0.05, -0.05)
         self.profileTable = None
         self.simulationsInProfileTable = None
         self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns)) # Data frame to store the data of active simulations. Has the same structure as profile table.
@@ -697,6 +698,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._activeSimulationsRecordWidget.hide()
         self._defaultLineWidthsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
         self._defaultLineWidthsRecordWidget.hide()
+        self._defaultLineWidthsRegionRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
+        self._defaultLineWidthsRegionRecordWidget.hide()
 
     ##############################
     # Settings Widgets callbacks #
@@ -2852,6 +2855,11 @@ class ProfileByReferenceModule(CcpnModule):
                     self.sumSpectraArrays[key][subKey] = listArrays[key][subKey]
         self.project = self.mainWindow.project
         # Reassign the default line widths.
+        if self._defaultLineWidthsRegionRecordWidget.text() != '':
+            self.defaultLineWidthRegion = tuple(float(x) for x in self._defaultLineWidthsRegionRecordWidget.text().strip('()').split(','))
+        else:
+            self.defaultLineWidthRegion = (0.05, -0.05)
+            self._defaultLineWidthsRegionRecordWidget.setText(str(self.defaultLineWidthRegion))
         if self._defaultLineWidthsRecordWidget.text() != '':
             try:
                 import ast
@@ -3542,7 +3550,7 @@ class DefaultWidthPopup(CcpnDialog):
                                             grid=(1, 1))
         self.regionSpinbox1 = DoubleSpinBox(customRegionSpinboxesFrame,
                                             grid=(0, 2),
-                                            value=0.05,
+                                            value=self.pbr.defaultLineWidthRegion[0],
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
@@ -3550,7 +3558,7 @@ class DefaultWidthPopup(CcpnDialog):
                                             suffix='ppm')
         self.regionSpinbox2 = DoubleSpinBox(customRegionSpinboxesFrame,
                                             grid=(0, 1),
-                                            value=-0.05,
+                                            value=self.pbr.defaultLineWidthRegion[1],
                                             decimals=4,
                                             step=0.0001,
                                             min=-10,
@@ -3632,7 +3640,9 @@ class DefaultWidthPopup(CcpnDialog):
     def applyDefaultWidths(self):
         for key, spinBox in self.widthSpinboxes.items():
             self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
+        self.pbr.defaultLineWidthRegion = (self.regionSpinbox1.value(), self.regionSpinbox2.value())
         self.pbr._defaultLineWidthsRecordWidget.setText(str(self.pbr.defaultLineWidths))
+        self.pbr._defaultLineWidthsRegionRecordWidget.setText(str((self.regionSpinbox1.value(), self.regionSpinbox2.value())))
         self.accept()
 
 
