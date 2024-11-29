@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-22 13:45:45 +0000 (Fri, November 22, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-29 11:42:47 +0000 (Fri, November 29, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -951,6 +951,8 @@ class ProfileByReferenceModule(CcpnModule):
                             simulatedSpectrum.setSpectrumLineshape()
                             simulatedSpectrum.spectrum.scale = 10**(scaleValue)
                             self._addToArraysRecord(spectrum.pid, tab.simulatedSpectrumId)
+                            # Add a value to the unsavedChanges dict
+                            tab.unsavedChanges[spectrum.pid] = True
                             # Add the intensities to the current record
                             tab.currentIntensities[spectrum.pid] = simulatedSpectrum.spectrum.intensities
                             # Establish the backup intensities.
