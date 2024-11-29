@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-29 11:42:47 +0000 (Fri, November 29, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-29 12:01:38 +0000 (Fri, November 29, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -923,6 +923,9 @@ class ProfileByReferenceModule(CcpnModule):
         """
         Callback for the spectrum group widget in settings.
         """
+        # Suppress spectrumWidget callback until this method is done.
+        # This is apparently necessary to stop the spectrumWidget callback in Windows OS.
+        self.spectrumWidgetCallbackSuppression = True
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
         self.spectrumWidget.removeTexts([sp.pid for sp in self.spectrumWidget.getSpectra() if sp.pid not in spectrumPids])
@@ -964,6 +967,7 @@ class ProfileByReferenceModule(CcpnModule):
                             simulatedSpectrum.spectrum.scale = initialScale
                         self._refreshSumAndSubSpectrum(spectrum)
         # Force the spectrum widget to fire its callback.
+        self.spectrumWidgetCallbackSuppression = False
         self._spectrumWidgetChanged()
 
 
