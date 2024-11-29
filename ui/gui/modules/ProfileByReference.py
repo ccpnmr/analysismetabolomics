@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-29 12:01:38 +0000 (Fri, November 29, 2024) $"
+__dateModified__ = "$dateModified: 2024-11-29 12:59:24 +0000 (Fri, November 29, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -932,13 +932,15 @@ class ProfileByReferenceModule(CcpnModule):
         self.setDisplaysToFocusedSpectra()
         # Create sum and sub spectra for any spectra that don't have any yet.
         sumlessSpectra = [spectrum for spectrum in self.spectrumGroupWidget.getSpectra() if spectrum.pid not in self.sumSpectra.keys()]
-        if len(sumlessSpectra) > 0 and len(self._specParamTabsWidget.tabs) > 0:
+        if len(sumlessSpectra) > 0 and not (len(self._specParamTabsWidget.tabs) == 0 and self.simulationsInProfileTable.data.empty):
             with rebuildSidebar():
                 with progressHandler(title='Loading',
                                      maximum=len(sumlessSpectra),
                                      text='Building Sum and Subtraction Spectra',
                                      hideCancelButton=True) as progress:
                     for specNum, spectrum in enumerate(sumlessSpectra):
+                        for display in self.displaysWidget.getDisplays():
+                            display.displaySpectrum(spectrum=spectrum)
                         if spectrum.pid not in self.defaultLineWidths.keys():
                             region = (max(self.defaultLineWidthRegion), min(self.defaultLineWidthRegion))
                             self.defaultLineWidths[spectrum.pid] = self._getSpectrumLineWidth(spectrum, region)
@@ -1798,7 +1800,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _specGroupCreated(self, data):
         """
-        This cllback ensures spectrum-group related changes happen if a spectrum group is created.
+        This callback ensures spectrum-group related changes happen if a spectrum group is created.
         Particularly for generating sum and sub spectra if a new group is made.
         """
         if data['object'] in self.spectrumGroupWidget.getSpectrumGroups():
