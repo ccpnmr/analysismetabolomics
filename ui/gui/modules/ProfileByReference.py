@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-29 17:25:45 +0000 (Fri, November 29, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-03 13:49:46 +0000 (Tue, December 03, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -893,7 +893,7 @@ class ProfileByReferenceModule(CcpnModule):
         if not saveChanges:
             # Update the baseline of the sum spectra if the closed tab was saved.
             if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
-                self._revert(frame, 'all')
+                self._revert(tabFrame, 'all')
             else:
                 self._removeFromAllSpectraArraysRecord(tabFrame.simulatedSpectrumId)
             self._refreshAllSumSpectra()
@@ -1680,7 +1680,7 @@ class ProfileByReferenceModule(CcpnModule):
     def _revertEverything(self):
         for tabFrame in self._specParamTabsWidget.tabs:
             if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
-                self._revert(frame, 'all')
+                self._revert(tabFrame, 'all')
 
     def _revertSimSpecToRecord(self, tabFrame, spectrumPid):
         """
