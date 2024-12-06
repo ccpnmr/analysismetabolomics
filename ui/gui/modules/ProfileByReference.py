@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-06 12:15:43 +0000 (Fri, December 06, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-06 14:16:13 +0000 (Fri, December 06, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -1038,14 +1038,18 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumWidget.addText(text)
         self.setDisplaysToFocusedSpectra()
 
-    def setSpectrumViewsToSpectra(self, spectra):
-        """Change the focused spectra to the given spectrum pid."""
+    def setSpectrumViewsToSpectra(self, spectra, allowAllConversion=True):
+        """Change the focused spectra to the given spectra."""
         if len(self.spectrumGroupWidget.getSpectra()) < 1:
             return
         spectra = [spectrum for spectrum in spectra if spectrum in self.spectrumGroupWidget.getSpectra()]
         self.spectrumWidget.listWidget.clear()
-        for spectrum in spectra:
-            self.spectrumWidget.addText(spectrum.pid)
+        # Put ALL if the spectra to include is the same as all possible spectra.
+        if spectra == list(dict.fromkeys([sp for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra])) and allowAllConversion:
+            self.spectrumWidget.addText(ALL)
+        else:
+            for spectrum in spectra:
+                self.spectrumWidget.addText(spectrum.pid)
 
     def setDisplaysToFocusedSpectra(self):
         """
