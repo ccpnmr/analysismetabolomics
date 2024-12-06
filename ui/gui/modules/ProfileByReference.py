@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-06 14:16:13 +0000 (Fri, December 06, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-06 14:50:29 +0000 (Fri, December 06, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -3024,20 +3024,23 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
 
-    # def _objRenamedCallback(self, data):
-    #     self._spectrumDisplayRenamed(data)
-    #
-    # def _spectrumDisplayRenamed(self, dataDict, **kwargs):
-    #     # This method has been implemented only because
-    #     # oldPid argument in data is not yet available for SpectrumDisplay
-    #     obj = dataDict.get(Notifier.OBJECT)
-    #     currentTexts = self.getTexts()
-    #     toRemoveTexts = []
-    #     for i in currentTexts:
-    #         if i not in self.standardListItems and not self.application.getByGid(i):
-    #             toRemoveTexts.append(i)
-    #     self.removeTexts(toRemoveTexts)
-    #     self.addText(obj.pid)
+    def _addToListWidget(self, item):
+        """Callback for Pulldown, adding the selcted item to the listWidget"""
+
+        if item is not None and self.pulldownList.getSelectedIndex() != 0:
+            # Replace all values if ALL is being added.
+            if item == ALL:
+                self.listWidget.clear()
+            # Replace the ALL if another value is being added.
+            elif ALL in self.listWidget.getTexts():
+                self.listWidget.clear()
+            self.addText(item)
+
+        # reset to first > select-to-add < entry
+        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
+            self.pulldownList.setIndex(0)
+        if self.pulldownListAdditionalCallback:
+            self.pulldownListAdditionalCallback()
 
 
 class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
@@ -3084,6 +3087,24 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
             ll += [obj.pid for obj in objects]
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
+
+    def _addToListWidget(self, item):
+        """Callback for Pulldown, adding the selcted item to the listWidget"""
+
+        if item is not None and self.pulldownList.getSelectedIndex() != 0:
+            # Replace all values if ALL is being added.
+            if item == ALL:
+                self.listWidget.clear()
+            # Replace the ALL if another value is being added.
+            elif ALL in self.listWidget.getTexts():
+                self.listWidget.clear()
+            self.addText(item)
+
+        # reset to first > select-to-add < entry
+        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
+            self.pulldownList.setIndex(0)
+        if self.pulldownListAdditionalCallback:
+            self.pulldownListAdditionalCallback()
 
 class MultiPathCompoundWidget(CompoundBaseWidget):
     """
