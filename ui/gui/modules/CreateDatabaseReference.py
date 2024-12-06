@@ -449,6 +449,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # Prepare special data for post modification of the NefIo data block
             spectrumType = frame.simType
             fileType = None
+            ssMatrixdf = None
             if frame.simulatedSpectrum.ssm is not None:
                 columns = [f'multiplet_{i}' for i in range(len(frame.simulatedSpectrum.ssm))]
                 ssMatrixdf = pd.DataFrame(frame.simulatedSpectrum.ssm, columns=columns)
