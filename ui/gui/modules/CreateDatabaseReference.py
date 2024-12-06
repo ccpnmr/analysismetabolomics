@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-11-08 19:30:35 +0000 (Fri, November 08, 2024) $"
-__version__ = "$Revision: 3.2.7 $"
+__dateModified__ = "$dateModified: 2024-12-06 09:23:55 +0000 (Fri, December 06, 2024) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -440,6 +440,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # Prepare special data for post modification of the NefIo data block
             spectrumType = frame.simType
             fileType = None
+            ssMatrixdf = None
             if frame.simulatedSpectrum.ssm is not None:
                 columns = [f'multiplet_{i}' for i in range(len(frame.simulatedSpectrum.ssm))]
                 ssMatrixdf = pd.DataFrame(frame.simulatedSpectrum.ssm, columns=columns)
