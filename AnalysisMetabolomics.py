@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-28 13:09:16 +0000 (Mon, October 28, 2024) $"
-__version__ = "$Revision: 3.2.7 $"
+__dateModified__ = "$dateModified: 2024-12-12 11:01:45 +0000 (Thu, December 12, 2024) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -95,9 +95,9 @@ class Metabolomics(Assign):
             self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
             if self.ui.mainWindow.project.isTemporary:
                 return
-        if len(self.ui.mainWindow.project.spectrumGroups) < 1:
-            dialog = showOkCancel('Create a Spectrum Group',
-                                  'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
+        if len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) < 1:
+            dialog = showInfo('Create a Spectrum Group',
+                              'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
             if not dialog:
                 return
         showInfo('Info',
