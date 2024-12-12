@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-12 11:01:45 +0000 (Thu, December 12, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-12 19:49:48 +0000 (Thu, December 12, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -531,7 +531,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                          stripDirection='Y',
                                                          position='right',
                                                          relativeTo=None)
-            display.rename('PBR_Spectrum_Display')
+            display.renameModule('PBR_Spectrum_Display')
             self.displaysWidget.listWidget.addItem(display.pid)
         elif len(suitableSpecDisplays) > 0 and len(self.spectrumGroupWidget.getSpectra()) > 0:
             self.displaysWidget.listWidget.addItem(suitableSpecDisplays[0].pid)

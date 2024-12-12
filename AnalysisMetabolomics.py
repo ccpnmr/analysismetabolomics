@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-12 11:01:45 +0000 (Thu, December 12, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-12 19:49:48 +0000 (Thu, December 12, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -89,16 +89,24 @@ class Metabolomics(Assign):
         import os
         from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import ProfileByReferenceModule, getNefDatabase
 
+        # Check if the project is saved or prompt the user otherwise.
         if self.ui.mainWindow.project.isTemporary:
             showWarning('Save Project',
                         'Profile By Reference requires a saved project to function.\nPlease save the project or open a previously saved project before using Profile By Reference.')
             self.ui.mainWindow.application.saveProjectAs(newPath=None, overwrite=False)
             if self.ui.mainWindow.project.isTemporary:
                 return
-        if len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) < 1:
-            dialog = showInfo('Create a Spectrum Group',
-                              'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
-            if not dialog:
+        # Check if there are suitable spectrum groups or prompt the user otherwise.
+        from ccpn.ui.gui.popups.SpectrumGroupEditor import SpectrumGroupEditor
+        while len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) < 1:
+            showInfo('Create a Spectrum Group',
+                     'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
+            popup = SpectrumGroupEditor(parent=self.ui.mainWindow, mainWindow=self.ui.mainWindow, editMode=False)
+            val = popup.exec()
+            popup.raise_()
+            if len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) > 1:
+                break
+            elif val == 0:
                 return
         showInfo('Info',
                  'The Profile By Reference module is in beta state, therefore some processes may be slow and have bugs that can effect the quality of data interpretation. As such we recommend regular committing of data to the profile table and saving the project.')
