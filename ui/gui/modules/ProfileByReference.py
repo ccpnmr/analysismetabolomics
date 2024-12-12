@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-06 14:50:29 +0000 (Fri, December 06, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-12 11:01:45 +0000 (Thu, December 12, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -200,13 +200,6 @@ class ProfileByReferenceModule(CcpnModule):
         self.firstCallStatus = True
         self.callBackSuppression = False
         self.spectrumWidgetCallbackSuppression = False # Context boolean to prevent new sum spectra from triggering the spectrumWidget callback.
-
-        # Open the spectrum group editor popup if no spectrum groups are made.
-        if len(self.project.spectrumGroups) < 1:
-            from ccpn.ui.gui.lib.MenuActions import _raiseSpectrumGroupEditorPopup
-            _raiseSpectrumGroupEditorPopup(editMode=False, useNone=True)._execOpenItem(mainWindow)
-            if len(self.project.spectrumGroups) < 1:
-                showInfo('Info', 'ProfileByReference requires at least one spectrum group.\nSimulated spectra will not display until at least one spectrum group is created.')
 
         # Set up main tabs for the two halves of the module.
         self.mainTabsWidget = Tabs(self.mainWidget, setLayout=True, grid=(0, 0))
