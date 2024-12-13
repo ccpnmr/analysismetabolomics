@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-12 19:49:48 +0000 (Thu, December 12, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-13 12:34:41 +0000 (Fri, December 13, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -791,7 +791,11 @@ class ProfileByReferenceModule(CcpnModule):
                 metaboliteName = row['substance'].removesuffix('.metabolite').removeprefix('SU:')
                 if not metaboliteName.startswith('Unknown'):
                     fileData = self.caller.getFileData(metaboliteName)
+                    if fileData is None:
+                        continue
                     data = self.caller.getSpectraData(fileData)
+                    if data is None:
+                        continue
                     tableData = data[list(simulationColumns)]
                     tableData = tableData.loc[tableData['simulation_id'] == row['simulated_spectrum']]
                 else:
@@ -811,6 +815,8 @@ class ProfileByReferenceModule(CcpnModule):
                 # Create a simulation.
                 with rebuildSidebar():
                     simulatedSpectrum = self._setupSimulatedSpectrum(row['simulated_spectrum'], f'{metaboliteName}.nef', None, representativeRealSpec)
+                    if simulatedSpectrum is None:
+                        continue
                 self.simulatedSpectra[row['simulated_spectrum']] = simulatedSpectrum
                 tableData['spectrum_pid'] = simulatedSpectrum.spectrum.pid
                 self.simulationsInProfileTable.data.loc[len(self.simulationsInProfileTable.data)] = tableData.iloc[0]
@@ -1219,6 +1225,9 @@ class ProfileByReferenceModule(CcpnModule):
                 spectrum = self.project.application.get(self.simulationsInProfileTable.data.loc[self.simulationsInProfileTable.data['simulation_id'] == simId, 'spectrum_pid'].tolist()[0])
                 tabFrame = self._restoreSimulatedSpectrumFromSimTable(simId, fileName, spectrum)
                 self._displayWidgetChanged()
+            # Return here if there is an error in loading the simulation.
+            if tabFrame is None:
+                return
             # Add the new spectra to the active displays
             for display in self.displaysWidget.getDisplays():
                 display.displaySpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
@@ -1232,6 +1241,8 @@ class ProfileByReferenceModule(CcpnModule):
         """Generate a new simulated spectrum."""
         fileName = simTableRow['file_name'].iloc[0]
         simulatedSpectrum = self._setupSimulatedSpectrum(spectrumId, fileName)
+        if simulatedSpectrum is None:
+            return None
         tabFrame = self._setUpSimulationTab(spectrumId, simulatedSpectrum, 'database')
         # self._addToAllSpectraArrayRecords(tabFrame.simulatedSpectrumId)
         # Add the intensities to the current intensities record.
@@ -1308,6 +1319,8 @@ class ProfileByReferenceModule(CcpnModule):
         """Recreate the simulated spectrum from its record in the simulationsInProfileTable."""
         # Create a simulation.
         simulatedSpectrum = self._setupSimulatedSpectrum(simId, fileName, spectrum)
+        if simulatedSpectrum is None:
+            return None
         # Set up the tab.
         tabFrame = self._setUpSimulationTab(simId, simulatedSpectrum, 'database', restore=restore)
         for spectrum in self.spectrumGroupWidget.getSpectra():
@@ -1384,15 +1397,33 @@ class ProfileByReferenceModule(CcpnModule):
             origin = 'database'
             sampleId = f'pure_{metaboliteName}'
         frequency = round(self.spectrumGroupWidget.getSpectra()[0].spectrometerFrequencies[0] / 10) * 10
-        # Todo: fix datatype problem if there is no recorded frequency
         if origin != 'unknown_substance':  # Generate a new simulation from the database if it is not an unknown substance.
+            # Series of try-except blocks to properly handle errors in reading from the database.
+            # Read the file.
             fileData = self.caller.getFileData(metaboliteName)
+            if fileData is None:
+                return None
+            # Check for the target simulation.
+            try:
+                multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
+            except Exception as es:
+                getLogger().warning(f'Could not load spectrum parameter data for simulation: {es}')
+                return None
+            # Make the substance object.
+            try:
+                self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{metaboliteName}.metabolite'])
+            except Exception as es:
+                getLogger().warning(f'Could not load substance data for simulation: {es}')
+                return None
+            # Make the sample object.
+            try:
+                self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
+            except Exception as es:
+                getLogger().warning(f'Could not load sample data for simulation: {es}')
+                return None
             simulationType = fileData[simId]['ccpn_spectrum_type']
             if simulationType != 'spin_system' and origin != 'unknown_substance':
                 frequency = round(float(fileData[simId]['nef_spectrum_dimension'].data[0]['spectrometer_frequency']) / 10) * 10
-            self.substance = self.caller.nefReader.load_ccpn_substance(self.project, fileData[f'ccpn_substance_{metaboliteName}.metabolite'])
-            self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleId}'])
-            multiplets, signals, ssm = self.caller.getSimulationData(fileData, simId)
             points = len(realSpec.positions)
             limits = (max(realSpec.positions), min(realSpec.positions))
             simulatedSpectrum = createSimulatedSpectrum(self.project,
@@ -2930,8 +2961,9 @@ class ProfileByReferenceModule(CcpnModule):
             if simId in simIds:
                 fileName = row['file_name']
                 tabFrame = self._restoreSimulatedSpectrumFromSimTable(simId=simId, fileName=fileName, spectrum=spectrum)
-                tabFrame.simulationMetaData = row.drop('spectrum_pid')
-                self._updateTabButtonsStatus(tabFrame)
+                if tabFrame != None:
+                    tabFrame.simulationMetaData = row.drop('spectrum_pid')
+                    self._updateTabButtonsStatus(tabFrame)
         self._refreshAllSumSpectra()
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
