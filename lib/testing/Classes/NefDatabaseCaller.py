@@ -37,6 +37,7 @@ import os
 from ccpn.util.Path import aPath, joinPath
 from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
+from ccpn.util.Logging import getLogger
 
 
 class NefDatabaseCaller:
@@ -181,10 +182,14 @@ class NefDatabaseCaller:
 
     def getFileData(self, substanceName):
         """Gets the data object from a NEF file."""
-        directoryPath = Path(self.metaDataDict[substanceName]['directory_path'])
-        filePath = directoryPath.joinpath(f'{substanceName}.nef')
-        fileData = self.nefReader.getNefData(path=filePath)
-        return fileData
+        try:
+            directoryPath = Path(self.metaDataDict[substanceName]['directory_path'])
+            filePath = directoryPath.joinpath(f'{substanceName}.nef')
+            fileData = self.nefReader.getNefData(path=filePath)
+        except Exception as es:
+            getLogger().warning(f'Could not read NEF file for simulation: {es}')
+        else:
+            return fileData
 
     def getMetaboliteData(self, fileData):
         """Gets the substance save frame."""
