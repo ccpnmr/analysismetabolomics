@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-13 13:06:35 +0000 (Fri, December 13, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-19 16:34:35 +0000 (Thu, December 19, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -131,14 +131,15 @@ help = {'SpectrumGroup'         : 'Select spectrum group',
         'MultipletMultiSelect'  : 'Multiselect multiplet',
         'MultipletChemicalShift': 'Multiplet chemical shift',
         'Reset'                 : 'Reset the multiplet chemical shift to the database value',
-        'NavigateTo'            : 'Set the active spectrum display to the chemical shift of this multiplet',
+        'NavigateTo'            : 'Set the active strip to the chemical shift of this multiplet',
         'AutoFit'               : 'Auto-Fit the chemical shift of the multiplet.',
         'RevertAll'             : 'Revert the profile changes of all selected spectra for this substance simulation',
         'CommitAll'             : 'Commit the profile changes of all selected spectra for this substance simulation',
         'RevertEverything'      : 'Revert the profile changes of all selected spectra for all substance simulations',
         'CommitEverything'      : 'Commit the profile changes of all selected spectra for all substance simulations',
         'LoadProfile'           : 'Load a profile from file; coming soon',
-        'ExportProfile'         : 'Export the simplified profile table to file'
+        'ExportProfile'         : 'Export the simplified profile table to file',
+        'DbDirectoriesRefresh'  : 'Re-check the metadata files for changes'
         }
 simulationColumns = ('simulation_type',
                      'simulation_origin',
@@ -212,13 +213,14 @@ class ProfileByReferenceModule(CcpnModule):
         self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
         self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
 
+        # setup database metabolite tables
+        self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
+        metabolites = self.caller.metaData
         # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPaths)
         self._createNewProfileTable()
         self._createNewSimulationsInProfileTable()
-        # setup database metabolite tables
-        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryWidget.listWidget.getTexts())
-        metabolites = self.caller.metaData
+
 
         if 'DT:metabolites_table' not in [dataTable.pid for dataTable in self.project.dataTables]:
             self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
@@ -606,7 +608,8 @@ class ProfileByReferenceModule(CcpnModule):
                                                                self.mainWindow,
                                                                labelText='Database Directory',
                                                                grid=sGrid,
-                                                               compoundKwds={'fileMode': 'directoryOnly'})
+                                                               compoundKwds={'fileMode': 'directoryOnly'},
+                                                               buttonCallback=self._databaseDirectoryWidgetChanged)
         for item in databaseDirectoryPaths:
             self.databaseDirectoryWidget.listWidget.addItem(item)
         # handle signals when the items in the databseDirectoryWidget have changed
@@ -3165,7 +3168,7 @@ class MultiPathCompoundWidget(CompoundBaseWidget):
     def __init__(self, parent=None, mainWindow=None,
                  showBorder=False, orientation='left',
                  minimumWidths=None, maximumWidths=None, fixedWidths=None,
-                 labelText='', entryText='', callback=None, default=None, editable=True,
+                 labelText='', entryText='', callback=None, buttonCallback=None, default=None, editable=True,
                  sizeAdjustPolicy=None, compoundKwds=None, tipText=None,
                  defaults=None, uniqueList=True, objectName='',
                  **kwds):
@@ -3195,12 +3198,20 @@ class MultiPathCompoundWidget(CompoundBaseWidget):
         self.entry = LineEditButtonDialog(parent=self, textLineEdit=entryText, **compoundKwds)
         self.entry.lineEdit.returnPressed.connect(self.addLineText)
         self._addWidget(self.entry)
-        self.listWidget = ListWidget(parent=self, callback=callback,
+        self.listButtonFrame = Widget(parent=self,
+                                      setLayout=True)
+        self.listWidget = ListWidget(parent=self.listButtonFrame, callback=callback,
                                      objectName=objectName,
+                                     grid=(0, 0),
                                      **(compoundKwds or {}))
+        self.refereshButton = Button(parent=self.listButtonFrame,
+                                     callback=buttonCallback,
+                                     grid=(0,1),
+                                     icon=Icon('icons/update'),
+                                     tipText=help['DbDirectoriesRefresh'])
         # self.listWidget.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self._uniqueList = uniqueList
-        self._addWidget(self.listWidget)
+        self._addWidget(self.listButtonFrame)
 
         if default is not None:
             self.setText(default)
