@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-19 16:34:35 +0000 (Thu, December 19, 2024) $"
+__dateModified__ = "$dateModified: 2024-12-19 16:40:43 +0000 (Thu, December 19, 2024) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -442,7 +442,7 @@ class ProfileByReferenceModule(CcpnModule):
         self._commitEverythingButton = Button(self._specParamButtonsWidget,
                                            text='Commit Everything',
                                            tipText=help['CommitEverything'],
-                                           callback=self._saveEverything,
+                                           callback=self._commitEverything,
                                            grid=(2, 2),
                                            fixedWidth=130)
 
@@ -870,7 +870,7 @@ class ProfileByReferenceModule(CcpnModule):
         # Check if there are any unsaved changes.
         if any(tabFrame.unsavedChanges.values()):
             dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(tabFrame.unsavedChanges.keys())}',
-                                           message='Do you want to save changes to the profile?')
+                                           message='Do you want to commit changes to the profile table?')
             if dialog is None:
                 return
         self._closeTabAction(dialog, tabFrame, index)
@@ -1539,7 +1539,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.unsavedChangesCoordinates.pop(self.unsavedChangesCoordinates.index(coordinate))
         self._colourProfileTables()
 
-    def _saveEverything(self):
+    def _commitEverything(self):
         for tabFrame in self._specParamTabsWidget.tabs:
             self._saveAll(tabFrame)
 
