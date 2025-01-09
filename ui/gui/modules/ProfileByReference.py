@@ -3615,7 +3615,7 @@ class AdvancedProfileModel(_TableModel):
         return False
 
 class AdvancedProfileTable(Table):
-    tableModelClass = AdvancedProfileModel
+    TableModelClass = AdvancedProfileModel
     def addTableMenuOptions(self, menu):
         self.profileTableType = 'Advanced'
         self.rowRemovalMenu = TableRemoveRow(self, True)
