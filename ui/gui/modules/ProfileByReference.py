@@ -7,7 +7,7 @@ This module requires an external NEF database of metabolites to read.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2025"
 __credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Daniel Thompson",
                "Gary S Thompson & Geerten W Vuister")
@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-19 16:40:43 +0000 (Thu, December 19, 2024) $"
+__dateModified__ = "$dateModified: 2025-01-14 15:17:48 +0000 (Tue, January 14, 2025) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -1298,6 +1298,7 @@ class ProfileByReferenceModule(CcpnModule):
                 data[f'multiplet_{i}_center'] = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)][f'multiplet_{i}_center'].iloc[0]
             else:
                 data[f'multiplet_{i}_center'] = multiplet['center']
+        self.activeRecordDataFrame = self.activeRecordDataFrame.reset_index(drop=True)
         self.activeRecordDataFrame.loc[len(self.activeRecordDataFrame)] = data
 
     def _setAllBackupIntensitiesToCurrent(self, tabFrame):
@@ -1513,6 +1514,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _saveFocused(self, tabFrame):
         """Save any changes related to the focused biosample spectra of the tab."""
+        self._checkActiveRecordDataFrame()
         for spectrum in self.spectrumWidget.getSpectra():
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._saveToProfile(tabFrame, spectrum.pid)
@@ -1527,6 +1529,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _saveAll(self, tabFrame):
         """Save any changes related to all biosample spectra of the tab."""
+        self._checkActiveRecordDataFrame()
         for spectrum in self.spectrumGroupWidget.getSpectra():
             if tabFrame.unsavedChanges[spectrum.pid]:
                 self._saveToProfile(tabFrame, spectrum.pid)
@@ -1542,6 +1545,18 @@ class ProfileByReferenceModule(CcpnModule):
     def _commitEverything(self):
         for tabFrame in self._specParamTabsWidget.tabs:
             self._saveAll(tabFrame)
+
+    def _checkActiveRecordDataFrame(self):
+        """Checks the active record data frame and adds any missing rows."""
+        for spectrum in self.spectrumGroupWidget.getSpectra():
+            for tabFrame in self._specParamTabsWidget.tabs:
+                if self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId) & (self.activeRecordDataFrame['spectrum'] == spectrum.pid)].empty:
+                    self._addToActiveRecordDataFrame(tabFrame,
+                                                     spectrum.pid,
+                                                     scaleValue=math.log10(tabFrame.simulatedSpectrum.spectrum.scale),
+                                                     referenceOffset=float(tabFrame.simulatedSpectrum.referenceOffset),
+                                                     lineWidth=tabFrame.simulatedSpectrum.widthScale)
+
 
     def _saveToProfile(self, tabFrame, spectrumPid):
         """Method for saving a row from the active profile table into the static profile table."""
@@ -1686,6 +1701,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _revert(self, tabFrame, specificity):
         """Reverts any changes made to all given spectra for the given tab."""
+        self._checkActiveRecordDataFrame()
         if specificity == 'all':
             spectra = self.spectrumGroupWidget.getSpectra()
         elif specificity == 'focused':
