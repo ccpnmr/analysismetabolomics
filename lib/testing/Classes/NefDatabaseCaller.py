@@ -37,6 +37,8 @@ import os
 from ccpn.util.Path import aPath, joinPath
 from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef
+from ccpn.util.Logging import getLogger
+from ccpn.core.lib.ContextManagers import progressHandler
 
 
 class NefDatabaseCaller:
@@ -54,31 +56,27 @@ class NefDatabaseCaller:
         self.peaksDataDict = {}
         for directoryPath in self.directoryPaths:
             if not aPath(directoryPath).exists():
-                print(f'No NEF files were found in {directoryPath}.')
+                getLogger().warning(f'Unable to find {directoryPath} as database path.')
                 continue
-
             if not any([file.endswith('.nef') for file in os.listdir(directoryPath)]):
-                print(f'No NEF files were found in {directoryPath}.')
+                getLogger().warning(f'No NEF files were found in {directoryPath}.')
                 continue
                 # raise Exception(f'No NEF files were found in {directoryPath}.')
             if 'metabolites.json' not in os.listdir(directoryPath):
-                print(f'No metabolites.json file found in {directoryPath}. Creating a metabolites.json file...')
-                self.refreshDatabaseMetaDataFile(directoryPath)
-                print('Done.')
+                getLogger().info(f'No metabolites.json file found in {directoryPath}. Creating a metabolites.json file...')
+                self.refreshDatabaseMetabolitesData(directoryPath)
             with open(directoryPath.joinpath('metabolites.json')) as file:
                 metaData = json.load(file)
                 for key in metaData.keys():
                     metaData[key]['directory_path'] = str(directoryPath)
                 self.metaDataDict = self.metaDataDict | metaData
             if 'peaks.json' not in os.listdir(directoryPath):
-                print(f'No peaks.json file found in {directoryPath}. Creating a peaks.json file...')
+                getLogger().info(f'No peaks.json file found in {directoryPath}. Creating a peaks.json file...')
                 self.refreshDatabasePeakData(directoryPath)
-                print('Done.')
             if any([os.stat(directoryPath.joinpath(filepath)).st_mtime > os.stat(directoryPath.joinpath('metabolites.json')).st_mtime for filepath in os.listdir(directoryPath) if filepath not in ['metabolites.json', 'peaks.json']]):
-                print(f'New files detected in database {directoryPath}. Refreshing metadata files...')
-                self.refreshDatabaseMetaDataFile(directoryPath)
+                getLogger().info(f'New files detected in database {directoryPath}. Refreshing metadata files...')
+                self.refreshDatabaseMetabolitesData(directoryPath)
                 self.refreshDatabasePeakData(directoryPath)
-                print('Done.')
             with open(directoryPath.joinpath('peaks.json')) as file:
                 peaksData = json.load(file)
                 self.peaksDataDict = self.peaksDataDict | peaksData
@@ -98,21 +96,29 @@ class NefDatabaseCaller:
         df['name'] = df.index
         return df[['name'] + columns]
 
-    def refreshDatabaseMetaDataFile(self, directoryPath):
+    def refreshDatabaseMetabolitesData(self, directoryPath):
         """Regenerates the json metadata file in the database directory. Called if the metadata file isn't found."""
         files = [file for file in os.listdir(directoryPath) if file.endswith('.nef')]
         if 'metabolites.json' in files:
             files.remove('metabolites.json')
         jsonDict = {}
-        for file in files:
-            fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
-            ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
-            jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
-                                     'inchi'            : ssf['inchi'],
-                                     'empirical_formula': ssf['empirical_formula'],
-                                     'molecular_mass'   : ssf['molecular_mass'],
-                                     'description'      : ssf['comment'],
-                                     'hmdb_accession'   : ssf['hmdb_accession']}
+        with progressHandler(title='Loading',
+                             maximum=len(files),
+                             text='Building metabolites.json metadata file.',
+                             hideCancelButton=True) as progress:
+            for filenum, file in enumerate(files):
+                try:
+                    fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
+                    ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite'] # Error here if the file is not readable
+                    jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
+                                             'inchi'            : ssf['inchi'],
+                                             'empirical_formula': ssf['empirical_formula'],
+                                             'molecular_mass'   : ssf['molecular_mass'],
+                                             'description'      : ssf['comment'],
+                                             'hmdb_accession'   : ssf['hmdb_accession']}
+                except Exception as es:
+                    getLogger().warning(f'Could not get meta data from {file}: {es}')
+                progress.setValue(filenum)
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
@@ -135,15 +141,23 @@ class NefDatabaseCaller:
         if 'peaks.json' in files:
             files.remove('peaks.json')
         jsonDict = {}
-        for file in files:
-            fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
-            ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
-            jsonDict[ssf['name']] = []
-            spectra = self.getSpectraData(fileData)
-            for spectrumId in spectra['simulation_id']:
-                signalData = self.getSignalData(fileData, spectrumId)
-                shifts = signalData['chemical_shift']
-                jsonDict[ssf['name']] = jsonDict[ssf['name']] + list(shifts)
+        with progressHandler(title='Loading',
+                             maximum=len(files),
+                             text='Building peaks.json metadata file.',
+                             hideCancelButton=True) as progress:
+            for filenum, file in enumerate(files):
+                try:
+                    fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
+                    ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
+                    jsonDict[ssf['name']] = []
+                    spectra = self.getSpectraData(fileData)
+                    for spectrumId in spectra['simulation_id']:
+                        signalData = self.getSignalData(fileData, spectrumId)
+                        shifts = signalData['chemical_shift']
+                        jsonDict[ssf['name']] = jsonDict[ssf['name']] + list(shifts)
+                except Exception as es:
+                    getLogger().warning(f'Could not get peak data from {file}: {es}')
+                progress.setValue(filenum)
         # Serializing json
         json_object = json.dumps(jsonDict, indent=4)
         # Writing to sample.json
@@ -181,10 +195,14 @@ class NefDatabaseCaller:
 
     def getFileData(self, substanceName):
         """Gets the data object from a NEF file."""
-        directoryPath = Path(self.metaDataDict[substanceName]['directory_path'])
-        filePath = directoryPath.joinpath(f'{substanceName}.nef')
-        fileData = self.nefReader.getNefData(path=filePath)
-        return fileData
+        try:
+            directoryPath = Path(self.metaDataDict[substanceName]['directory_path'])
+            filePath = directoryPath.joinpath(f'{substanceName}.nef')
+            fileData = self.nefReader.getNefData(path=filePath)
+        except Exception as es:
+            getLogger().warning(f'Could not read NEF file for simulation: {es}')
+        else:
+            return fileData
 
     def getMetaboliteData(self, fileData):
         """Gets the substance save frame."""

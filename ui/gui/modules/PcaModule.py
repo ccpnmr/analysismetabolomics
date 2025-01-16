@@ -10,9 +10,10 @@ Could be beneficial to split in more classes or custom subclasses.
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
-__credits__ = ("Ed Brooksbank, Joanna Fox, Morgan Hayward, Victoria A Higman, Luca Mureddu",
-               "Eliza Płoskoń, Timothy J Ragan, Brian O Smith, Gary S Thompson & Geerten W Vuister")
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2025"
+__credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
+               "Timothy J Ragan, Brian O Smith, Daniel Thompson",
+               "Gary S Thompson & Geerten W Vuister")
 __licence__ = ("CCPN licence. See https://ccpn.ac.uk/software/licensing/")
 __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, L.G., & Vuister, G.W.",
                  "CcpNmr AnalysisAssign: a flexible platform for integrated NMR analysis",
@@ -20,9 +21,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Geerten Vuister $"
-__dateModified__ = "$dateModified: 2024-03-22 16:10:16 +0000 (Fri, March 22, 2024) $"
-__version__ = "$Revision: 3.2.2 $"
+__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
+__dateModified__ = "$dateModified: 2025-01-07 16:56:19 +0000 (Tue, January 07, 2025) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -416,8 +417,8 @@ class PcaModule(CcpnModule):
             self.decomposition.auto = True
 
             # notifiers
-            self._selectPCAcompNotifier = CurrentNotifier(
-                    targetName=PCAcomponents, callback=self._selectCurrentPCAcompNotifierCallback)
+            self.setCurrentNotifier(targetName=PCAcomponents,
+                                    callback=self._selectCurrentPCAcompNotifierCallback)
 
         ####  Main Widgets
 
@@ -1136,12 +1137,6 @@ class PcaModule(CcpnModule):
         saveName = self.sgNameEntryBox.text()
         descale = self.descaleCheck.isChecked()
         self.decomposition.saveLoadingsToSpectra(prefix=saveName, descale=descale)
-
-    def _closeModule(self):
-        """Re-implementation of closeModule function from CcpnModule to unregister notification """
-        if self._selectPCAcompNotifier is not None:
-            self._selectPCAcompNotifier.unRegisterNotifier()
-        super(PcaModule, self)._closeModule()
 
 
 if __name__ == '__main__':
