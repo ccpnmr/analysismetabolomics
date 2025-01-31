@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-01-14 15:17:48 +0000 (Tue, January 14, 2025) $"
+__dateModified__ = "$dateModified: 2025-01-31 09:09:31 +0000 (Fri, January 31, 2025) $"
 __version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
@@ -86,6 +86,7 @@ from ccpn.ui.gui.widgets.ListWidget import ListWidget
 from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
 from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
+from ccpn.util.Logging import getLogger
 from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar, progressHandler
 from ccpn.util.decorators import logCommand
@@ -917,8 +918,8 @@ class ProfileByReferenceModule(CcpnModule):
             line.parent()._CcpnGLWidget.removeInfiniteLine(line)
             line.deleteLater()
         # Refresh the active simulations record.
-        self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
         self._specParamTabsWidget.removeTab(tabIndex)
+        self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
         tabFrame.deleteLater()
 
     def _spectrumGroupWidgetChanged(self):
@@ -2075,6 +2076,7 @@ class ProfileByReferenceModule(CcpnModule):
         frame.updateActiveRecord = True
 
         # Get the data frame and the first of the focused spectra pid. Needed if restoring the tab from the profile.
+        # Todo: allow restore to happen from any spectrum not just the first in getSpectra
         dfLine = None
         if restore:
             df = self.profileTable.data
@@ -2271,7 +2273,11 @@ class ProfileByReferenceModule(CcpnModule):
             except:
                 regionIndex = np.where(spectrum.positions - row.center == -min(abs(spectrum.positions - row.center)))[0][0]
             pointChange = round(0.1 / spectrum.ppmPerPoints[0])
-            value = math.log10(max(spectrum.intensities[regionIndex - pointChange:regionIndex + pointChange]))
+            try:
+                value = math.log10(max(spectrum.intensities[regionIndex - pointChange:regionIndex + pointChange]))
+            except Exception as es:
+                getLogger().debug(f'Could not get region estimate for multiplet at {row.center}: {es}')
+                continue
             regionValues.append(value)
         return sum(regionValues)/len(regionValues)
 
@@ -2463,7 +2469,7 @@ class ProfileByReferenceModule(CcpnModule):
         with (progressHandler(title='Loading',
                              maximum=100,
                              text='Fitting References',
-                             hideCancelButton=True) as progress):
+                             hideCancelButton=False) as progress):
             progressFragVal1 = (1 / len(expSpectra)) * 100
             for expSpecNum, expSpec in enumerate(expSpectra):
                 specProgressVal = (expSpecNum / len(expSpectra)) * 100
@@ -2476,17 +2482,21 @@ class ProfileByReferenceModule(CcpnModule):
                 progressFragVal2 = math.floor(1 / len(referenceSimOrder) * progressFragVal1)
                 for tabFrameNum, tabFramePair in enumerate(referenceSimOrder):
                     tabFrame = tabFrames[tabFramePair[0]]
+                    print(tabFrame.simulatedSpectrumId)
                     tabProgressVal = specProgressVal + ((tabFrameNum / len(tabFrames)) * progressFragVal1)
                     progress.setValue(int(tabProgressVal))
                     candidateMaxScores = referenceSimScores[tabFramePair[0]]
                     sortedScores = sorted(candidateMaxScores.items(), key = lambda x:x[1], reverse=True)
                     progressFragVal3 = math.floor(1 / len(sortedScores) * progressFragVal2)
                     for multipletIndexNum, multipletIndex in enumerate([scorePair[0] for scorePair in sortedScores]):
+                        progress.checkCancel()
                         multProgressVal = tabProgressVal + ((multipletIndexNum / len(sortedScores)) * progressFragVal2)
                         progress.setValue(int(multProgressVal))
                         candidates = self._getMultipletPositionCandidates(tabFrame, multipletIndex, expSpec)
                         self._autoFitMultipletChemicalShift(tabFrame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal3)
                     self._autoFitSimulatedSpectrumScale(tabFrame, expSpec)
+        if progress.cancelled:
+            ...
         self.setSpectrumViewsToSpectra(expSpectra)
 
     def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressVal=0, progressFragVal=None):
@@ -2696,7 +2706,11 @@ class ProfileByReferenceModule(CcpnModule):
                 minAreaIndexPair = (maxIndex, minIndex)
         simSpecMultArea = float(np.trapz(simSpecSpectrum.intensities[minAreaIndexPair[0]:minAreaIndexPair[1]]))
         areaTarget = simSpecMultArea + minSubArea
-        scaleTarget = math.log10(simSpecSpectrum.scale * (areaTarget/simSpecMultArea))
+        try:
+            scaleTarget = math.log10(simSpecSpectrum.scale * (areaTarget/simSpecMultArea))
+        except Exception as es:
+            scaleTarget = -8
+            getLogger().warning(f'Scale set to minimum. {tabFrame.simulatedSpectrumId} could not be fit: {es}')
         tabFrame.scaleWidget.setValue(scaleTarget)
 
     def _getMultipletPositionCandidates(self, tabFrame, multipletIndex, spectrum, candidateNum=5):
