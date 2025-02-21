@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-03-07 12:59:31 +0000 (Fri, March 07, 2025) $"
-__version__ = "$Revision: 3.3.1 $"
+__dateModified__ = "$dateModified: 2025-02-21 12:53:56 +0000 (Fri, February 21, 2025) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -87,7 +87,6 @@ from PyQt5 import QtCore
 
 
 ALL = '<Use all>'
-Select = '> select <'
 
 ############
 # Settings #
@@ -151,10 +150,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
               hAlign='right')
         self.spectrumIdPullDown = PulldownList(self.setupWidgets,
                                                grid=(0, 1),
-                                               callback=self._selectSpectrum,
-                                               clickToShowCallback=self._fillSpectrumIdPullDownListWidget)
-        self._fillSpectrumIdPullDownListWidget()
-        self.referenceSpectrum = None
+                                               callback=self._selectSpectrum)
+        self.spectra = [spectrum.id for spectrum in self.project.spectra if spectrum.dimensionCount == 1]
+        self.spectrumIdPullDown.setData(self.spectra)
+        if len(self.spectra) > 0:
+            self._selectSpectrum(self.spectra[0])
 
         # Radio buttons to select simulation type
         Label(self.setupWidgets,
@@ -239,36 +239,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
         dialog.exec_()
         self.databaseLocationLineEdit.setText(dialog.selectedFile())
 
-    def _selectSpectrum(self, spectrumPid):
+    def _selectSpectrum(self, spectrumID):
         """
         Callback for the referenceSpectrum selection pull down widget.
         Selects which experimental spectrum is the reference to make simulations from.
         """
-        if spectrumPid == Select:
-            self.referenceSpectrum = None
-        else:
-            self.referenceSpectrum = self.project.getByPid(spectrumPid)
-
-    def _fillSpectrumIdPullDownListWidget(self):
-        """Fill the pulldownList with the currently available objects
-              """
-        currentSelectionPid = self.spectrumIdPullDown.getText()
-        ll = [Select]
-        pulldownObjs = [None] * len(ll)
-        if self.project:
-            self.spectra = self._get1DSpectra()
-            objects = self.spectra
-            ll += [obj.pid for obj in objects]
-            pulldownObjs += objects
-        self.spectrumIdPullDown.setData(texts=ll, )  # objects=pulldownObjs)
-        currentItemIndex = self.spectrumIdPullDown.getItemIndex(currentSelectionPid)
-        if currentItemIndex is not None:
-            self.spectrumIdPullDown.setIndex(currentItemIndex)
-        else:
-            self.spectrumIdPullDown.setIndex(0)
-
-    def _get1DSpectra(self):
-        return [spectrum for spectrum in self.project.spectra if spectrum.dimensionCount == 1]
+        self.referenceSpectrum = self.project.getByPid('SP:' + spectrumID)
 
     def _chooseSimulationType(self):
         """
@@ -283,18 +259,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Creates the simulated spectrum objects, as well as spectrum, sample and substance objects.
         Calls the methods to build the appropriate GUI at the end of this method.
         """
-        if self.referenceSpectrum is None:
-            showInfo(title='No Reference Spectrum Selected',
-                     message='Please select an experimental reference spectrum to base the simulated reference from.')
-            return
         if type(fileData) == bool:
             fileData = None
+        referenceSpectrum = self.project.getByPid(f'SP:{self.spectrumIdPullDown.getText()}')
         self.multipletSpinboxLabel = None
         self.multipletSpinbox = None
         frequency = self.referenceSpectrum.spectrometerFrequencies[0]
-        points = len(self.referenceSpectrum.positions)
-        limits = (max(self.referenceSpectrum.positions), min(self.referenceSpectrum.positions))
-        temperature = self.referenceSpectrum.temperature
+        points = len(referenceSpectrum.positions)
+        limits = (max(referenceSpectrum.positions), min(self.referenceSpectrum.positions))
+        temperature = referenceSpectrum.temperature
         if fileData is not None:
             substanceName = fileData[[key for key in fileData.keys() if key.startswith('ccpn_substance')][0]]['name']
             simulatedSpectrum = spectrumFromScratch(self.project,
@@ -350,13 +323,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                         role='Compound',
                                                         concentrationUnit='mol/mol',
                                                         concentration=100.0)
-        simulatedSpectrum.scaleSpectrum(max(self.referenceSpectrum.intensities))
+        simulatedSpectrum.scaleSpectrum(max(referenceSpectrum.intensities))
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
         frame.simType = self.simulationType
         frame.substance = substance
         frame.sample = sample
         frame.sampleComponent = sampleComponent
-        frame.referenceSpectrum = self.referenceSpectrum
+        frame.referenceSpectrum = referenceSpectrum
         if self.simulationType == 'Spin System':
             self.setupSsmWidgets(frame, fileData)
         elif self.simulationType == 'Peak List':
@@ -524,37 +497,27 @@ class CreateDatabaseReferenceModule(CcpnModule):
             ml.delete()
             showInfo('Simulation Saved', f'Filepath: {filePath}')
 
-        # Add a widget for showing the reference spectrum PID
-        widget = Label(frame,
-                       text=f'Reference Spectrum',
-                       grid=(0, 0),
-                       hAlign='right')
-        widget = Label(frame,
-                       text=self.referenceSpectrum.pid,
-                       grid=(0, 1),
-                       hAlign='left')
-
         # Add a widget for setting the metabolite name
         substanceName = substance.name
         widget = Label(frame,
                        text=f'Substance Name',
-                       grid=(1, 0),
+                       grid=(0, 0),
                        hAlign='right')
         nameLineEdit = LineEdit(frame,
                                 text=substanceName,
-                                grid=(1, 1),
+                                grid=(0, 1),
                                 hAlign='left')
         nameLineEdit.textChanged.connect(nameChange)
 
         # Add a widget for the simulated spectrum frequency
         widget = Label(frame,
                        text=f'Frequency (MHz)',
-                       grid=(2, 0),
+                       grid=(1, 0),
                        hAlign='right')
         frequency = round(self.referenceSpectrum.spectrometerFrequencies[0] / 10) * 10
         widget = Label(frame,
                        text=str(frequency),
-                       grid=(2, 1),
+                       grid=(1, 1),
                        hAlign='left')
         # frequencySpinbox = DoubleSpinbox(frame,
         #                                  value=frequency,
@@ -567,13 +530,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Add a widget for the simulated spectrum peak width
         widget = Label(frame,
                        text=f'Peak Width Scale (Hz)',
-                       grid=(1, 2),
+                       grid=(0, 2),
                        hAlign='right')
         frame.widthSpinbox = DoubleSpinbox(frame,
                                            value=1,
                                            decimals=1,
                                            step=0.1,
-                                           grid=(1, 3),
+                                           grid=(0, 3),
                                            min=0.1,
                                            max=5,
                                            callback=widthChange)
@@ -581,13 +544,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Add a widget for the simulated spectrum scale
         widget = Label(frame,
                        text='Scale (10^n)',
-                       grid=(2, 2),
+                       grid=(1, 2),
                        hAlign='right')
         frame.scaleWidget = DoubleSpinbox(frame,
                                           value=log10(max(self.referenceSpectrum.intensities)),
                                           decimals=3,
                                           step=0.001,
-                                          grid=(2, 3),
+                                          grid=(1, 3),
                                           min=-10,
                                           max=10,
                                           callback=scaleChange)
@@ -596,17 +559,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Frames to store the widgets for manipulating the simulation
         frame.simTypeUniqueWidgets = Widget(frame,
                                             setLayout=True,
-                                            grid=(3, 0),
+                                            grid=(2, 0),
                                             gridSpan=(1, 4))
 
         exportSimulationButton = Button(parent=frame,
                                         text='Export Simulation',
-                                        grid=(4, 3),
+                                        grid=(3, 3),
                                         callback=exportToNef)
         Spacer(frame,
                width=1,
                height=1,
-               grid=(5, 0),
+               grid=(4, 0),
                gridSpan=(1, 4))
         self._specParamTabsWidget.addTab(frame, substanceName)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
