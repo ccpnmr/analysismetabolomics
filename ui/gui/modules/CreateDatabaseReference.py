@@ -12,9 +12,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Luca Mureddu $"
-__dateModified__ = "$dateModified: 2025-08-12 19:40:41 +0100 (Tue, August 12, 2025) $"
-__version__ = "$Revision: 3.3.3 $"
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2025-02-21 12:53:56 +0000 (Fri, February 21, 2025) $"
+__version__ = "$Revision: 3.2.11 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -77,13 +77,14 @@ from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import spec
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum, signalColumns
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 import numpy as np
-from ccpn._old_plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
+from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef, CcpnNefWriter
 from ccpn.util.nef.StarIo import NmrLoop
 from ccpn.util.Path import aPath, joinPath
 from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
 from PyQt5 import QtCore
+
 
 ALL = '<Use all>'
 
@@ -94,7 +95,8 @@ ALL = '<Use all>'
 # Set some tooltip texts
 help = {'SimulationType': 'The type of simulation to create. Spin System: Accurate and flexible but only for very small molecules. Peak List: Less flexible but can be made for any molecule.'}
 spectrumTypes = {'Spin System': 'spin_system',
-                 'Peak List': 'peak_list'}
+                 'Peak List'  : 'peak_list'}
+
 
 class CreateDatabaseReferenceModule(CcpnModule):
     includeSettingsWidget = True
@@ -302,20 +304,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                   labelling='metabolite',
                                                   substanceType='Molecule')
             sample = self.project.newSample(name=f'{substanceName}',
-                                                 pH=7.0,
-                                                 ionicStrength=None,
-                                                 amount=None,
-                                                 amountUnit=None,
-                                                 isVirtual=False,
-                                                 isHazardous=None,
-                                                 creationDate=None,
-                                                 batchIdentifier=None,
-                                                 plateIdentifier=None,
-                                                 rowNumber=None,
-                                                 columnNumber=None,
-                                                 comment=None,
-                                                 amountUnits='µL',
-                                                 ionicStrengthUnits='mM')
+                                            pH=7.0,
+                                            ionicStrength=None,
+                                            amount=None,
+                                            amountUnit=None,
+                                            isVirtual=False,
+                                            isHazardous=None,
+                                            creationDate=None,
+                                            batchIdentifier=None,
+                                            plateIdentifier=None,
+                                            rowNumber=None,
+                                            columnNumber=None,
+                                            comment=None,
+                                            amountUnits='µL',
+                                            ionicStrengthUnits='mM')
             sampleComponent = sample.newSampleComponent(name=substanceName,
                                                         labelling='metabolite',
                                                         role='Compound',
@@ -395,12 +397,22 @@ class CreateDatabaseReferenceModule(CcpnModule):
             Sets up the necessary requirements for the NEF exporter to create a NEF file that can be read by PBR.
             This requires the simulated spectrum to have peak and multiplet objects, so this method creates them (bit of a hack).
             """
-            dialog = NefFileDialog(acceptMode='save',
-                                   _useDirectoryOnly=True)
-            dialog.exec_()
-            directoryPath = dialog.selectedFile()
-            if directoryPath is None:
-                return
+            # Open a while loop for checking directory.
+            # Needs to be done this way as the file name needs to match the substance name.
+            # This can be replaced with just a NefFileDialog when the PBR reader can differentiate supports differences between file name and substance name.
+            fileExists = True
+            while fileExists:
+                dialog = NefFileDialog(acceptMode='save',
+                                       _useDirectoryOnly=True)
+                dialog.exec_()
+                directoryPath = dialog.selectedFile()
+                if directoryPath is None:
+                    return
+                filePath = directoryPath + f'/{frame.substance.name}.nef'
+                fileExists = os.path.isfile(filePath)
+                if fileExists:
+                    fileExists = not (showYesNo(title='',
+                                                message=f'{frame.substance.name}.nef already exists. Do you want to replace it?'))
 
             names = []
             duplicates = []
@@ -479,12 +491,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
                     for cIndex, row in spectrumMod[1]['ssMatrix'].iterrows():
                         saveFrame['ccpn_spin_system_matrix'].newRow(dict(row))
             # Convert data block to string and save to file
-            filepath = directoryPath + f'/{frame.substance.name}.nef'
-            with open(filepath, 'w') as f:
+            with open(filePath, 'w') as f:
                 f.write(block.toString())
             [peak.delete() for peak in frame.simulatedSpectrum.spectrum.peaks]
             ml.delete()
-            showInfo('Simulation Saved', f'Filepath: {filepath}')
+            showInfo('Simulation Saved', f'Filepath: {filePath}')
 
         # Add a widget for setting the metabolite name
         substanceName = substance.name
@@ -656,14 +667,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Create the frames to store the simulation spinboxes
         frame.ssmListStyleFrame = Widget(frame.simTypeUniqueWidgets,
-                                   setLayout=True,
-                                   grid=(1, 0),
-                                   gridSpan=(1, 4))
+                                         setLayout=True,
+                                         grid=(1, 0),
+                                         gridSpan=(1, 4))
         frame.ssmGridStyleFrame = Widget(frame.simTypeUniqueWidgets,
-                                   setLayout=True,
-                                   grid=(2, 0),
-                                   gridSpan=(1, 4),
-                                   hidden=True)
+                                         setLayout=True,
+                                         grid=(2, 0),
+                                         gridSpan=(1, 4),
+                                         hidden=True)
 
         # Labels and spinboxes for the list style frame.
         for rowNum in range(1, 13):
@@ -758,8 +769,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         def addMultiplet(includePeak=True):
             """Callback for the add multiplet button."""
+
             def addPeak():
                 """Callback for the add peak buttons in the multiplet frames."""
+
                 def changePeakCenter():
                     """Callback for the peak chemical shift spinboxes."""
                     peakCenter = peakCenterSpinbox.value()
@@ -785,9 +798,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.peakCount += 1
                 peakId = frame.peakCount
                 frame.simulatedSpectrum.signals.loc[frame.peakCount] = {'chemical_shift': multipletCenterSpinbox.value(),
-                                                                        'height': 1.0,
-                                                                        'width': frame.widthSpinbox.value(),
-                                                                        'multiplet_id': multipletId}
+                                                                        'height'        : 1.0,
+                                                                        'width'         : frame.widthSpinbox.value(),
+                                                                        'multiplet_id'  : multipletId}
                 peakLabel = Label(peaksFrame,
                                   text=f'Peak {peakId}',
                                   grid=(peakId + 1, 0),
@@ -936,7 +949,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 for peak in multiplet.peaks:
                     peakId = addPeak()
                     frame.spinBoxes[f'peakList_peak_chemicalShift_{peakId}'].setValue(peak.position[0])
-                    frame.spinBoxes[f'peakList_peak_height_{peakId}'].setValue(peak.height/10**frame.scaleWidget.value())
+                    frame.spinBoxes[f'peakList_peak_height_{peakId}'].setValue(peak.height / 10**frame.scaleWidget.value())
         else:
             addMultiplet()
 
@@ -999,18 +1012,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
         This allows for simplification of the ssm gui.
         Prevents the need for adding the same chemical shift and couplings for multiple spins, such as with methyl groups.
         """
+
         # Creates a spinbox to change the proton count for a given multiplet.
         def changeProtonCount():
             """Callback for the proton count spinbox."""
             count = widget.value()
             protonCounts = frame.protonCounts
-            protonCounts[index-1] = count
+            protonCounts[index - 1] = count
             frame.protonCounts = protonCounts
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
 
         widget = Spinbox(multipletFrame,
-                         value=frame.protonCounts[index-1],
+                         value=frame.protonCounts[index - 1],
                          step=1,
                          grid=grid)
         widget.setRange(1, 6)
@@ -1024,8 +1038,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Controls chemical shift of a multiplet if row == column.
         Otherwise it controls a coupling constant between spins [row] and [column].
         """
-        ssmRow = row-1
-        ssmColumn = column-1
+        ssmRow = row - 1
+        ssmColumn = column - 1
 
         def changeMultipletCenter():
             """
@@ -1242,11 +1256,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Must also be given a spinbox to manipulate.
         Index refers to which multiplet it manipulates and allows the spinbox to find it.
         """
+
         def lineValueChange():
             """Callback for moving the infinite line widget."""
             shift = newLineWidget.values
             if spinbox.value() != shift:
                 spinbox.setValue(shift)
+
         # Create the infinite line widget and set its colour to match the spectrum.
         brush = hexToRgbRatio(tabFrame.simulatedSpectrum.spectrum.sliceColour) + (0.3,)
         newLineWidget = strip._CcpnGLWidget.addInfiniteLine(values=spinbox.value(),

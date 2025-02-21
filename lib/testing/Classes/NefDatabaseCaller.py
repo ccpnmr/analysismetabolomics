@@ -109,7 +109,8 @@ class NefDatabaseCaller:
             for filenum, file in enumerate(files):
                 try:
                     fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
-                    ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite'] # Error here if the file is not readable
+                    ssf = fileData[[key for key in fileData if key.startswith('ccpn_substance')][0]]
+                    # ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite'] # Error here if the file is not readable
                     jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
                                              'inchi'            : ssf['inchi'],
                                              'empirical_formula': ssf['empirical_formula'],
@@ -148,7 +149,8 @@ class NefDatabaseCaller:
             for filenum, file in enumerate(files):
                 try:
                     fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
-                    ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
+                    # ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite']
+                    ssf = fileData[[key for key in fileData if key.startswith('ccpn_substance')][0]]
                     jsonDict[ssf['name']] = []
                     spectra = self.getSpectraData(fileData)
                     for spectrumId in spectra['simulation_id']:
