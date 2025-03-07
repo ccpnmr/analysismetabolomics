@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-03-07 12:39:08 +0000 (Fri, March 07, 2025) $"
+__dateModified__ = "$dateModified: 2025-03-07 12:59:31 +0000 (Fri, March 07, 2025) $"
 __version__ = "$Revision: 3.3.1 $"
 #=========================================================================================
 # Created
@@ -87,7 +87,7 @@ from PyQt5 import QtCore
 
 
 ALL = '<Use all>'
-SelectToAdd = '> select-to-add <'
+Select = '> select <'
 
 ############
 # Settings #
@@ -244,7 +244,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         Callback for the referenceSpectrum selection pull down widget.
         Selects which experimental spectrum is the reference to make simulations from.
         """
-        if spectrumPid == SelectToAdd:
+        if spectrumPid == Select:
             self.referenceSpectrum = None
         else:
             self.referenceSpectrum = self.project.getByPid(spectrumPid)
@@ -253,7 +253,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         """Fill the pulldownList with the currently available objects
               """
         currentSelectionPid = self.spectrumIdPullDown.getText()
-        ll = [SelectToAdd]
+        ll = [Select]
         pulldownObjs = [None] * len(ll)
         if self.project:
             self.spectra = self._get1DSpectra()
@@ -526,7 +526,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Add a widget for showing the reference spectrum PID
         widget = Label(frame,
-                       text=f'Reference Spectrum:',
+                       text=f'Reference Spectrum',
                        grid=(0, 0),
                        hAlign='right')
         widget = Label(frame,
