@@ -1,7 +1,7 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2025"
 __credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Daniel Thompson",
                "Gary S Thompson & Geerten W Vuister")
@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-27 13:40:10 +0000 (Sun, October 27, 2024) $"
-__version__ = "$Revision: 3.2.7 $"
+__dateModified__ = "$dateModified: 2025-03-28 14:47:01 +0000 (Fri, March 28, 2025) $"
+__version__ = "$Revision: 3.3.1 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -120,7 +120,7 @@ def spectrum_from_spin_system_matrix_xml(project, filepath, width=0.004, frequen
     if len(peaklist) == 0:
         # todo sort out outputs so that this method can work if spin system matrices are too large
         return None, None
-    peaklist_out = [(peak[0] / frequency, peak[1], width, None) for peak in peaklist]
+    peaklist_out = [(peak[0] / frequency, peak[1], width) for peak in peaklist]
 
     # Manage outputs
     if output == 'peaklist':
