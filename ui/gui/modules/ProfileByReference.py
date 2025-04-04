@@ -18,6 +18,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2025-04-04 09:02:59 +0100 (Fri, April 04, 2025) $"
+__version__ = "$Revision: 3.3.1 $"
 __modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
 __dateModified__ = "$dateModified: 2025-09-08 18:38:36 +0100 (Mon, September 08, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
@@ -3040,9 +3043,9 @@ class ProfileByReferenceModule(CcpnModule):
             self.profileTable.delete()
         if self.simulationsInProfileTable.data.empty:
             self.simulationsInProfileTable.delete()
-        self.spectrumGroupWidget._close()
-        self.spectrumWidget._close()
-        self.displaysWidget._close()
+        self.spectrumGroupWidget.close()
+        self.spectrumWidget.close()
+        self.displaysWidget.close()
         super(ProfileByReferenceModule, self)._closeModule()
 
     def _saveArraysToInternal(self):
