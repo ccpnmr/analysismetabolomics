@@ -32,7 +32,7 @@ import numbers
 import numpy as np
 
 
-def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
+def createLineshape(peaklist, points=65536, limits=None, function='lorentzian', cutoff=0.001):
     """
     Numpy Arrays of the simulated lineshape for a peaklist.
     Parameters
@@ -49,6 +49,8 @@ def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
         Frequency limits for the plot.
     function: string
         Plotting function for the peak shape, either lorentzian or gaussian.
+    cutoff: float
+        The minimum height to calculate for the peak curves.
     Returns
     -------
     x, y : numpy.array
@@ -64,7 +66,8 @@ def createLineshape(peaklist, points=65536, limits=None, function='lorentzian'):
     x = x_inv[::-1]  # reverses the x axis
     if len(peaklist) > 0:
         if function == 'lorentzian':
-            y = add_lorentzians(x, peaklist)
+            # y = add_lorentzians(x, peaklist)
+            y = add_lorentzians_slices(x, peaklist, cutoff, l_limit, r_limit, points)
         elif function == 'gaussian':
             y = add_gaussians(x, peaklist)
     else:
@@ -137,6 +140,31 @@ def add_lorentzians(linspace, peaklist):
     result = lorentz(linspace, peaklist[0][0], peaklist[0][1], peaklist[0][2])
     for v, i, w in peaklist[1:]:
         result += lorentz(linspace, v, i, w)
+    return result
+
+
+def get_chem_shift_limits(chemshift, height, width, cutoff):
+    val = ((((height * ((0.5 * width)**2)) / cutoff) - ((0.5 * width)**2))**0.5)
+    return chemshift + val, chemshift - val
+
+
+def find_index_of_nearest(l_limit, r_limit, points, value):
+    return points - round((value - l_limit) * (points - 1) / (r_limit - l_limit))
+
+
+def add_lorentzians_slices(linspace, peaklist, cutoff, l_limit, r_limit, points):
+    result = np.zeros(len(linspace))
+    for v, i, w in peaklist:
+        if i <= cutoff:
+            continue
+        if lorentz(max(linspace), v, i, w) > cutoff:
+            r_limit = max(linspace)
+        if lorentz(min(linspace), v, i, w) > cutoff:
+            l_limit = min(linspace)
+        high, low = get_chem_shift_limits(v, i, w, cutoff)
+        highIndex = find_index_of_nearest(l_limit, r_limit, points, high)
+        lowIndex = find_index_of_nearest(l_limit, r_limit, points, low)
+        result[highIndex:lowIndex + 1] += lorentz(linspace[highIndex:lowIndex + 1], v, i, w)
     return result
 
 

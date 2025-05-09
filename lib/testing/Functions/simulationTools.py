@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-03-28 14:47:01 +0000 (Fri, March 28, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-09 14:13:36 +0100 (Fri, May 09, 2025) $"
 __version__ = "$Revision: 3.3.1 $"
 #=========================================================================================
 # Created
@@ -152,7 +152,7 @@ def make_ss_matrix(matrix_data, frequency):
 
 
 def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None, temperature=None,
-                            widthScale=1.0, referenceOffset=0.0, points=65536, limits=None, spectrum=None):
+                            widthScale=1.0, referenceOffset=0.0, points=65536, limits=None, noiseLevel=None, spectrum=None):
     """
     Creates a simulated spectrum object based on spectrum annotation aka peak lists or spin system matrices.
     Returns a simulated spectrum object with a new hdf5 spectrum instance.
@@ -175,6 +175,8 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
                                            autoVersioning=False,
                                            overwrite=True)
         spectrum.setSliceData(y)
+        spectrum.noiseLevel = noiseLevel
+        spectrum.negativeNoiseLevel = -noiseLevel
     simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, widthScale=widthScale, referenceOffset=referenceOffset, function='lorentzian')
     return simspec
 

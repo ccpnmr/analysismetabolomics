@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-04-04 09:02:59 +0100 (Fri, April 04, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-09 14:13:36 +0100 (Fri, May 09, 2025) $"
 __version__ = "$Revision: 3.3.1 $"
 __modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
 __dateModified__ = "$dateModified: 2025-09-08 18:38:36 +0100 (Mon, September 08, 2025) $"
@@ -94,6 +94,7 @@ from functools import partial
 from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar, progressHandler
 from ccpn.util.decorators import logCommand
 from ccpn.core.lib.Notifiers import Notifier
+from ccpn.core.lib.SpectrumLib import getNoiseEstimate
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
@@ -531,6 +532,17 @@ class ProfileByReferenceModule(CcpnModule):
         self.spectrumWidget.pulldownList.setData((['> select-to-add <'] + [ALL] + spText))
         self.spectrumWidget.listWidget.addItem(ALL)
         self.spectrumWidget._objectWidgetChangedCallback = self._spectrumWidgetChanged
+        noiselessSpectra = [spectrum for spectrum in self.spectrumGroupWidget.getSpectra() if spectrum.noiseLevel is None or spectrum.negativeNoiseLevel is None]
+        with progressHandler(title='Loading',
+                             maximum=len(noiselessSpectra),
+                             text='Estimating Noise Levels',
+                             hideCancelButton=True) as progress:
+            for specNum, spectrum in enumerate(noiselessSpectra):
+                if spectrum.noiseLevel is None:
+                    estimate = getNoiseEstimate(spectrum).noiseLevel
+                    spectrum.noiseLevel = estimate
+                    spectrum.negativeNoiseLevel = -estimate
+                progress.setValue(specNum)
         # Search for a display with everything in. Create one if it can't be found.
         suitableSpecDisplays = [specDisplay for specDisplay in self.mainWindow.spectrumDisplays if all([spec in [specView.spectrum for specView in specDisplay.spectrumViews] for spec in self.spectrumGroupWidget.getSpectra()])]
         if len(suitableSpecDisplays) < 1 and len(self.spectrumGroupWidget.getSpectra()) > 0:
@@ -1462,6 +1474,7 @@ class ProfileByReferenceModule(CcpnModule):
                                                         temperature=None,
                                                         points=points,
                                                         limits=limits,
+                                                        noiseLevel=expSpec.noiseLevel,
                                                         spectrum=simSpec)
             self.substance.referenceSpectra = (simulatedSpectrum.spectrum,)
             self.sample.spectra = (simulatedSpectrum.spectrum,)

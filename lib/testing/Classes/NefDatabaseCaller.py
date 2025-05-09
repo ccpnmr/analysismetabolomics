@@ -285,15 +285,19 @@ class NefDatabaseCaller:
         return multipletDf
 
     def getSignalData(self, fileData, spectrumName):
-        """Retrieves the peak/signal data and returns it in a data frame."""
+        """
+        Retrieves the peak/signal data and returns it in a data frame.
+        Normalises peak height relative to the tallest peak.
+        """
         specSf = fileData[spectrumName]
-        signalDf = pd.DataFrame(data=None, columns=['chemical_shift', 'height', 'width', 'multiplet_id'])
+        signalData = {'chemical_shift': {}, 'height': {}, 'width': {}, 'multiplet_id': {}}
         for peak in specSf['nef_peak'].data:
-            row = {'chemical_shift': peak['position_1'],
-                   'height'        : peak['height'],
-                   'width'         : 1.0,
-                   'multiplet_id'  : None}
-            signalDf.loc[peak['index']] = row
+            signalData['chemical_shift'][peak['index']] = peak['position_1']
+            signalData['height'][peak['index']] = peak['height']
+            signalData['width'][peak['index']] = 1.0
+            signalData['multiplet_id'][peak['index']] = None
+        signalDf = pd.DataFrame(signalData)
+        signalDf['height'] = signalDf['height'] / max(signalDf['height'])
         return signalDf
 
     def getSsmData(self, fileData, spectrumName):
