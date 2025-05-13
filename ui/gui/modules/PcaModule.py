@@ -22,7 +22,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-12 18:32:05 +0100 (Mon, May 12, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-13 11:42:39 +0100 (Tue, May 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -488,7 +488,8 @@ class PcaModule(CcpnModule):
         self.scalingMethodPulldown.setData([pareto, variance, none])
         si += 1
         l = Label(self.settingsWidget, 'Spectral ROIs (ppm):', grid=(si, 0))
-        self.regionsWidget = Region1DEntryCompoundWidget(self.settingsWidget, itemsChangedCallback=self._changeSpectralRegions, grid=(si, 1))
+        self.regionsWidget = Region1DEntryCompoundWidget(self.settingsWidget, orientation='bottom', itemsChangedCallback=self._changeSpectralRegions, grid=(si, 1))
+        # use orientation='bottom' to put the empty compound widget label widget underneath and prevent alignment issues
         si += 1
         Spacer(self.settingsWidget, width=1, height=1, grid=(si, 0))
         # self.settingsWidget.getLayout().setAlignment(QtCore.Qt.AlignTop)
