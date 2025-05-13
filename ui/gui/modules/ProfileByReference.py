@@ -21,9 +21,6 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
 __dateModified__ = "$dateModified: 2025-05-09 14:13:36 +0100 (Fri, May 09, 2025) $"
 __version__ = "$Revision: 3.3.1 $"
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2025-09-08 18:38:36 +0100 (Mon, September 08, 2025) $"
-__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -34,21 +31,22 @@ __date__ = "$Date: 2023-05-26 13:40:33 +0000 (Fri, May 26, 2023) $"
 #=========================================================================================
 
 
-import os, copy, json, pprint, math, shutil, pandas, operator
-from abc import ABC
-from collections import OrderedDict as OD
-import statistics
-
+import os, json, math, statistics
 import pandas as pd
 import numpy as np
-from math import log10
-from ccpn.ui.gui.lib.Strip import Strip1d
-from ccpn.util import Path
-from ccpn.framework.Current import Strip
-from PyQt5 import QtCore, QtGui, QtWidgets
+from collections import OrderedDict as OD
+from PyQt5 import QtCore, QtWidgets, QtGui
+from functools import partial
+from scipy import spatial, signal
+
+from ccpn.AnalysisMetabolomics.lib.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
+from ccpn.AnalysisMetabolomics.lib.NefDatabaseCaller import NefDatabaseCaller
+from ccpn.core.lib.ContextManagers import rebuildSidebar, progressHandler
+from ccpn.core.lib.Notifiers import Notifier
+from ccpn.core.lib.SpectrumLib import getNoiseEstimate
+from ccpn.core.Spectrum import Spectrum
+from ccpn.plugins.development.pluginAddons import _addRow
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
-from ccpn.framework.lib.Plugin import Plugin
-from ccpn.ui.gui.modules.PluginModule import PluginModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.popups.Dialog import CcpnDialog
 from ccpn.ui.gui.widgets.Widget import Widget
@@ -56,15 +54,11 @@ from ccpn.ui.gui.widgets.FileDialog import LineEditButtonDialog
 from ccpn.ui.gui.widgets.Label import Label
 from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox
 from ccpn.ui.gui.widgets.LineEdit import LineEdit
-from ccpn.ui.gui.widgets.TextEditor import TextEditor
 from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox as DoubleSpinBox
-from ccpn.ui.gui.widgets.Spinbox import Spinbox as SpinBox
-from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
 from ccpn.ui.gui.widgets.FileDialog import TablesFileDialog
-from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo, showOkCancel, showSaveDiscardCancel
-from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
+from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showYesNo, showOkCancel, showSaveDiscardCancel
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
@@ -72,9 +66,7 @@ from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
-from ccpn.ui.gui.widgets.FillBetweenRegions import FillBetweenRegions
 from ccpn.ui.gui.widgets.HLine import LabeledHLine
-from ccpn.ui.gui.widgets.Slider import Slider
 from ccpn.ui.gui.widgets.table.Table import Table
 from ccpn.ui.gui.widgets.table._TableModel import _TableModel
 from ccpn.ui.gui.widgets.table._TableAdditions import TableMenuABC
@@ -83,8 +75,6 @@ from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
-from ccpn.ui.gui.widgets.Entry import Entry
-from ccpn.ui.gui.widgets.Font import getFontHeight
 from ccpn.ui.gui.widgets.ListWidget import ListWidget
 from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
 from ccpn.util.nef import GenericStarParser, StarIo
@@ -102,11 +92,9 @@ from ccpn._old_plugins.development.pluginAddons import _addRow, _addColumn, _add
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.CompoundBaseWidget import CompoundBaseWidget
-from ccpn.ui.gui.widgets.CompoundWidgets import EntryPathCompoundWidget, CheckBoxCompoundWidget, SpinBoxCompoundWidget, DoubleSpinBoxCompoundWidget, ScientificSpinBoxCompoundWidget, ListCompoundWidget
-from ccpn.core.SpectrumGroup import SpectrumGroup
-from ccpn.core.Spectrum import Spectrum
-from ccpn.core.DataTable import DataTable
-from scipy import spatial, signal
+from ccpn.ui.gui.widgets.CompoundWidgets import CheckBoxCompoundWidget, DoubleSpinBoxCompoundWidget
+from ccpn.util.Logging import getLogger
+from ccpn.util.Colour import hexToRgbRatio
 from ccpn.util.Path import aPath
 
 
@@ -3821,7 +3809,6 @@ class DefaultWidthPopup(CcpnDialog):
 
 if __name__ == '__main__':
     from PyQt5 import QtGui, QtWidgets
-    from ccpn.ui.gui.widgets.Application import TestApplication
     from ccpn.ui.gui.widgets.CcpnModuleArea import CcpnModuleArea
 
 

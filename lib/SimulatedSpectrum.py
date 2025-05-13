@@ -38,8 +38,8 @@ _date_ = "$Date: 2023-11-08 11:59:00 +0000 (Wed, November, 08, 2023) $"
 #=========================================================================================
 
 
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
+from ccpn.AnalysisMetabolomics.lib.LineshapeCreator import createLineshape
+from ccpn.AnalysisMetabolomics.lib.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 import numpy as np
 import pandas as pd
 from ccpn.core.Spectrum import Spectrum

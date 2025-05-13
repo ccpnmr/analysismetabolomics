@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-03-07 12:59:31 +0000 (Fri, March 07, 2025) $"
-__version__ = "$Revision: 3.3.1 $"
+__dateModified__ = "$dateModified: 2025-05-13 14:13:05 +0100 (Tue, May 13, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -25,65 +25,43 @@ __date__ = "$Date: 2023-05-26 16:22:00 +0000 (Fri, May 26, 2023) $"
 #=========================================================================================
 
 
-import os, copy, json, pprint, math, shutil, pandas, operator, numpy
-from collections import OrderedDict as OD
-from ccpn.ui.gui.lib.OpenGL.CcpnOpenGLArrays import GLRENDERMODE_REBUILD, GLVertexArray
-from ccpn.ui.gui.lib.OpenGL import GL
-
+import os
+import numpy as np
 import pandas as pd
+
+from collections import OrderedDict as OD
 from math import log10
-from PyQt5 import QtCore, QtGui, QtWidgets
+from functools import partial
+from PyQt5 import QtCore
+
+from ccpn.AnalysisMetabolomics.lib.simulationTools import spectrumFromScratch
+from ccpn.core.lib.Notifiers import Notifier
+from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, CcpnNefWriter
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
-from ccpn.framework.lib.Plugin import Plugin
-from ccpn.ui.gui.modules.PluginModule import PluginModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.Tabs import Tabs
-from ccpn.ui.gui.widgets.FileDialog import LineEditButtonDialog
 from ccpn.ui.gui.widgets.Label import Label
 from ccpn.ui.gui.widgets.LineEdit import LineEdit
-from ccpn.ui.gui.widgets.TextEditor import TextEditor
 from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox
 from ccpn.ui.gui.widgets.Spinbox import Spinbox
 from ccpn.ui.gui.widgets.RadioButtons import RadioButtons
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
 from ccpn.ui.gui.widgets.HLine import HLine
-from ccpn.ui.gui.widgets.Splitter import Splitter
-from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
-from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showMessage, showYesNo
-from ccpn.ui.gui.widgets.ProjectTreeCheckBoxes import ProjectTreeCheckBoxes
-from ccpn.ui.gui.widgets.CheckBox import CheckBox
-from ccpn.ui.gui.widgets.CheckBoxes import CheckBoxes
+from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget
+from ccpn.ui.gui.widgets.MessageDialog import showWarning, showYesNo
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.widgets.ScrollArea import ScrollArea
 from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
-from ccpn.ui.gui.widgets.Slider import Slider
-from ccpn.ui.gui.widgets.GuiTable import GuiTable
-from ccpn.ui.gui.widgets.table.Table import Table
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
-from ccpn.ui.gui.widgets.FileDialog import NefFileDialog, FileDialogABC
+from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.InputDialog import askString
-from ccpn.util.nef import GenericStarParser, StarIo
-from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
-from functools import partial
-from ccpn.core.lib.ContextManagers import undoBlock
-from ccpn.util.decorators import logCommand
-from ccpn.core.lib.Notifiers import Notifier
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import spectrumFromScratch
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum, signalColumns
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
-import numpy as np
-from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
-from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, exportNef, CcpnNefWriter
 from ccpn.util.nef.StarIo import NmrLoop
-from ccpn.util.Path import aPath, joinPath
-from ccpn.framework.PathsAndUrls import analysisMetabolomicsPath as metPath
-from PyQt5 import QtCore
 
 
 ALL = '<Use all>'
@@ -1317,13 +1295,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
 
 if __name__ == '__main__':
-    from PyQt5 import QtGui, QtWidgets
+    from PyQt5 import QtWidgets
     from ccpn.ui.gui.widgets.Application import TestApplication
     from ccpn.ui.gui.widgets.CcpnModuleArea import CcpnModuleArea
 
 
     n = 300
-    pos = numpy.random.normal(size=(2, n), scale=1e-5)
+    pos = np.random.normal(size=(2, n), scale=1e-5)
     spots = [{'pos': pos[:, i], 'data': 1} for i in range(n)] + [{'pos': [0, 0], 'data': 1}]
 
     app = TestApplication()

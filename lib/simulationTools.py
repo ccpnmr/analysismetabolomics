@@ -25,20 +25,16 @@ __date__ = "$Date: 2024-07-16 15:20:33 +0100 (Tue, July 16, 2024) $"
 #=========================================================================================
 
 
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import createSpinSystemMatrix, peakListFromSpinSystemMatrix
+from ccpn.AnalysisMetabolomics.lib.SimulatedSpectrum import SimulatedSpectrum
+from ccpn.AnalysisMetabolomics.lib.LineshapeCreator import createLineshape
+from ccpn.AnalysisMetabolomics.lib.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 from ccpn.framework.PathsAndUrls import CCPN_SPECTRA_DIRECTORY
 import numpy as np
-import numbers
-import random
-import math
 import xml.etree.ElementTree as et
 import base64
 from pathlib import Path
-from scipy import spatial
 import pandas as pd
-from nmrsim import plt, qm
+from nmrsim import qm
 
 
 def spectrum_from_nmrML(project, filepath, output='spectrum_object', path=None):
