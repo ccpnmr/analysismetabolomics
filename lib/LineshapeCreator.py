@@ -67,7 +67,7 @@ def createLineshape(peaklist, points=65536, limits=None, function='lorentzian', 
     if len(peaklist) > 0:
         if function == 'lorentzian':
             # y = add_lorentzians(x, peaklist)
-            y = add_lorentzians_slices(x, peaklist, cutoff, l_limit, r_limit, points)
+            y = add_lorentzians_slices(x, peaklist, cutoff)
         elif function == 'gaussian':
             y = add_gaussians(x, peaklist)
     else:
@@ -152,18 +152,14 @@ def find_index_of_nearest(l_limit, r_limit, points, value):
     return points - round((value - l_limit) * (points - 1) / (r_limit - l_limit))
 
 
-def add_lorentzians_slices(linspace, peaklist, cutoff, l_limit, r_limit, points):
+def add_lorentzians_slices(linspace, peaklist, cutoff):
     result = np.zeros(len(linspace))
     for v, i, w in peaklist:
         if i <= cutoff:
             continue
-        if lorentz(max(linspace), v, i, w) > cutoff:
-            r_limit = max(linspace)
-        if lorentz(min(linspace), v, i, w) > cutoff:
-            l_limit = min(linspace)
         high, low = get_chem_shift_limits(v, i, w, cutoff)
-        highIndex = find_index_of_nearest(l_limit, r_limit, points, high)
-        lowIndex = find_index_of_nearest(l_limit, r_limit, points, low)
+        highIndex = find_index_of_nearest(min(linspace), max(linspace), len(linspace), high)
+        lowIndex = find_index_of_nearest(min(linspace), max(linspace), len(linspace), low)
         result[highIndex:lowIndex + 1] += lorentz(linspace[highIndex:lowIndex + 1], v, i, w)
     return result
 
