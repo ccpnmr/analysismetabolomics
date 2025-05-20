@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-20 13:02:27 +0100 (Tue, May 20, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-20 17:20:00 +0100 (Tue, May 20, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -41,6 +41,8 @@ from scipy import spatial, signal
 
 from ccpn.AnalysisMetabolomics.lib.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
 from ccpn.AnalysisMetabolomics.lib.NefDatabaseCaller import NefDatabaseCaller
+from ccpn.AnalysisMetabolomics.ui.gui.widgets.CompoundWidgets import MultiPathCompoundWidget, Proton1DSpectrumGroupSelectionWidget, SpectrumFromGroupSelectionWidget
+from ccpn.AnalysisMetabolomics.ui.gui.widgets.Tables import SimplifiedProfileTable, AdvancedProfileTable, SimulationsInProfileTable
 from ccpn.core.lib.ContextManagers import rebuildSidebar, progressHandler
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.core.lib.SpectrumLib import getNoiseEstimate
@@ -48,7 +50,7 @@ from ccpn.core.Spectrum import Spectrum
 from ccpn.plugins.development.pluginAddons import _addRow
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
-from ccpn.ui.gui.popups.Dialog import CcpnDialog
+from ccpn.ui.gui.popups.DefaultLineWidthPopup import DefaultLineWidthPopup
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.FileDialog import LineEditButtonDialog
 from ccpn.ui.gui.widgets.Label import Label
@@ -58,7 +60,7 @@ from ccpn.ui.gui.widgets.DoubleSpinbox import DoubleSpinbox as DoubleSpinBox
 from ccpn.ui.gui.widgets.Button import Button
 from ccpn.ui.gui.widgets.ButtonList import ButtonList
 from ccpn.ui.gui.widgets.FileDialog import TablesFileDialog
-from ccpn.ui.gui.widgets.MessageDialog import showYesNoWarning, showWarning, showYesNo, showOkCancel, showSaveDiscardCancel
+from ccpn.ui.gui.widgets.MessageDialog import showWarning, showYesNo, showOkCancel, showSaveDiscardCancel
 from ccpn.ui.gui.widgets.CheckBox import CheckBox
 from ccpn.ui.gui.widgets.PulldownList import PulldownList
 from ccpn.ui.gui.widgets.Spacer import Spacer
@@ -68,8 +70,6 @@ from ccpn.ui.gui.widgets.Frame import Frame
 from ccpn.ui.gui.widgets.MoreLessFrame import MoreLessFrame
 from ccpn.ui.gui.widgets.HLine import LabeledHLine
 from ccpn.ui.gui.widgets.table.Table import Table
-from ccpn.ui.gui.widgets.table._TableModel import _TableModel
-from ccpn.ui.gui.widgets.table._TableAdditions import TableMenuABC
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.Tabs import Tabs
@@ -83,7 +83,6 @@ from ccpn.util.Logging import getLogger
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.util.Path import aPath
 from ccpn.util.decorators import profile
-
 
 ############
 # Settings #
@@ -165,6 +164,7 @@ class ProfileByReferenceModule(CcpnModule):
             mainWindow.application.preferences.modules.profileByReference.databasePaths = databaseDirectoryPaths
         databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
 
+        # Set up the core attributes
         self.project = mainWindow.project
         self.current = mainWindow.current
         self.simulatedSpectra = OD()
@@ -192,6 +192,9 @@ class ProfileByReferenceModule(CcpnModule):
         self.profileFrame = Frame(self.mainTabsWidget, setLayout=True)
         self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
         self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
+
+        # Set up placeholders for core widgets
+        self.metabolitesTableWidget = None
 
         # setup database metabolite tables
         self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
@@ -602,13 +605,10 @@ class ProfileByReferenceModule(CcpnModule):
                                                                labelText='Database Directory',
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'},
+                                                               itemsChangedCallback=self._databaseDirectoryWidgetChanged,
                                                                buttonCallback=self._databaseDirectoryWidgetChanged)
         for item in databaseDirectoryPaths:
             self.databaseDirectoryWidget.listWidget.addItem(item)
-        # handle signals when the items in the databseDirectoryWidget have changed
-        model = self.databaseDirectoryWidget.listWidget.model()
-        model.rowsInserted.connect(self._databaseDirectoryWidgetChanged)
-        model.rowsRemoved.connect(self._databaseDirectoryWidgetChanged)
         self.databaseDirectoryWidget.listWidget.cleared.connect(self._databaseDirectoryWidgetChanged)
 
         # Spectrum display selection.
@@ -710,6 +710,8 @@ class ProfileByReferenceModule(CcpnModule):
     ##############################
 
     def _databaseDirectoryWidgetChanged(self):
+        if self.metabolitesTableWidget is None:
+            return
         self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
         self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
@@ -834,14 +836,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._saveArraysToInternal()
 
     def _openDefaultLineWidthDialog(self):
-        dialog = DefaultWidthPopup(self, parent=self.mainWindow)
+        dialog = DefaultLineWidthPopup(self, parent=self.mainWindow)
         dialog.exec()
-
-    def _browseForDatabase(self):
-        databaseDirectoryPath = getNefDatabase()
-        if databaseDirectoryPath is None:
-            return
-        self.databaseLocationLineEdit.setText(databaseDirectoryPath)
 
     ##########################
     # Core Widgets Callbacks #
@@ -2375,7 +2371,7 @@ class ProfileByReferenceModule(CcpnModule):
             shift = chemicalShiftDoubleSpinboxWidget.value()
             checks = [checkBox.isChecked() for checkBox in tabFrame.checkBoxes.values()]
             indices = [i for i, x in enumerate(checks) if x]
-            # check firstCallStatus to
+            # check firstCallStatus to prevent a feeback loop when moving multiple multiplets together.
             if self.firstCallStatus and len(indices) > 1 and index -1 in indices:
                 self.firstCallStatus = False
                 shifts = np.array(tabFrame.simulatedSpectrum.multiplets['center'])
@@ -2937,10 +2933,6 @@ class ProfileByReferenceModule(CcpnModule):
                 value = widget.value()
         return value
 
-    def _resetControlPanel(self):
-        # self._clearSignalWidgets()
-        self.simulationTableWidget.updateDf(pd.DataFrame(data=None, columns=simulationColumns))
-
     def _clearInfiniteLines(self):
         """Properly deletes all infinite line widgets and removes them from the OD."""
         for i in range(self._specParamTabsWidget.count()):
@@ -3048,610 +3040,9 @@ class ProfileByReferenceModule(CcpnModule):
                     arrays[key][subKey] = self.sumSpectraArrays[key][subKey]
         self.project._setInternalParameter(f'sumSpectraArrays', arrays)
 
-    ###############
-    # Subclasses #
-    ###############
-
-
-class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
-    def getSpectrumGroups(self):
-        """Return list of selected spectrum groups"""
-        if not self.application:
-            return []
-
-        spectrumGroups = []
-        gids = self.getTexts()
-        if len(gids) == 0:
-            return spectrumGroups
-        if ALL in gids:
-            return [group for group in self.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
-        if UseCurrent in gids:
-            spectrumGroup = self.application.current.spectrumGroup
-            if spectrumGroup:
-                return [spectrumGroup]
-        if UseLastOpened in gids:
-            pass
-        else:
-            spectrumGroups = self._getObjects()
-            if IncludeCurrent in gids:
-                if (spectrumGroup := self.application.current.spectrumGroup):
-                    spectrumGroups += [spectrumGroup]  # fix for the minute - must check return type
-        return spectrumGroups
-
-    def getSpectra(self):
-        """Returns a list of all the spectra from all the spectrum groups."""
-        return list(dict.fromkeys([sp for sg in self.getSpectrumGroups() for sp in sg.spectra]))
-
-    def _fillPulldownListWidget(self):
-        """Fill the pulldownList with the currently available objects
-        """
-        ll = [SelectToAdd] + self.standardListItems
-        pulldownObjs = [None] * len(ll)
-        if self.project:
-            objects = [group for group in list(getattr(self.project, self.KLASS._pluralLinkName, [])) if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
-            ll += [obj.pid for obj in objects]
-            pulldownObjs += objects
-        self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
-
-    def _addToListWidget(self, item):
-        """Callback for Pulldown, adding the selcted item to the listWidget"""
-
-        if item is not None and self.pulldownList.getSelectedIndex() != 0:
-            # Replace all values if ALL is being added.
-            if item == ALL:
-                self.listWidget.clear()
-            # Replace the ALL if another value is being added.
-            elif ALL in self.listWidget.getTexts():
-                self.listWidget.clear()
-            self.addText(item)
-
-        # reset to first > select-to-add < entry
-        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
-            self.pulldownList.setIndex(0)
-        if self.pulldownListAdditionalCallback:
-            self.pulldownListAdditionalCallback()
-
-
-class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
-    KLASS = Spectrum
-
-    def __init__(self, parent=None, mainWindow=None, *, pbr, vAlign='top', stretch=(0, 0), hAlign=None,
-                 vPolicy=None, fixedWidths=(None, None, None), orientation='top',
-                 labelText=None, tipText=None,
-                 texts=None, callback=None, objectWidgetChangedCallback=None,
-                 defaultListItem=None, displayText=None,
-                 standardListItems=None,
-                 **kwds):
-        super().__init__(parent=parent, mainWindow=mainWindow, vAlign=vAlign, stretch=stretch, hAlign=hAlign,
-                         vPolicy=vPolicy, fixedWidths=fixedWidths, orientation=orientation,
-                         labelText=labelText, tipText=tipText,
-                         texts=texts, callback=callback, objectWidgetChangedCallback=objectWidgetChangedCallback,
-                         defaultListItem=defaultListItem, displayText=displayText,
-                         standardListItems=standardListItems,
-                         **kwds)
-        self.pbr = pbr
-
-    def getSpectra(self):
-        """Return list of selected spectra."""
-        if not self.application:
-            return []
-        spectra = []
-        gids = self.getTexts()
-        if len(gids) == 0:
-            return spectra
-        if ALL in gids:
-            return list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
-            # return sum([list(i.spectra) for i in self.pbr.spectrumGroupWidget.getSpectrumGroups()], [])
-        else:
-            spectra = self._getObjects()
-        return spectra
-
-    def _fillPulldownListWidget(self):
-        """Fill the pulldownList with the currently available objects
-        """
-        ll = [SelectToAdd] + self.standardListItems
-        pulldownObjs = [None] * len(ll)
-        if self.project:
-            objects = list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
-            ll += [obj.pid for obj in objects]
-            pulldownObjs += objects
-        self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
-
-    def _addToListWidget(self, item):
-        """Callback for Pulldown, adding the selcted item to the listWidget"""
-
-        if item is not None and self.pulldownList.getSelectedIndex() != 0:
-            # Replace all values if ALL is being added.
-            if item == ALL:
-                self.listWidget.clear()
-            # Replace the ALL if another value is being added.
-            elif ALL in self.listWidget.getTexts():
-                self.listWidget.clear()
-            self.addText(item)
-
-        # reset to first > select-to-add < entry
-        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
-            self.pulldownList.setIndex(0)
-        if self.pulldownListAdditionalCallback:
-            self.pulldownListAdditionalCallback()
-
-class MultiPathCompoundWidget(CompoundBaseWidget):
-    """
-        Compound class comprising a Label and a Entry widget, combined in a CompoundBaseWidget (i.e. a Frame)
-
-          orientation       widget layout
-          ------------      ------------------------
-          left:             Label       Entry
-
-          right:            Entry       Label
-
-          top:              Label
-                            Entry
-
-          bottom:           Entry
-                            Label
-
-        """
-    layoutDict = dict(
-            # grid positions for label, entry and listWidget for the different orientations
-            left=[(0, 0), (0, 1), (1, 1)],
-            centreLeft=[(1, 0), (0, 1), (1, 1)],
-            right=[(0, 1), (0, 0), (1, 0)],
-            centreRight=[(1, 1), (0, 0), (1, 0)],
-            top=[(0, 0), (1, 0), (2, 0)],
-            bottom=[(2, 0), (0, 0), (1, 0)],
-            horizontal=[(0, 0), (0, 1), (0, 2)],
-            )
-
-    def __init__(self, parent=None, mainWindow=None,
-                 showBorder=False, orientation='left',
-                 minimumWidths=None, maximumWidths=None, fixedWidths=None,
-                 labelText='', entryText='', callback=None, buttonCallback=None, default=None, editable=True,
-                 sizeAdjustPolicy=None, compoundKwds=None, tipText=None,
-                 defaults=None, uniqueList=True, objectName='',
-                 **kwds):
-        """
-                :param parent: parent widget
-                :param showBorder: flag to display the border of Frame (True, False)
-                :param orientation: flag to determine the orientation of the labelText relative to the Entry widget.
-                                    Allowed values: 'left', 'right', 'top', 'bottom'
-                :param minimumWidths: tuple of two values specifying the minimum width of the Label and Entry widget, respectively
-                :param maximumWidths: tuple of two values specifying the maximum width of the Label and Entry widget, respectively
-                :param labelText: Text for the Label
-                :param callback: (optional) callback for the Entry
-                :param default: (optional) initial text of the Entry
-                :param editable: (optional) set Entry to editable
-                :param kwds: (optional) keyword, value pairs for the gridding of Frame
-                """
-
-        CompoundBaseWidget.__init__(self, parent=parent, layoutDict=self.layoutDict, orientation=orientation,
-                                    showBorder=showBorder, **kwds)
-
-        compoundKwds = compoundKwds or {}
-        self.label = Label(parent=self, text=labelText, vAlign='center')
-        self._addWidget(self.label)
-        if tipText:
-            self.label.setToolTip(tipText)
-
-        self.entry = LineEditButtonDialog(parent=self, textLineEdit=entryText, **compoundKwds)
-        self.entry.lineEdit.returnPressed.connect(self.addLineText)
-        self._addWidget(self.entry)
-        self.listButtonFrame = Widget(parent=self,
-                                      setLayout=True)
-        self.listWidget = ListWidget(parent=self.listButtonFrame, callback=callback,
-                                     objectName=objectName,
-                                     grid=(0, 0),
-                                     **(compoundKwds or {}))
-        self.refereshButton = Button(parent=self.listButtonFrame,
-                                     callback=buttonCallback,
-                                     grid=(0,1),
-                                     icon=Icon('icons/update'),
-                                     tipText=help['DbDirectoriesRefresh'])
-        # self.listWidget.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
-        self._uniqueList = uniqueList
-        self._addWidget(self.listButtonFrame)
-
-        if default is not None:
-            self.setText(default)
-
-        if minimumWidths is not None:
-            self.setMinimumWidths(minimumWidths)
-
-        if maximumWidths is not None:
-            self.setMinimumWidths(maximumWidths)
-
-        if fixedWidths is not None:
-            self.setFixedWidths(fixedWidths)
-
-        if sizeAdjustPolicy is not None:
-            self.Entry.setSizeAdjustPolicy(sizeAdjustPolicy)
-
-        # if spacer:
-        #     Spacer(self, getFontHeight() + 8, 5,
-        #            QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed, grid=(0, 2))
-
-    def getText(self):
-        """Convenience: Return text of Entry"""
-        return self.entry.getText()
-
-    def setText(self, text):
-        """Convenience: set text of Entry"""
-        self.entry.setText(text)
-
-    def _getSaveState(self):
-        """
-        Internal. Called for saving/restoring the widget state.
-        """
-        return self.getText()
-
-    def _setSavedState(self, value):
-        """
-        Internal. Called for saving/restoring the widget state.
-        """
-        return self.setText(value)
-
-    def addLineText(self):
-        if os.path.isdir(self.entry.lineEdit.text()):
-            self.addText(self.entry.lineEdit.text())
-
-    def clearList(self):
-        self.listWidget._deleteAll()
-
-    def select(self, item, blockSignals=False):
-        """Convenience: Set item in Pulldown; works with text or item"""
-        if blockSignals:
-            with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
-                self.pulldownList.select(item)
-        else:
-            self.pulldownList.select(item)
-
-    def setIndex(self, index, blockSignals=False):
-        """Convenience: set item in Pulldown by index"""
-
-        if blockSignals:
-            with self.blockWidgetSignals():
-                self.pulldownList.setIndex(index)
-        else:
-            self.pulldownList.setIndex(index)
-
-    def setLabelText(self, label):
-        """Set the text for the list widget label
-        """
-        self.label.setText(label)
-
-    def setTexts(self, ll: list = []):
-        self.listWidget.clear()
-        for i in ll:
-            if isinstance(i, str):
-                self.listWidget.addItem(i)
-
-    def modifyListWidgetTexts(self, texts):
-        """Modify the listWidget texts, with signal-blocking
-        """
-        with self.blockWidgetSignals():
-            self.setTexts(texts)
-
-    def getTexts(self):
-        """Convenience: Return list of texts in listWidget"""
-        return [self.listWidget.item(i).text() for i in range(self.listWidget.count())]
-
-    def addText(self, text):
-        """Convenience: Add text to listWidget"""
-        if text is None:
-            return
-        if self._uniqueList and text in self.getTexts():
-            return
-        self.listWidget.addItem(text)
-
-    def removeTexts(self, texts, blockSignals=False):
-        """Convenience: Remove texts to listWidget"""
-        if blockSignals:
-            with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, self.listWidget]):
-                self.listWidget.removeTexts(texts)
-        else:
-            self.listWidget.removeTexts(texts)
-
-    def renameText(self, oldText, newText):
-        self.listWidget.renameItem(oldText, newText)
-
-    def _addToListWidget(self, item):
-        """Callback for Pulldown, adding the selcted item to the listWidget"""
-
-        if item is not None and self.pulldownList.getSelectedIndex() != 0:
-            self.addText(item)
-
-        # reset to first > select-to-add < entry
-        with self.blockWidgetSignals(recursive=False, additionalWidgets=[self.pulldownList, ]):
-            self.pulldownList.setIndex(0)
-        if self.pulldownListAdditionalCallback:
-            self.pulldownListAdditionalCallback()
-
-
-_REMOVERECORD_OPTION = 'Remove Selected Record From Profile'
-_REMOVESPECTRUM_OPTION = 'Remove Spectrum From Profile'
-_REMOVESUBSTANCE_OPTION = 'Remove Substance From Profile'
-
-
-class TableCellRemoveValue(TableMenuABC):
-    """Class to handle value removal option on a menu
-    """
-    name = "RemoveValue"
-
-    def addMenuOptions(self, menu: QtWidgets.QMenu):
-        """Add remove-value option to the right-mouse menu
-        """
-        self._removeSelectedCellValue = menu.addAction(_REMOVERECORD_OPTION, self._removeSelectedCellValue)
-
-    def setMenuOptions(self, menu: QtWidgets.QMenu):
-        """Update copy-cell option in the right-mouse menu
-        """
-        # disable the remove cell options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVERECORD_OPTION]):
-            actions[0].setEnabled(self._enabled)
-
-    #=========================================================================================
-    # Properties
-    #=========================================================================================
-
-    @property
-    def isEnabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @property
-    def enabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @enabled.setter
-    def enabled(self, value: bool):
-        """Enable/disable the option.
-
-        :param bool value: enabled True/False
-        """
-        if not isinstance(value, bool):
-            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
-
-        self._enabled = value
-
-    #=========================================================================================
-    # Class methods
-    #=========================================================================================
-
-    pass
-
-    #=========================================================================================
-    # Implementation
-    #=========================================================================================
-
-    def _removeSelectedCellValue(self):
-        """
-        Remove the current cell-value from the profile table.
-        """
-        idx = self._parent.currentIndex()
-        if idx is not None and (data := idx.data()) is not None:
-            if idx.column() == 0:
-                return
-            row = self._parent._df.iloc[idx.row()]
-            substanceName = self._parent._df.columns[idx.column()]
-            simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
-            # Warn the user.
-            dialog = showYesNoWarning(title='Remove a record from the profile?',
-                                      message=f'Are you sure you want to remove the measurement of {substanceName} for {row["spectrum"]} from the profile?')
-            if not dialog:
-                return
-            self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId)
-
-
-class TableRemoveRow(TableMenuABC):
-    """Class to handle value removal option on a menu
-    """
-    name = "RemoveRow"
-
-    def addMenuOptions(self, menu: QtWidgets.QMenu):
-        """
-        Add remove-row option to the right-mouse menu
-        """
-        menu.addSeparator()
-        # Choose the appropriate text for the right click menu depending on the type of table.
-        if self._parent.profileTableType == 'Simplified':
-            self._removeSelectedRow = menu.addAction(_REMOVESPECTRUM_OPTION, self._removeSelectedRow)
-        elif self._parent.profileTableType == 'Advanced':
-            self._removeSelectedRow = menu.addAction(_REMOVERECORD_OPTION, self._removeSelectedRow)
-        else:
-            self._removeSelectedRow = menu.addAction(_REMOVESUBSTANCE_OPTION, self._removeSelectedRow)
-
-    def setMenuOptions(self, menu: QtWidgets.QMenu):
-        """
-        Update remove-row option in the right-mouse menu
-        """
-        # disable the removeRow options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVESPECTRUM_OPTION]):
-            actions[0].setEnabled(self._enabled)
-
-    #=========================================================================================
-    # Properties
-    #=========================================================================================
-
-    @property
-    def isEnabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @property
-    def enabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @enabled.setter
-    def enabled(self, value: bool):
-        """Enable/disable the option.
-
-        :param bool value: enabled True/False
-        """
-        if not isinstance(value, bool):
-            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
-
-        self._enabled = value
-
-    #=========================================================================================
-    # Class methods
-    #=========================================================================================
-
-    pass
-
-    #=========================================================================================
-    # Implementation
-    #=========================================================================================
-
-    def _removeSelectedRow(self):
-        """Remove the current row from the profile table."""
-        idx = self._parent.currentIndex()
-        if idx is not None and (data := idx.data()) is not None:
-            row = self._parent._df.iloc[idx.row()]
-            # Action for the simplified table.
-            if self._parent.profileTableType == 'Simplified':
-                # Warn the user.
-                dialog = showYesNoWarning(title='Remove a spectrum from the profile?',
-                                          message=f'Are you sure you want to remove {row["spectrum"]} from the profile?')
-                if not dialog:
-                    return
-                for substanceName in self._parent._df.columns[1:]:
-                    simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
-                    self._parent.pbr._removeRecordFromProfile(row['spectrum'], simSpecId, removeSpectrum=True)
-            # Action for the advanced table.
-            elif self._parent.profileTableType == 'Advanced':
-                # Warn the user.
-                dialog = showYesNoWarning(title='Remove a record from the profile?',
-                                          message=f'Are you sure you want to remove the measurement of {row["substance"]} for {row["spectrum"]} from the profile?')
-                if not dialog:
-                    return
-                self._parent.pbr._removeRecordFromProfile(row['spectrum'], row['simulated_spectrum'])
-            # Action for the simulation in profile table
-            elif self._parent.profileTableType == 'Simulations_In_Profile':
-                simulationId = row["simulation_id"]
-                substanceName = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['simulated_spectrum'] == simulationId].iloc[0]['substance'].removeprefix('SU:').removesuffix('.metabolite')
-                # Warn the user.
-                dialog = showYesNoWarning(title='Remove a substance from the profile?',
-                                          message=f'Are you sure you want to remove {substanceName} from the profile?')
-                if not dialog:
-                    return
-                spectraPids = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['simulated_spectrum'] == simulationId]['spectrum'].to_list()
-                for spectrumPid in spectraPids:
-                    self._parent.pbr._removeRecordFromProfile(spectrumPid, simulationId)
-
-
-class TableRemoveColumn(TableMenuABC):
-    """Class to handle value removal option on a menu
-    """
-    name = "RemoveColumn"
-
-    def addMenuOptions(self, menu: QtWidgets.QMenu):
-        """Add remove-value option to the right-mouse menu
-        """
-        self._removeSelectedColumn = menu.addAction(_REMOVESUBSTANCE_OPTION, self._removeSelectedColumn)
-
-    def setMenuOptions(self, menu: QtWidgets.QMenu):
-        """Update copy-cell option in the right-mouse menu
-        """
-        # disable the removeColumn options if not available
-        if (actions := [act for act in menu.actions() if act.text() == _REMOVESUBSTANCE_OPTION]):
-            actions[0].setEnabled(self._enabled)
-
-    #=========================================================================================
-    # Properties
-    #=========================================================================================
-
-    @property
-    def isEnabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @property
-    def enabled(self) -> bool:
-        """Return True if the options are enabled in the table menu
-        """
-        return self._enabled
-
-    @enabled.setter
-    def enabled(self, value: bool):
-        """Enable/disable the option.
-
-        :param bool value: enabled True/False
-        """
-        if not isinstance(value, bool):
-            raise TypeError(f'{self.__class__.__name__}.enabled: value must be True/False')
-
-        self._enabled = value
-
-    #=========================================================================================
-    # Class methods
-    #=========================================================================================
-
-    pass
-
-    #=========================================================================================
-    # Implementation
-    #=========================================================================================
-
-    def _removeSelectedColumn(self):
-        """Remove the selected column from the profile table.
-        """
-        idx = self._parent.currentIndex()
-        if idx is not None and (data := idx.data()) is not None:
-            if idx.column() == 0:
-                return
-            substanceName = self._parent._df.columns[idx.column()]
-            simSpecId = self._parent.pbr.profileTable.data.loc[self._parent.pbr.profileTable.data['substance'] == f'SU:{substanceName}.metabolite']['simulated_spectrum'].iloc[0]
-            # Warn the user.
-            dialog = showYesNoWarning(title='Remove a substance from the profile?',
-                                      message=f'Are you sure you want to remove {substanceName} from the profile?')
-            if not dialog:
-                return
-            for spectrumPid in self._parent._df['spectrum']:
-                self._parent.pbr._removeRecordFromProfile(spectrumPid, simSpecId)
-
-
-class SimplifiedProfileTable(Table):
-    def addTableMenuOptions(self, menu):
-        self.profileTableType = 'Simplified'
-        self.rowRemovalMenu = TableRemoveRow(self, True)
-        self.columnRemovalMenu = TableRemoveColumn(self, True)
-        self.cellValueRemovalMenu = TableCellRemoveValue(self, True)
-        self._tableMenuOptions.append(self.rowRemovalMenu)
-        self._tableMenuOptions.append(self.columnRemovalMenu)
-        self._tableMenuOptions.append(self.cellValueRemovalMenu)
-        super().addTableMenuOptions(menu)
-
-
-class AdvancedProfileModel(_TableModel):
-    def _isColumnEditable(self, col):
-        cols = list(self.df.columns)
-        if 'comment' in cols:
-            return col == cols.index('comment')
-        return False
-
-class AdvancedProfileTable(Table):
-    TableModelClass = AdvancedProfileModel
-    def addTableMenuOptions(self, menu):
-        self.profileTableType = 'Advanced'
-        self.rowRemovalMenu = TableRemoveRow(self, True)
-        self._tableMenuOptions.append(self.rowRemovalMenu)
-        super().addTableMenuOptions(menu)
-
-
-class SimulationsInProfileTable(Table):
-    def addTableMenuOptions(self, menu):
-        self.profileTableType = 'Simulations_In_Profile'
-        self.rowRemovalMenu = TableRemoveRow(self, True)
-        self._tableMenuOptions.append(self.rowRemovalMenu)
-        super().addTableMenuOptions(menu)
-
+    ####################
+    # Context Managers #
+    ####################
 
 class SimulationSuppressor:
     """
@@ -3667,133 +3058,14 @@ class SimulationSuppressor:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.simulatedSpectrum.update = True
 
-class DefaultWidthPopup(CcpnDialog):
-    def __init__(self, pbr, parent=None, title='Default Line Widths', **kwds):
-        CcpnDialog.__init__(self, parent, setLayout=True, windowTitle=title, **kwds)
-        self.pbr = pbr
-        self.regions = {'tsp (0.0ppm)': (0.1, -0.1),
-                        'glucose (5.24ppm)': (5.3, 5.2),
-                        'chloroform (7.26ppm)': (7.3, 7.2),
-                        'formic_acid (8.0ppm)': (8.1, 7.9)}
-        self.regionToExport = self.pbr.defaultLineWidthRegion
-        referenceRegionFrame = Widget(self,
-                                      setLayout=True,
-                                      grid=(0, 0))
-        labelWidget = Label(referenceRegionFrame,
-                            grid=(0, 0),
-                            text='Region:')
-        self.referenceRegionPullDown = PulldownList(referenceRegionFrame,
-                                                    grid=(0, 1),
-                                                    texts=list(self.regions.keys()))
-        self.widthReestimateButtonViaPreset = Button(referenceRegionFrame,
-                                                     grid=(0, 2),
-                                                     text='re-estimate widths',
-                                                     callback=self.reestimateWidthViaPreset)
-        labelWidget = Label(referenceRegionFrame,
-                            grid=(1, 0),
-                            text='Custom Region:')
-        customRegionSpinboxesFrame = Widget(referenceRegionFrame,
-                                            setLayout=True,
-                                            grid=(1, 1))
-        self.regionSpinbox1 = DoubleSpinBox(customRegionSpinboxesFrame,
-                                            grid=(0, 2),
-                                            value=self.regionToExport[0],
-                                            decimals=4,
-                                            step=0.0001,
-                                            min=-10,
-                                            max=15,
-                                            suffix='ppm')
-        self.regionSpinbox2 = DoubleSpinBox(customRegionSpinboxesFrame,
-                                            grid=(0, 1),
-                                            value=self.regionToExport[1],
-                                            decimals=4,
-                                            step=0.0001,
-                                            min=-10,
-                                            max=15,
-                                            suffix='ppm')
-        self.widthReestimateButtonViaCustom = Button(referenceRegionFrame,
-                                                     grid=(1, 2),
-                                                     text='re-estimate widths',
-                                                     callback=self.reestimateWidthViaCustom)
-        widthSpinboxesFrame = Frame(None, setLayout=True)
-        scrollArea = ScrollArea(self, grid=(1, 0))
-        scrollArea.setWidgetResizable(True)
-        scrollArea.setWidget(widthSpinboxesFrame)
-        self.widthSpinboxes = {}
-        labelWidget = Label(widthSpinboxesFrame,
-                            text='Peak Width at half height (Hz)',
-                            grid=(0, 0),
-                            hAlign='right')
-        for index, spectrum in enumerate(pbr.spectrumGroupWidget.getSpectra()):
-            if spectrum.pid in self.pbr.defaultLineWidths.keys():
-                value = self.pbr.defaultLineWidths[spectrum.pid]
-            else:
-                value = 1.0
-            self.widthSpinboxes[spectrum.pid] = DoubleSpinBoxCompoundWidget(widthSpinboxesFrame,
-                                                                            grid=(index + 1, 0),
-                                                                            labelText=f'{spectrum.pid}:',
-                                                                            value=value,
-                                                                            decimals=2,
-                                                                            step=0.01,
-                                                                            min=0.01,
-                                                                            max=5,
-                                                                            callback=self.widthWidgetCallback)
-            self.widthSpinboxes[spectrum.pid].label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setAutoFillBackground(True)
-        self.widthWidgetCallback()
-        self.widthReestimateButtonViaCustom.setMinimumHeight(list(self.widthSpinboxes.values())[0].height())
-        Spacer(self,
-               width=1,
-               height=10,
-               grid=(2, 0),
-               hPolicy='ignored')
-        self.buttons = ButtonList(self, texts=['Close', 'Ok'],
-                                  callbacks=[self.accept, self.applyDefaultWidths],
-                                  tipTexts=['Close window', 'Confirm default line widths'],
-                                  grid=(3, 0), hAlign='r')
-        if len(self.pbr.defaultLineWidths) == 0:
-            self.reestimateWidthViaPreset()
-        self.setFixedWidth(500)
-        self.setBaseSize(500, 350)
-
-    def widthWidgetCallback(self):
-        widths = [spinbox.doubleSpinBox.value() for spinbox in self.widthSpinboxes.values()]
-        widthMean = statistics.mean(widths)
-        widthStdev = statistics.pstdev(widths)
-        for spinBox in self.widthSpinboxes.values():
-            if not widthMean - widthStdev < spinBox.doubleSpinBox.value() < widthMean + widthStdev:
-                p = spinBox.doubleSpinBox.palette()
-                p.setColor(spinBox.doubleSpinBox.backgroundRole(), QtCore.Qt.red)
-                spinBox.doubleSpinBox.setPalette(p)
-                spinBox.doubleSpinBox.setToolTip('Width value is outside one standard deviation of the peak width estimates.')
-            else:
-                p = spinBox.doubleSpinBox.palette()
-                p.setColor(spinBox.doubleSpinBox.backgroundRole(), QtCore.Qt.transparent)
-                spinBox.doubleSpinBox.setPalette(p)
-                spinBox.doubleSpinBox.setToolTip(None)
-
-    def reestimateWidthViaPreset(self):
-        region = self.regions[self.referenceRegionPullDown.getText()]
-        for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
-            width = self.pbr._getSpectrumLineWidth(spectrum, region)
-            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
-        self.regionToExport = region
-
-    def reestimateWidthViaCustom(self):
-        region = (max([self.regionSpinbox1.value(), self.regionSpinbox2.value()]), min([self.regionSpinbox1.value(), self.regionSpinbox2.value()]))
-        for index, spectrum in enumerate(self.pbr.spectrumGroupWidget.getSpectra()):
-            width = self.pbr._getSpectrumLineWidth(spectrum, region)
-            self.widthSpinboxes[spectrum.pid].doubleSpinBox.setValue(width)
-        self.regionToExport = region
-
-    def applyDefaultWidths(self):
-        for key, spinBox in self.widthSpinboxes.items():
-            self.pbr.defaultLineWidths[key] = spinBox.doubleSpinBox.value()
-        self.pbr._defaultLineWidthsRecordWidget.setText(str(self.pbr.defaultLineWidths))
-        self.pbr.defaultLineWidthRegion = self.regionToExport
-        self.pbr._defaultLineWidthsRegionRecordWidget.setText(str(self.regionToExport))
-        self.accept()
-
+def getNefDatabase():
+    dialog = NefFileDialog(_useDirectoryOnly=True)
+    dialog.exec_()
+    while dialog.selectedFile() is not None and not any([file.endswith('.nef') for file in os.listdir(dialog.selectedFile())]):
+        showWarning('Incompatible Directory',
+                    'No NEF files were found in the chosen directory.')
+        dialog.exec_()
+    return dialog.selectedFile()
 
 if __name__ == '__main__':
     from PyQt5 import QtGui, QtWidgets
@@ -3803,13 +3075,3 @@ if __name__ == '__main__':
     moduleArea = CcpnModuleArea(mainWindow=None)
     module = ProfileByReferenceModule(mainWindow=None, name='My Module')
     moduleArea.addModule(module)
-
-
-def getNefDatabase():
-    dialog = NefFileDialog(_useDirectoryOnly=True)
-    dialog.exec_()
-    while dialog.selectedFile() is not None and not any([file.endswith('.nef') for file in os.listdir(dialog.selectedFile())]):
-        showWarning('Incompatible Directory',
-                    'No NEF files were found in the chosen directory.')
-        dialog.exec_()
-    return dialog.selectedFile()
