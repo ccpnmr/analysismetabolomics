@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-13 14:13:05 +0100 (Tue, May 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-20 13:02:27 +0100 (Tue, May 20, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -385,7 +385,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         def widthChange(width):
             """Global peak width scale spinbox callback."""
-            simulatedSpectrum.setGlobalWidthScale(width)
+            # simulatedSpectrum.setGlobalWidthScale(width)
+            simulatedSpectrum.setGlobalWidth(width/simulatedSpectrum.frequency)
 
         def scaleChange(scale):
             """Simulated spectrum scale spinbox callback."""

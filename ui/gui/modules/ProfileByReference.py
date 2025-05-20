@@ -19,8 +19,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-09 14:13:36 +0100 (Fri, May 09, 2025) $"
-__version__ = "$Revision: 3.3.1 $"
+__dateModified__ = "$dateModified: 2025-05-20 13:02:27 +0100 (Tue, May 20, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -76,26 +76,13 @@ from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
 from ccpn.ui.gui.widgets.ListWidget import ListWidget
-from ccpn.ui.gui.widgets.FileDialog import LineButtonFileDialog
-from ccpn.util.nef import GenericStarParser, StarIo
-from ccpn.util.nef.GenericStarParser import SaveFrame, DataBlock, DataExtent, Loop, LoopRow
-from ccpn.util.Logging import getLogger
-from functools import partial
-from ccpn.core.lib.ContextManagers import undoBlock, sidebarBlocking, rebuildSidebar, progressHandler
-from ccpn.util.decorators import logCommand
-from ccpn.core.lib.Notifiers import Notifier
-from ccpn.core.lib.SpectrumLib import getNoiseEstimate
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn._old_plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
-from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.CompoundBaseWidget import CompoundBaseWidget
 from ccpn.ui.gui.widgets.CompoundWidgets import CheckBoxCompoundWidget, DoubleSpinBoxCompoundWidget
 from ccpn.util.Logging import getLogger
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.util.Path import aPath
+from ccpn.util.decorators import profile
 
 
 ############
@@ -1974,7 +1961,8 @@ class ProfileByReferenceModule(CcpnModule):
             width = frame.widthWidget.value()
             integration = simulatedSpectrum.heightScale * width
             # self.resultsTable.data.at[simulatedSpectrum.spectrum.pid, 'intensity'] = integration
-            simulatedSpectrum.setGlobalWidthScale(width)
+            simulatedSpectrum.setGlobalWidth(width/simulatedSpectrum.frequency)
+            # simulatedSpectrum.setGlobalWidthScale(width)
             self._updateActiveRecord(simulatedSpectrumId, 'line_width', width, frame)
 
         def scaleChange():

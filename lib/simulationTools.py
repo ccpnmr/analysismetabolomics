@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-09 14:13:36 +0100 (Fri, May 09, 2025) $"
-__version__ = "$Revision: 3.3.1 $"
+__dateModified__ = "$dateModified: 2025-05-20 13:02:27 +0100 (Tue, May 20, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -148,13 +148,13 @@ def make_ss_matrix(matrix_data, frequency):
 
 
 def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None, temperature=None,
-                            widthScale=1.0, referenceOffset=0.0, points=65536, limits=None, noiseLevel=None, spectrum=None):
+                            widthScale=1.0, globalWidth=0.002, referenceOffset=0.0, points=65536, limits=None, noiseLevel=None, spectrum=None):
     """
     Creates a simulated spectrum object based on spectrum annotation aka peak lists or spin system matrices.
     Returns a simulated spectrum object with a new hdf5 spectrum instance.
     """
     if signals is None:
-        signals = peakListFromSpinSystemMatrix(ssm, frequency, 1.0)
+        signals = peakListFromSpinSystemMatrix(ssm, frequency, width=globalWidth)
     peakList = [(float(peak['chemical_shift']) + float(referenceOffset), float(peak['height']), peak['width']) for index, peak in
                 signals.iterrows()]
     x, y = createLineshape(peaklist=peakList,
@@ -200,7 +200,7 @@ def spectrumFromScratch(project, name, frequency, temperature, points, limits):
                                        autoVersioning=False,
                                        overwrite=True)
     spectrum.setSliceData(y)
-    simulatedSpectrum = SimulatedSpectrum(spectrum)
+    simulatedSpectrum = SimulatedSpectrum(spectrum, globalWidth=1/frequency)
     return simulatedSpectrum
 
 
