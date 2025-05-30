@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-30 14:45:26 +0100 (Fri, May 30, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-30 17:50:10 +0100 (Fri, May 30, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -860,10 +860,14 @@ class ProfileByReferenceModule(CcpnModule):
     def _closeTab(self, index):
         """
         Callback for the close tab button.
-        Creates a dialog if there are unsaved changes in the tab.
+        Creates a dialog if there are uncommited changes in the tab. When dialog is:
+        None:   There are no uncommitted changed. No commiting or reverting required.
+        True:   There are changes that are to be committed.
+        False:  There are changes to be discarded.
         """
         tabFrame = self._specParamTabsWidget.widget(index)
-        dialog = False
+        # Initialise dialog as None to represent the close state with no unsaved changes.
+        dialog = None
         # Check if there are any unsaved changes.
         if any([len(value) > 0 for value in self.unsavedChanges[tabFrame.simulatedSpectrumId].values()]):
             dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(self.unsavedChanges[tabFrame.simulatedSpectrumId].keys())}',
@@ -874,28 +878,29 @@ class ProfileByReferenceModule(CcpnModule):
         if self._specParamTabsWidget.count() == 0:
             self._specParamButtonsWidget.hide()
 
-    def _closeTabAction(self, saveChanges, tabFrame, tabIndex):
+    def _closeTabAction(self, commitChanges, tabFrame, tabIndex):
         """
         Action for closing a simulation tab.
-        If the tab has a record of unsaved changes, a show save, discard, cancel dialog is produced:
-        Save -      Calls save tab to profile. Adds the simulation line to the sum spectrum stored line.
-        Cancel -    Method returns with no further action.
-        Discard -   Sets temporary record to match the profile table for this substance.
-                    Can be None (aka removed from temp record) in the case of a new and unsaved simulation.
+        When commitChanges is:
+        None:   There are no uncommitted changed. No committing or reverting required.
+        True:   There are changes that are to be committed.
+        False:  There are changes to be discarded.
         Removes any unused infinite lines.
         Updates the active sim record; for module restoration.
         """
-        # If save is selected.
-        if saveChanges:
-            self._commit(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
-        # If discard is selected.
-        else:
-            # Update the baseline of the sum spectra if the closed tab was saved.
-            if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
-                self._revert(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
+        # Interpret the simulation states.
+        if commitChanges is not None:
+            # If save is selected.
+            if commitChanges:
+                self._commit(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
+            # If discard is selected.
             else:
-                self._removeFromAllSpectraSignalsRecord(tabFrame.simulatedSpectrumId)
-            self._refreshAllSumAndSubSpectra()
+                # Update the baseline of the sum spectra if the closed tab was saved.
+                if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
+                    self._revert(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
+                else:
+                    self._removeFromAllSpectraSignalsRecord(tabFrame.simulatedSpectrumId)
+                self._refreshAllSumAndSubSpectra()
         # Remove the lines from the active record data frame
         self.activeRecordDataFrame = self.activeRecordDataFrame.drop(self.activeRecordDataFrame.loc[self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId].index)
         # Clean up records of the simulation.
@@ -991,6 +996,7 @@ class ProfileByReferenceModule(CcpnModule):
             showInfo('Warning', 'Profile By Reference does not support profiling spectra at different spectrometer frequencies.\nPlease make sure all spectra selected were measured at the same spectrometer frequency.')
         self.setDisplaysToFocusedSpectra()
         self._setTabGuisToFirstFocusedSpectrum()
+        self._setSimulatedSpectraToFirstFocusedSpectrum()
         # Set the tooltips for the tabFrames.
         for simulatedSpectrumId in self.simulatedSpectra.keys():
             tabFrame = self.tabFrameLinks[simulatedSpectrumId]
@@ -1067,32 +1073,47 @@ class ProfileByReferenceModule(CcpnModule):
     def _setTabGuisToFirstFocusedSpectrum(self):
         """
         Sets the GUI of all the tabs to match the values in the active record for the currently focussed spectra.
-        For changing the simulated standard spectrum line, see _setSimulatedSpectrumToProfileValues.
         """
         focusedSpectra = self.spectrumWidget.getSpectra()
         # Do nothing if there are no focused spectra.
         if len(focusedSpectra) < 1:
             return
-        # Todo: add a warning mechanism to warn users if any of the values for the simulations are different.
-        # Suppress the callbacks of the widgets so we can change them without invoking a simulation calculation.
+        spectrumPid = focusedSpectra[0].pid
+        for key, item in self.tabFrameLinks.items():
+            self._setTabGuiToActiveRecord(spectrumPid, simulatedSpectrumId=key)
+
+    def _setTabGuiToActiveRecord(self, spectrumPid, simulatedSpectrumId):
+        """
+        Changes an active tab GUI to match an active record state.
+        For changing the simulated standard spectrum line, see _setSimulatedSpectrumToProfileValues.
+        """
         self.callBackSuppression = True
-        # Widgets have to be set to a singular value, so we pick the first of the focused spectra if there are multiple.
-        focusedSpectrum = focusedSpectra[0]
-        spectrumPid = focusedSpectrum.pid
-        for tabFrame in self._specParamTabsWidget.tabs:
-            simulatedSpectrumId = tabFrame.simulatedSpectrumId
-            actrr = self._getRowFromActiveRecord(spectrumPid, simulatedSpectrumId)
-            tabFrame.scaleWidget.setValue(actrr['intensity'])
-            tabFrame.referenceOffsetWidget.setValue(actrr['reference_offset'])
-            tabFrame.widthWidget.setValue(actrr['line_width'])
-            # Set the multiplet spinBoxes
-            for spinBoxKey in tabFrame.spinBoxes.keys():
-                tabFrame.spinBoxes[spinBoxKey].setValue(actrr[spinBoxKey])
-                spinBoxNum = spinBoxKey.split('_')[1]
-                # Set the infiniteLines
-                for lineKey in [lineKey for lineKey in list(tabFrame.infiniteLines.keys()) if lineKey.endswith(spinBoxNum)]:
-                    tabFrame.infiniteLines[lineKey].setValue(actrr[spinBoxKey])
+        tabFrame = self.tabFrameLinks[simulatedSpectrumId]
+        actrr = self._getRowFromActiveRecord(spectrumPid, simulatedSpectrumId)
+        tabFrame.scaleWidget.setValue(actrr['intensity'])
+        tabFrame.referenceOffsetWidget.setValue(actrr['reference_offset'])
+        tabFrame.widthWidget.setValue(actrr['line_width'])
+        # Set the multiplet spinBoxes
+        for spinBoxKey in tabFrame.spinBoxes.keys():
+            tabFrame.spinBoxes[spinBoxKey].setValue(actrr[spinBoxKey])
+            spinBoxNum = spinBoxKey.split('_')[1]
+            # Set the infiniteLines
+            for lineKey in [lineKey for lineKey in list(tabFrame.infiniteLines.keys()) if lineKey.endswith(spinBoxNum)]:
+                tabFrame.infiniteLines[lineKey].setValue(actrr[spinBoxKey])
         self.callBackSuppression = False
+
+    def _setSimulatedSpectraToFirstFocusedSpectrum(self):
+        """
+        Sets the simulated standards spectra to match the values in the active record for the currently focussed spectra.
+        Called when changing focused spectra.
+        """
+        focusedSpectra = self.spectrumWidget.getSpectra()
+        # Do nothing if there are no focused spectra.
+        if len(focusedSpectra) < 1:
+            return
+        spectrumPid = focusedSpectra[0].pid
+        for key, item in self.tabFrameLinks.items():
+            self._setSimulatedSpectrumToActiveRecordValues(spectrumPid, simulatedSpectrumId=key)
 
     def _setSimulatedSpectrumToProfileValues(self, spectrumPid, simulatedSpectrumId):
         """Method for setting a simulated standard spectrum line to profile table values."""
@@ -1101,11 +1122,10 @@ class ProfileByReferenceModule(CcpnModule):
         self._setSimulatedSpectrumToValues(simulatedSpectrum, valuesRow=ptr)
 
     def _setSimulatedSpectrumToActiveRecordValues(self, spectrumPid, simulatedSpectrumId):
-        """Method for setting a simulated standard spectrum line to profile table values."""
+        """Method for setting a simulated standard spectrum line to the active record values."""
         simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
         actrr = self._getRowFromActiveRecord(spectrumPid, simulatedSpectrumId)
         self._setSimulatedSpectrumToValues(simulatedSpectrum, valuesRow=actrr)
-
 
     def _setSimulatedSpectrumToValues(self, simulatedSpectrum, valuesRow):
         """Method for setting a simulated standard spectrum to given values.
@@ -1277,7 +1297,6 @@ class ProfileByReferenceModule(CcpnModule):
             simulatedSpectrum.setGlobalWidth(self.defaultLineWidths[spectrumPid] / simulatedSpectrum.frequency)
             scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
             simulatedSpectrum.spectrum.scale = 10 ** (scaleValue)
-            # simulatedSpectrum.setSpectrumLineshape()
             # Add the signals to the current record
             self._addToCurrentSignalsRecord(spectrum.pid, simulatedSpectrumId, simulatedSpectrum.signals)
             self._addToBackupSignalsRecord(spectrum.pid, simulatedSpectrumId, simulatedSpectrum.signals)
@@ -1287,9 +1306,7 @@ class ProfileByReferenceModule(CcpnModule):
             self.unsavedChanges[simulatedSpectrumId][spectrumPid] = []
         # Set the simulated spectrum to the values of the first spectrum in the focused spectra.
         spectrumPid = self.spectrumWidget.getSpectra()[0].pid
-        simulatedSpectrum.setGlobalWidth(self._getValueFromActiveRecord('line_width', spectrumPid, simulatedSpectrumId) / simulatedSpectrum.frequency)
-        simulatedSpectrum.spectrum.scale = 10 ** self._getValueFromActiveRecord('intensity', spectrumPid, simulatedSpectrumId)
-        simulatedSpectrum.setSpectrumLineshape()
+        self._setSimulatedSpectrumToActiveRecordValues(spectrumPid, simulatedSpectrumId)
         # if origin != 'unknown_substance':  # Decision to either generate multiplet widgets or unknown signal widgets.
         #     for index, multipletId in enumerate(simulatedSpectrum.multiplets.index):
         #         self._createMultipletWidgets(tabFrame, index + 1, multipletId, 'database')
@@ -1365,29 +1382,14 @@ class ProfileByReferenceModule(CcpnModule):
             return None
         # Set up the tab.
         tabFrame = self._setUpSimulationTab(simulatedSpectrumId, simulatedSpectrum, 'database', restore=restore)
+        # Create an active record value for all sample spectra in the profile.
         for spectrum in self.spectrumGroupWidget.getSpectra():
             spectrumPid = spectrum.pid
-            initialWidth = simulatedSpectrum.widthScale
-            initialScale = simulatedSpectrum.spectrum.scale
-            scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
-            simulatedSpectrum.widthScale = self.defaultLineWidths[spectrumPid]
-            simulatedSpectrum.setSpectrumLineshape()
-            simulatedSpectrum.spectrum.scale = 10**(scaleValue)
-            # Add the signals to the current and backup record
-            self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, simulatedSpectrum.signals)
-            self._addToBackupSignalsRecord(spectrumPid, simulatedSpectrumId, simulatedSpectrum.signals)
-            # Add the appropriate values to the active record data frame
-            self._addToActiveRecordDataFrame(spectrumPid, simulatedSpectrumId, scaleValue, float(simulatedSpectrum.referenceOffset), self.defaultLineWidths[spectrumPid])
-            simulatedSpectrum.widthScale = initialWidth
-            simulatedSpectrum.setSpectrumLineshape()
-            simulatedSpectrum.spectrum.scale = initialScale
-            self._refreshSumAndSubSpectrum(spectrum)
-
-            # Add values to the activeRecordDataFrame
-            if len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]) > 0:
-                scaleValue = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]['intensity'].iloc[0]
-                referenceOffset = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]['reference_offset'].iloc[0]
-                lineWidth = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]['line_width'].iloc[0]
+            # Add values to the activeRecordDataFrame using profile table values or defaults if the sample spectrum has no profile record, aka added in the middle of the profiling.
+            if self._profileCellExists(spectrumPid, simulatedSpectrumId):
+                scaleValue = self._getValueFromProfileTable('intensity', spectrumPid, simulatedSpectrumId)
+                referenceOffset = self._getValueFromProfileTable('reference_offset', spectrumPid, simulatedSpectrumId)
+                lineWidth = self._getValueFromProfileTable('line_width', spectrumPid, simulatedSpectrumId)
                 self.unsavedChanges[simulatedSpectrumId][spectrumPid] = []
             else:
                 scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
@@ -1399,25 +1401,13 @@ class ProfileByReferenceModule(CcpnModule):
                                              scaleValue=scaleValue,
                                              referenceOffset=referenceOffset,
                                              lineWidth=lineWidth)
-        # Restore the simulated spectrum to an appropriate shape, aka the first spectrum in the focused spectra.
-        if len(self.spectrumWidget.getSpectra()) > 0:
-            spectrumPid = self.spectrumWidget.getSpectra()[0].pid
-            if not self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)].empty:
-                dfLine = self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)].iloc[0]
-                simulatedSpectrum.spectrum.scale = 10 ** dfLine['intensity']
-                simulatedSpectrum.setReferenceOffset(dfLine['reference_offset'])
-                simulatedSpectrum.setGlobalWidthScale(dfLine['line_width'] / simulatedSpectrum.frequency)
-                for index, multiplet in simulatedSpectrum.multiplets.iterrows():
-                    simulatedSpectrum.moveMultiplet(index, dfLine[f'multiplet_{index}_center'])
-            else:
-                scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
-                simulatedSpectrum.setGlobalWidthScale(self.defaultLineWidths[spectrumPid] / simulatedSpectrum.frequency)
-                simulatedSpectrum.setReferenceOffset(self.defaultReferenceOffsetWidget.getValue())
-                simulatedSpectrum.setSpectrumLineshape()
-                simulatedSpectrum.spectrum.scale = 10**(scaleValue)
-                self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId)
-        for spectrum in self.spectrumWidget.getSpectra():
-            self._refreshSumAndSubSpectrum(spectrum)
+        # Set the simulated standards spectrum to match the active record of the first
+        spectra = self.spectrumWidget.getSpectra()
+        if len(spectra) > 0:
+            spectrumPid = spectra[0].pid
+            self._setSimulatedSpectrumToActiveRecordValues(spectrumPid, simulatedSpectrumId)
+            self._setTabGuiToActiveRecord(spectrumPid, simulatedSpectrumId)
+        self._refreshAllSumAndSubSpectra()
         self._updateTabButtonsStatus(simulatedSpectrumId, tabFrame)
         return simulatedSpectrum
 
@@ -2254,7 +2244,7 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _activeRecordCellExists(self, spectrumPid, simulatedSpectrumId):
         """Tidiness method. Returns True if the profile table has a row for the sample spectrum and the simulated spectrum."""
-        return len(self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]) > 0
+        return len(self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['simulated_spectrum'] == simulatedSpectrumId) & (self.activeRecordDataFrame['spectrum'] == spectrumPid)]) > 0
 
     def _updateActiveRecordValue(self, spectrumPid, simulatedSpectrumId, columnTitle, value):
         """Method for handling the real-time updating of the temporary profile table."""
