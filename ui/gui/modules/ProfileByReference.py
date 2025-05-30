@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-30 00:29:16 +0100 (Fri, May 30, 2025) $"
+__dateModified__ = "$dateModified: 2025-05-30 14:45:26 +0100 (Fri, May 30, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -866,7 +866,7 @@ class ProfileByReferenceModule(CcpnModule):
         dialog = False
         # Check if there are any unsaved changes.
         if any([len(value) > 0 for value in self.unsavedChanges[tabFrame.simulatedSpectrumId].values()]):
-            dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(tabFrame.unsavedChanges.keys())}',
+            dialog = showSaveDiscardCancel(title=f'Unsaved Changes for {tabFrame.simulatedSpectrum.spectrum.id}, for spectra: {list(self.unsavedChanges[tabFrame.simulatedSpectrumId].keys())}',
                                            message='Do you want to commit changes to the profile table?')
             if dialog is None:
                 return
@@ -2252,6 +2252,10 @@ class ProfileByReferenceModule(CcpnModule):
         """Tidiness method. Returns True if the profile table has a row for the sample spectrum and the simulated spectrum."""
         return len(self.profileTable.data.loc[(self.profileTable.data['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]) > 0
 
+    def _activeRecordCellExists(self, spectrumPid, simulatedSpectrumId):
+        """Tidiness method. Returns True if the profile table has a row for the sample spectrum and the simulated spectrum."""
+        return len(self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['simulated_spectrum'] == simulatedSpectrumId) & (self.profileTable.data['spectrum'] == spectrumPid)]) > 0
+
     def _updateActiveRecordValue(self, spectrumPid, simulatedSpectrumId, columnTitle, value):
         """Method for handling the real-time updating of the temporary profile table."""
         # Update the temporary profile table value.
@@ -2794,7 +2798,8 @@ class ProfileByReferenceModule(CcpnModule):
         """
         spectrumPid = spectrum.pid
         if len(self.sumSpectraSignals[spectrumPid]) > 0:
-            self.sumSpectra[spectrumPid].signals = pd.concat([self._getScaledSignals(signals, 10 ** self._getValueFromActiveRecord('intensity', spectrumPid, simulatedSpectrumId)) for simulatedSpectrumId, signals in self.sumSpectraSignals[spectrumPid].items()])
+            # Concatenate all the signals for the sum spectra after scaling them appropriately via the active record if the sim is active, or the profile record if the sim is closed.
+            self.sumSpectra[spectrumPid].signals = pd.concat([self._getScaledSignals(signals, 10 ** self._getValueFromActiveRecord('intensity', spectrumPid, simulatedSpectrumId)) if self._activeRecordCellExists(spectrumPid, simulatedSpectrumId) else self._getScaledSignals(signals, 10 ** self._getValueFromProfileTable('intensity', spectrumPid, simulatedSpectrumId)) for simulatedSpectrumId, signals in self.sumSpectraSignals[spectrumPid].items()])
         self.sumSpectra[spectrumPid].setSpectrumLineshape()
         self.subSpectra[spectrumPid].spectrum.intensities = spectrum.intensities - self.sumSpectra[spectrumPid].spectrum.intensities
 
@@ -2953,17 +2958,8 @@ class ProfileByReferenceModule(CcpnModule):
         dialog = None
         tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
         self._clearInfiniteLines()
-        # if any([any(tabFrame.unsavedChanges.values()) for tabFrame in tabFrames]):
-        #     dialog = showSaveDiscardCancel(title=f'Unsaved Changes in the module.',
-        #                                    message='Do you want to save changes to the profile?')
-        #     if dialog is None:
-        #         return
         # Save the sum spectra links to the project internal parameters.
         self._saveLinksToInternal()
-        # # Close the tabs
-        # for tabIndex in range(self._specParamTabsWidget.count()):
-        #     tabFrame = self._specParamTabsWidget.widget(tabIndex)
-        #     self._closeTabAction(dialog, tabFrame, tabIndex)
         if self.profileTable.data.empty:
             self.profileTable.delete()
         if self.simulationsInProfileTable.data.empty:
