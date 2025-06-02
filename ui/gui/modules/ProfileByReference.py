@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-30 17:50:10 +0100 (Fri, May 30, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-02 14:48:34 +0100 (Mon, June 02, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -41,6 +41,7 @@ from scipy import spatial, signal
 
 from ccpn.AnalysisMetabolomics.lib.LineshapeCreator import createLineshape
 from ccpn.AnalysisMetabolomics.lib.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
+from ccpn.AnalysisMetabolomics.lib.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 from ccpn.AnalysisMetabolomics.lib.NefDatabaseCaller import NefDatabaseCaller
 from ccpn.AnalysisMetabolomics.ui.gui.widgets.CompoundWidgets import MultiPathCompoundWidget, Proton1DSpectrumGroupSelectionWidget, SpectrumFromGroupSelectionWidget
 from ccpn.AnalysisMetabolomics.ui.gui.widgets.Tables import SimplifiedProfileTable, AdvancedProfileTable, SimulationsInProfileTable
@@ -1374,6 +1375,29 @@ class ProfileByReferenceModule(CcpnModule):
         for spectrumPid in self.sumSpectraSignals:
             self._removeFromSignalsRecords(spectrumPid, simulatedSpectrumId)
 
+    def _addToUncommittedChanges(self, spectrumPid, simulatedSpectrumId, column):
+        """
+        Convenience method for adding values to the nested unsaved changes record.
+        Handles the possibilities of missing dictionaries and lists.
+        """
+        if simulatedSpectrumId not in self.unsavedChanges.keys():
+            self.unsavedChanges[simulatedSpectrumId] = {spectrumPid: [column]}
+        elif spectrumPid not in self.unsavedChanges[simulatedSpectrumId].keys():
+            self.unsavedChanges[simulatedSpectrumId][spectrumPid] = [column]
+        else:
+            self.unsavedChanges[simulatedSpectrumId][spectrumPid].append(column)
+
+    def _clearUncommittedChanges(self, spectrumPid, simulatedSpectrumId):
+        """
+        Convenience method for clearing the nested unsaved changes record.
+        Handles the possibilities of missing dictionaries and lists.
+        """
+        if simulatedSpectrumId not in self.unsavedChanges.keys():
+            self.unsavedChanges[simulatedSpectrumId] = {spectrumPid: []}
+        else:
+            self.unsavedChanges[simulatedSpectrumId][spectrumPid] = []
+
+
     def _restoreSimulatedSpectrumFromSimTable(self, simulatedSpectrumId, fileName, simSpec=None, restore=True):
         """Recreate the simulated spectrum from its record in the simulationsInProfileTable."""
         # Create a simulation.
@@ -1390,12 +1414,12 @@ class ProfileByReferenceModule(CcpnModule):
                 scaleValue = self._getValueFromProfileTable('intensity', spectrumPid, simulatedSpectrumId)
                 referenceOffset = self._getValueFromProfileTable('reference_offset', spectrumPid, simulatedSpectrumId)
                 lineWidth = self._getValueFromProfileTable('line_width', spectrumPid, simulatedSpectrumId)
-                self.unsavedChanges[simulatedSpectrumId][spectrumPid] = []
+                self._clearUncommittedChanges(spectrumPid, simulatedSpectrumId)
             else:
                 scaleValue = self._getSpectrumToSimulationScaleEstimate(spectrum, simulatedSpectrum)
                 referenceOffset = float(simulatedSpectrum.referenceOffset)
                 lineWidth = self.defaultLineWidths[spectrumPid]
-                self.unsavedChanges[simulatedSpectrumId][spectrumPid] = ['simulated_spectrum']
+                self._addToUncommittedChanges(spectrumPid, simulatedSpectrumId, 'simulated_spectrum')
             self._addToActiveRecordDataFrame(spectrumPid=spectrumPid,
                                              simulatedSpectrumId=simulatedSpectrumId,
                                              scaleValue=scaleValue,
@@ -1572,6 +1596,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._refreshSimplifiedProfileTable()
         # Recolour the profile tables. Has to be done at the end because updating the tables clears the colours.
         self._colourProfileTables()
+        # Save the dictionary of the signal links to internal parameters to allow project restoration.
+        self._saveLinksToInternal()
 
     def _addMissingToActiveRecordDataFrame(self, spectrumPid, simulatedSpectrumId):
         """Checks the active record data frame and adds any missing rows."""
@@ -2872,10 +2898,16 @@ class ProfileByReferenceModule(CcpnModule):
         """
         Method for restoring the profile by reference state from a saved project.
         """
+        import ast
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
         self.project = self.mainWindow.project
-        self.sumSpectraLinks = ast.literal_eval(self.project._getInternalParameter('sumSpectraLinks'))
-        self.subSpectraLinks = ast.literal_eval(self.project._getInternalParameter('subSpectraLinks'))
+        self.project.pbr = self
+        # Get the spectrum to simulated spectrum links for the sum and sub spectra.
+        # ast.literal_eval gives and error with None. Sanitize the parameter here.
+        sumSpectraLinksString = self.project._getInternalParameter('sumSpectraLinks')
+        self.sumSpectraLinks = {} if sumSpectraLinksString is None else ast.literal_eval(sumSpectraLinksString)
+        subSpectraLinksString = self.project._getInternalParameter('subSpectraLinks')
+        self.subSpectraLinks = {} if subSpectraLinksString is None else ast.literal_eval(subSpectraLinksString)
         # Reassign the default line widths.
         if self._defaultLineWidthsRegionRecordWidget.text() != '':
             self.defaultLineWidthRegion = tuple(float(x) for x in self._defaultLineWidthsRegionRecordWidget.text().strip('()').split(','))
@@ -2884,7 +2916,6 @@ class ProfileByReferenceModule(CcpnModule):
             self._defaultLineWidthsRegionRecordWidget.setText(str(self.defaultLineWidthRegion))
         if self._defaultLineWidthsRecordWidget.text() != '':
             try:
-                import ast
                 self.defaultLineWidths = ast.literal_eval(self._defaultLineWidthsRecordWidget.text())
             except ValueError:
                 self._openDefaultLineWidthDialog()
@@ -2893,11 +2924,11 @@ class ProfileByReferenceModule(CcpnModule):
             self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
             self.profileTableWidget.updateDf(self.profileTable.data)
             self._refreshSimplifiedProfileTable()
-            self.restoreSumSpectraSignals()
         # Reassign the simulations in profile table and update the module widget.
         if self._simulationsInProfileTablePidWidget.text() != '':
             self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
             self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
+        self._restoreSumSpectraSignals()
         # Restore the links to the sum spectrum objects.
         for spectrumPid in self.sumSpectraLinks:
             spectrum = self.project.getByPid(spectrumPid)
@@ -2920,24 +2951,44 @@ class ProfileByReferenceModule(CcpnModule):
         for spectrumDisplay in self.displaysWidget.getDisplays():
             self._addInfiniteLinesToDisplay(spectrumDisplay)
 
-    def restoreSumSpectraSignals(self):
+    def _restoreSumSpectraSignals(self):
         with progressHandler(title='Loading',
-                             maximum=len(self.profileTable._data),
+                             maximum=len(self.profileTable.data),
                              text='Rebuilding Sum Spectra',
                              hideCancelButton=True) as progress:
-            for index, row in self.profileTable._data.iterrows():
+            for index, row in self.profileTable.data.iterrows():
                 # Check for the target simulation.
-                fileName = row['file_name'].iloc[0]
-                metaboliteName = fileName.removesuffix('.nef')
+                # Get metabolite name by disassembling the simulated spectrum ID
+                metaboliteName = '_'.join(row['simulated_spectrum'].lstrip('nef_nmr_spectrum_').split('_')[0:-1])
+                simulatedSpectrumId = row['simulated_spectrum']
                 fileData = self.caller.getFileData(metaboliteName)
+                spectrum = self.project.getByPid(row['spectrum'])
+                frequency = spectrum.spectrometerFrequencies[0]
+                spectrumPid = spectrum.pid
+                width = float(row['line_width']) / frequency
                 try:
+                    # Get the default file data
                     multiplets, signals, ssm = self.caller.getSimulationData(fileData, simulatedSpectrumId)
+                    # Modify the signals based on the profile table content
+                    for column in [column for column in self.profileTable.columns if column.startswith('multiplet') and column.endswith('center')]:
+                        multipletId = int(column.lstrip('multiplet_').rstrip('_center'))
+                        oldShift = multiplets.loc[multipletId]['center']
+                        newShift = float(row[column])
+                        diff = newShift - oldShift
+                        multiplets.loc[multipletId, 'center'] = newShift
+                        if ssm is not None:
+                            for index in multiplets.loc[multipletId]['ssm_indices']:
+                                ssm[index][index] = newShift
+                        else:
+                            signals.loc[signals['multiplet_id'] == multipletId, 'chemical_shift'] += diff
                     if ssm is not None:
-                        signals = peakListFromSpinSystemMatrix(ssm, row['frequency'], width=row['line_width'])
+                        signals = peakListFromSpinSystemMatrix(ssm, frequency, width=width)
                 except Exception as es:
                     getLogger().warning(f'Could not load spectrum parameter data for simulation: {es}')
                     continue
-                self.sumSpectraSignals[row['spectrum']][row['simulated_spectrum']] = signals
+                signals['chemical_shift'] += float(row['reference_offset'])
+                signals['width'] = width
+                self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, signals)
                 progress.setValue(index)
 
     def _closeModule(self):
