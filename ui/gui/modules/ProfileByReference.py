@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-02 17:19:13 +0100 (Mon, June 02, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-02 17:23:37 +0100 (Mon, June 02, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -2246,7 +2246,6 @@ class ProfileByReferenceModule(CcpnModule):
             self._updateActiveRecordValue(spectrumPid, simulatedSpectrumId, columnTitle, value)
             signals = simulatedSpectrum.signals.copy()
             signals['width'] = self._getValueFromActiveRecord('line_width', spectrumPid, simulatedSpectrumId) / frequency
-            print(signals)
             self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, signals)
             if columnTitle not in self.unsavedChanges[simulatedSpectrumId][spectrumPid]:
                 self.unsavedChanges[simulatedSpectrumId][spectrumPid].append(columnTitle)
