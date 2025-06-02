@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-02 14:48:34 +0100 (Mon, June 02, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-02 15:44:29 +0100 (Mon, June 02, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -906,6 +906,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.activeRecordDataFrame = self.activeRecordDataFrame.drop(self.activeRecordDataFrame.loc[self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId].index)
         # Clean up records of the simulation.
         self.simulatedSpectra.pop(tabFrame.simulatedSpectrumId)
+        self.tabFrameLinks.pop(tabFrame.simulatedSpectrumId)
         # Remove the spectrum of the simulation from the active displays.
         for spectrumDisplay in self.displaysWidget.getDisplays():
             spectrumDisplay.removeSpectrum(spectrum=tabFrame.simulatedSpectrum.spectrum)
@@ -2972,6 +2973,8 @@ class ProfileByReferenceModule(CcpnModule):
                     # Modify the signals based on the profile table content
                     for column in [column for column in self.profileTable.columns if column.startswith('multiplet') and column.endswith('center')]:
                         multipletId = int(column.lstrip('multiplet_').rstrip('_center'))
+                        if multipletId not in multiplets.index:
+                            continue
                         oldShift = multiplets.loc[multipletId]['center']
                         newShift = float(row[column])
                         diff = newShift - oldShift
@@ -2986,9 +2989,9 @@ class ProfileByReferenceModule(CcpnModule):
                 except Exception as es:
                     getLogger().warning(f'Could not load spectrum parameter data for simulation: {es}')
                     continue
-                signals['chemical_shift'] += float(row['reference_offset'])
                 signals['width'] = width
                 self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, signals)
+                self._addToBackupSignalsRecord(spectrumPid, simulatedSpectrumId, signals)
                 progress.setValue(index)
 
     def _closeModule(self):
