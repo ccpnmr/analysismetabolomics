@@ -234,7 +234,8 @@ class SimulatedSpectrum:
             return
         # signalList = [(row['chemical_shift'], row['height'], (row['width'] / self.frequency) * self.widthScale) for index, row in self.signals.iterrows()]
         signalList = list(self.signals[['chemical_shift', 'height', 'width']].itertuples(index=False))
-        x, y = createLineshape(signalList, points=self.points, limits=self.limits)
+        cutoff = self.signals['height'].max() / 1000
+        x, y = createLineshape(signalList, points=self.points, limits=self.limits, cutoff=cutoff)
         self.spectrum.setSliceData(y)
         self.spectrum.intensities = self.spectrum.getSliceData()
 

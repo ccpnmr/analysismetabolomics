@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-02 15:44:29 +0100 (Mon, June 02, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-02 17:19:13 +0100 (Mon, June 02, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -2240,9 +2240,14 @@ class ProfileByReferenceModule(CcpnModule):
         """Method that holds all the decision making for active record keeping of the simulation data."""
         simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
         # Update temporary profile table regardless
-        for spectrumPid in [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]:
+        for spectrum in self.spectrumWidget.getSpectra():
+            spectrumPid = spectrum.pid
+            frequency = spectrum.spectrometerFrequencies[0]
             self._updateActiveRecordValue(spectrumPid, simulatedSpectrumId, columnTitle, value)
-            self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, simulatedSpectrum.signals)
+            signals = simulatedSpectrum.signals.copy()
+            signals['width'] = self._getValueFromActiveRecord('line_width', spectrumPid, simulatedSpectrumId) / frequency
+            print(signals)
+            self._addToCurrentSignalsRecord(spectrumPid, simulatedSpectrumId, signals)
             if columnTitle not in self.unsavedChanges[simulatedSpectrumId][spectrumPid]:
                 self.unsavedChanges[simulatedSpectrumId][spectrumPid].append(columnTitle)
         self._refreshFocusedSumAndSubSpectra()
