@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-02 17:23:37 +0100 (Mon, June 02, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-03 12:45:29 +0100 (Tue, June 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -1140,7 +1140,7 @@ class ProfileByReferenceModule(CcpnModule):
         if simulatedSpectrum.ssm is not None:
             simulatedSpectrum.updateLineshapeFromSpinSystem()
         else:
-            simlatedSpectrum.setSpectrumLineshape()
+            simulatedSpectrum.setSpectrumLineshape()
 
     def _findMetaboliteFromChemicalShift(self):
         peaksData = self.caller.peaksDataDict
@@ -2326,7 +2326,7 @@ class ProfileByReferenceModule(CcpnModule):
         Method for creating the widgets required to manipulate a simulated multiplet.
         Creates a spinbox, a vertical infinite line, a reset button and a navigate-to button.
         """
-        # @profile('/Users/mh653/Documents/Research_Associate/Projects/Optimising_Simulations/Signals-based_sum-spectra/Profiles')
+        @profile('/Users/mh653/Documents/Research_Associate/Projects/Optimising_Simulations/Signals-based_sum-spectra/Profiles')
         def valueChange(*args, **kwargs):
             if self.callBackSuppression:
                 return
