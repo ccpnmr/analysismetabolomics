@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-20 13:02:27 +0100 (Tue, May 20, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-03 17:38:47 +0100 (Tue, June 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -265,7 +265,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             showInfo(title='No Reference Spectrum Selected',
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
-        if type(fileData) == bool:
+        if type(fileData) is bool:
             fileData = None
         self.multipletSpinboxLabel = None
         self.multipletSpinbox = None
@@ -284,7 +284,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # If loading from a nef file
             substance = self.nefReader.load_ccpn_substance(self.project, self.caller.getMetaboliteData(fileData))
             sample = self.nefReader.load_ccpn_sample(self.project, self.caller.getSamplesSaveFrames(fileData))
-            simulatedSpectrum.spectrum = simulatedSpectrum.spectrum
             substance.referenceSpectra = [simulatedSpectrum.spectrum]
             sample.spectra = [simulatedSpectrum.spectrum]
         else:
@@ -328,7 +327,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                         role='Compound',
                                                         concentrationUnit='mol/mol',
                                                         concentration=100.0)
-        simulatedSpectrum.scaleSpectrum(max(self.referenceSpectrum.intensities))
+        simulatedSpectrum.spectrum.scale = float(max(self.referenceSpectrum.intensities))
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
         frame.simType = self.simulationType
         frame.substance = substance
@@ -545,7 +544,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
         # Add a widget for the simulated spectrum peak width
         widget = Label(frame,
-                       text=f'Peak Width Scale (Hz)',
+                       text=f'Peak Width (Hz)',
                        grid=(1, 2),
                        hAlign='right')
         frame.widthSpinbox = DoubleSpinbox(frame,
@@ -782,6 +781,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.multipletCount = 0
         frame.peakCount = 0
         frame.unassignedPeakCount = 0
+        frequency = frame.simulatedSpectrum.spectrum.spectrometerFrequencies[0]
 
         def addMultiplet(includePeak=True):
             """Callback for the add multiplet button."""
@@ -796,8 +796,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
 
                 def changePeakHeight():
                     """Callback for the peak height spinboxes."""
-                    peakHieght = peakHeightSpinbox.value()
-                    frame.simulatedSpectrum.setPeakHeight(peakId, peakHieght)
+                    peakHeight = peakHeightSpinbox.value()
+                    frame.simulatedSpectrum.setPeakHeight(peakId, peakHeight)
 
                 def deletePeak():
                     """Callback for the delete peak buttons."""
@@ -815,7 +815,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 peakId = frame.peakCount
                 frame.simulatedSpectrum.signals.loc[frame.peakCount] = {'chemical_shift': multipletCenterSpinbox.value(),
                                                                         'height'        : 1.0,
-                                                                        'width'         : frame.widthSpinbox.value(),
+                                                                        'width'         : frame.widthSpinbox.value() / frequency,
                                                                         'multiplet_id'  : multipletId}
                 peakLabel = Label(peaksFrame,
                                   text=f'Peak {peakId}',
@@ -832,7 +832,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 frame.spinBoxes[f'peakList_peak_chemicalShift_{peakId}'] = peakCenterSpinbox
                 peakHeightSpinbox = DoubleSpinbox(peaksFrame,
                                                   value=1.0,
-                                                  step=0.01,
+                                                  step=0.001,
                                                   grid=(peakId + 1, 2),
                                                   min=0,
                                                   max=10,
