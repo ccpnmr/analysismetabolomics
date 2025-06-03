@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-03 14:04:44 +0100 (Tue, June 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-03 16:20:24 +0100 (Tue, June 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -1000,8 +1000,7 @@ class ProfileByReferenceModule(CcpnModule):
         self._setTabGuisToFirstFocusedSpectrum()
         self._setSimulatedSpectraToFirstFocusedSpectrum()
         # Set the tooltips for the tabFrames.
-        for simulatedSpectrumId in self.simulatedSpectra.keys():
-            tabFrame = self.tabFrameLinks[simulatedSpectrumId]
+        for simulatedSpectrumId, tabFrame in self.tabFrameLinks.items():
             tabFrame.commitFocusedButton.setToolTip(f'Commit the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.revertFocusedButton.setToolTip(f'Revert the profile changes for {str(self.spectrumWidget.getSpectra())} for this substance')
             tabFrame.fitSubstanceButton.setToolTip(f'Fit all multiplets of this substance for {str(self.spectrumWidget.getSpectra())}')
