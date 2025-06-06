@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-03 16:20:24 +0100 (Tue, June 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-06 09:10:48 +0100 (Fri, June 06, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -183,12 +183,12 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
         self.defaultLineWidthRegion = (0.1, -0.1)
+        self.metabolitesTable = None
         self.profileTable = None
         self.simulationsInProfileTable = None
         self.activeRecordDataFrame = pd.DataFrame(data=None, columns=list(profileTableColumns)) # Data frame to store the data of active simulations. Has the same structure as profile table.
         self.firstCallStatus = True
         self.callBackSuppression = False
-        self.spectrumWidgetCallbackSuppression = False # Context boolean to prevent new sum spectra from triggering the spectrumWidget callback.
 
         # Set up main tabs for the two halves of the module.
         self.mainTabsWidget = Tabs(self.mainWidget, setLayout=True, grid=(0, 0))
@@ -201,22 +201,34 @@ class ProfileByReferenceModule(CcpnModule):
         self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
         self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
 
+        # Set supressors for widgets created in the init. Prevents widgets from firing callbacks in the setup.
+        self.spectrumWidgetCallbackSuppression = True
+        self.spectrumGroupWidgetCallbackSuppression = True
+
         # Set up placeholders for core widgets
         self.metabolitesTableWidget = None
 
-        # setup database metabolite tables
+        # setup database caller
         self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
-        metabolites = self.caller.metaData
         # Settings widgets
         self._setSettingsWidgets(databaseDirectoryPaths)
-        self._createNewProfileTable()
-        self._createNewSimulationsInProfileTable()
 
-
-        if 'DT:metabolites_table' not in [dataTable.pid for dataTable in self.project.dataTables]:
-            self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
+        # Not so elegant way of preventing doubling up on data tables when restoring the project.
+        # Used PIDs exclusively to find old data tables. Does not restore if the user changes the name of these data tables.
+        # Needs to be done in init bcause restoreWidgetsState happens after init
+        if 'DT:Metabolites_Table' not in [dataTable.pid for dataTable in self.project.dataTables]:
+            metabolites = self.caller.metaData
+            self.metabolitesTable = self.project.newDataTable(name='Metabolites_Table', data=metabolites)
         else:
-            self.metabolites = self.project.application.get('DT:metabolites_table')
+            self.metabolitesTable = self.project.application.get('DT:Metabolites_Table')
+        if 'DT:Profile_Table' not in [dataTable.pid for dataTable in self.project.dataTables]:
+            self._createNewProfileTable()
+        else:
+            self.profileTable = self.project.application.get('DT:Profile_Table')
+        if 'DT:Simulations_In_Profile_Table' not in [dataTable.pid for dataTable in self.project.dataTables]:
+            self._createNewSimulationsInProfileTable()
+        else:
+            self.simulationsInProfileTable = self.project.application.get('DT:Simulations_In_Profile_Table')
 
         grid = (0, 0)
 
@@ -289,7 +301,7 @@ class ProfileByReferenceModule(CcpnModule):
                             text='Simulations in Profile',
                             grid=(0, 0))
         # Metabolite table (click to select a metabolite/substance)
-        df = self.metabolites.data
+        df = self.metabolitesTable.data
         self.metabolitesTableWidget = Table(leftFrame,
                                             multiSelect=False,
                                             df=df,
@@ -602,6 +614,9 @@ class ProfileByReferenceModule(CcpnModule):
                          targetName='SpectrumView',
                          onceOnly=True,
                          callback=self._spectrumViewDeleted)
+        #Remove widget supressors
+        self.spectrumWidgetCallbackSuppression = False
+        self.spectrumGroupWidgetCallbackSuppression = True
 
     def _setSettingsWidgets(self, databaseDirectoryPaths):
         """
@@ -702,10 +717,6 @@ class ProfileByReferenceModule(CcpnModule):
         # Record keeping widgets
         # These line edit widgets store pids of other objects that are important to the module.
         # These widgets are hidden and are used to reconnect objects to the module upon restoring the module.
-        self._profileTablePidWidget = LineEdit(self.settingsWidget, None, hidden=True)
-        self._profileTablePidWidget.hide()
-        self._simulationsInProfileTablePidWidget = LineEdit(self.settingsWidget, None, hidden=True)
-        self._simulationsInProfileTablePidWidget.hide()
         self._activeSimulationsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
         self._activeSimulationsRecordWidget.hide()
         self._defaultLineWidthsRecordWidget = LineEdit(self.settingsWidget, None, hidden=True)
@@ -722,7 +733,7 @@ class ProfileByReferenceModule(CcpnModule):
             return
         self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
         metabolites = self.caller.metaData
-        self.metabolites = self.project.newDataTable(name='metabolites_table', data=metabolites)
+        self.metabolitesTable = self.project.newDataTable(name='Metabolites_Table', data=metabolites)
         self._resetMetaboliteTable()
         self.mainWindow.application.preferences.modules.profileByReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
 
@@ -932,6 +943,8 @@ class ProfileByReferenceModule(CcpnModule):
         """
         # Suppress spectrumWidget callback until this method is done.
         # This is apparently necessary to stop the spectrumWidget callback in Windows OS.
+        if self.spectrumGroupWidgetCallbackSuppression:
+            return
         self.spectrumWidgetCallbackSuppression = True
         self.expSpectrumGroups = self.spectrumGroupWidget.getSpectrumGroups()
         spectrumPids = [sp.pid for sg in self.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]
@@ -1147,10 +1160,10 @@ class ProfileByReferenceModule(CcpnModule):
         range = self.peakFinderWidget._widgets[3].value()
         metaboliteNames = list(set([key for key in peaksData.keys() if np.any(np.where((np.array(peaksData[key]) < center + range) & (np.array(peaksData[key]) > center - range)))]))
         metaboliteNames.sort()
-        self.metabolitesTableWidget.updateDf(self.metabolites.data.loc[metaboliteNames])
+        self.metabolitesTableWidget.updateDf(self.metabolitesTable.data.loc[metaboliteNames])
 
     def _resetMetaboliteTable(self):
-        self.metabolitesTableWidget.updateDf(self.metabolites.data)
+        self.metabolitesTableWidget.updateDf(self.metabolitesTable.data)
 
     def _selectMetabolite(self, modelIndex: QtCore.QModelIndex):
         """
@@ -1225,9 +1238,9 @@ class ProfileByReferenceModule(CcpnModule):
                                   'sample_name'                : 'pure_unknown_substance'
                                   }, index=[0])
         self.simulationTableWidget.updateDf(tableData)
-        data = {value: None for value in self.metabolites.data.columns}
+        data = {value: None for value in self.metabolitesTable.data.columns}
         data['name'] = self.metaboliteName
-        self.metaboliteData = pd.DataFrame(data, columns=self.metabolites.data.columns, index=[len(self.metabolites.data)])
+        self.metaboliteData = pd.DataFrame(data, columns=self.metabolitesTable.data.columns, index=[len(self.metabolitesTable.data)])
 
     def _simulationTableSelection(self, newRow, previousRow, selectedRow, lastRow):
         """
@@ -2721,14 +2734,12 @@ class ProfileByReferenceModule(CcpnModule):
         # profileTableData = profileTableData.astype({'intensity': np.float32, 'reference_offset': np.float32, 'line_width': np.float32})
         profileTable = self.project.newDataTable(name='Profile_Table', data=profileTableData)
         self.profileTable = profileTable
-        self._profileTablePidWidget.setText(profileTable.pid.asString)
 
     def _createNewSimulationsInProfileTable(self):
         """Creates a data table object for storing the active simulation's information."""
         simsInProfileData = pd.DataFrame(data=None, columns=['spectrum_pid'] + list(simulationColumns))
         simsInProfileTable = self.project.newDataTable(name='Simulations_In_Profile_Table', data=simsInProfileData)
         self.simulationsInProfileTable = simsInProfileTable
-        self._simulationsInProfileTablePidWidget.setText(simsInProfileTable.pid.asString)
 
     def _refreshSimplifiedProfileTable(self):
         simplifiedProfileTableData = pd.DataFrame(data={'spectrum': list(dict.fromkeys(self.profileTable.data['spectrum'].to_list()))})
@@ -2905,7 +2916,6 @@ class ProfileByReferenceModule(CcpnModule):
         import ast
         super(ProfileByReferenceModule, self).restoreWidgetsState(**widgetsState)
         self.project = self.mainWindow.project
-        self.project.pbr = self
         # Get the spectrum to simulated spectrum links for the sum and sub spectra.
         # ast.literal_eval gives and error with None. Sanitize the parameter here.
         sumSpectraLinksString = self.project._getInternalParameter('sumSpectraLinks')
@@ -2923,15 +2933,10 @@ class ProfileByReferenceModule(CcpnModule):
                 self.defaultLineWidths = ast.literal_eval(self._defaultLineWidthsRecordWidget.text())
             except ValueError:
                 self._openDefaultLineWidthDialog()
-        # Reassign the profile table, recreate the simplified profile table and restore the sum spectra signals.
-        if self._profileTablePidWidget.text() != '':
-            self.profileTable = self.project.application.get(self._profileTablePidWidget.text())
-            self.profileTableWidget.updateDf(self.profileTable.data)
-            self._refreshSimplifiedProfileTable()
-        # Reassign the simulations in profile table and update the module widget.
-        if self._simulationsInProfileTablePidWidget.text() != '':
-            self.simulationsInProfileTable = self.project.application.get(self._simulationsInProfileTablePidWidget.text())
-            self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
+        # Update the profile tables.
+        self.profileTableWidget.updateDf(self.profileTable.data)
+        self._refreshSimplifiedProfileTable()
+        self.simulationsInProfileWidget.updateDf(self.simulationsInProfileTable.data)
         self._restoreSumSpectraSignals()
         # Restore the links to the sum spectrum objects.
         for spectrumPid in self.sumSpectraLinks:
