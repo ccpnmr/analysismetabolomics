@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-06 12:24:38 +0100 (Fri, June 06, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-06 19:28:57 +0100 (Fri, June 06, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -39,6 +39,9 @@ from ccpn.core.lib.Notifiers import Notifier
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, CcpnNefWriter
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
+from ccpn.ui.gui.popups.SampleComponentPropertiesPopup import SampleComponentPopup
+from ccpn.ui.gui.popups.SamplePropertiesPopup import SamplePropertiesPopup
+from ccpn.ui.gui.popups.SubstancePropertiesPopup import SubstancePropertiesPopup
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Widget import Widget
 from ccpn.ui.gui.widgets.Tabs import Tabs
@@ -265,8 +268,20 @@ class CreateDatabaseReferenceModule(CcpnModule):
             showInfo(title='No Reference Spectrum Selected',
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
-        if type(fileData) is bool:
-            fileData = None
+        self._createSimulation(fileData=None)
+
+    def _loadDatabaseEntry(self):
+        """Callback from the Load Database Entry button. Currently not in use."""
+        if self.referenceSpectrum is None:
+            showInfo(title='No Reference Spectrum Selected',
+                     message='Please select an experimental reference spectrum to base the simulated reference from.')
+            return
+        self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
+        self.dialog.exec_()
+        fileData = self.nefReader.getNefData(path=self.dialog.selectedFile())
+        self._createSimulation(fileData=fileData)
+
+    def _createSimulation(self, fileData=None):
         self.multipletSpinboxLabel = None
         self.multipletSpinbox = None
         frequency = self.referenceSpectrum.spectrometerFrequencies[0]
@@ -288,45 +303,31 @@ class CreateDatabaseReferenceModule(CcpnModule):
             sample.spectra = [simulatedSpectrum.spectrum]
         else:
             # If creating from scratch
-            # Ask the user for a substance name. Checking for duplicates.
-            substanceName = askString(title='Substance Name',
-                                      prompt='Please enter a name of the substance.')
-            while substanceName is not None and substanceName in [substance.name for substance in self.project.substances]:
-                showWarning('Substance already exists',
-                            'Please create a new substance.')
-                substanceName = askString(title='Substance Name',
-                                          prompt='Please enter a name of the substance.')
-            if substanceName is None:
+            # Provide the GUI popups for the substance, sample and sample component objects.
+            if popup := SubstancePropertiesPopup(parent=self, mainWindow=self.mainWindow, newSubstance=True, substance=None):
+                if popup.exec_() == 0:
+                    return
+                substance = popup.obj
+            else:
+                return
+            if popup := SamplePropertiesPopup(parent=self, mainWindow=self.mainWindow, editMode=False, useNone=True):
+                if popup.exec_() == 0:
+                    return
+                sample = popup.obj
+            else:
+                return
+            if popup := SampleComponentPopup(parent=self, mainWindow=self.mainWindow, sample=sample, newSampleComponent=True):
+                if popup.exec_() == 0:
+                    return
+                sampleComponent = popup.obj
+            else:
                 return
             simulatedSpectrum = spectrumFromScratch(self.project,
-                                                    substanceName,
+                                                    substance.name,
                                                     frequency,
                                                     temperature,
                                                     points,
                                                     limits)
-            substance = self.project.newSubstance(name=substanceName,
-                                                  labelling='metabolite',
-                                                  substanceType='Molecule')
-            sample = self.project.newSample(name=f'{substanceName}',
-                                            pH=7.0,
-                                            ionicStrength=None,
-                                            amount=None,
-                                            amountUnit=None,
-                                            isVirtual=False,
-                                            isHazardous=None,
-                                            creationDate=None,
-                                            batchIdentifier=None,
-                                            plateIdentifier=None,
-                                            rowNumber=None,
-                                            columnNumber=None,
-                                            comment=None,
-                                            amountUnits='µL',
-                                            ionicStrengthUnits='mM')
-            sampleComponent = sample.newSampleComponent(name=substanceName,
-                                                        labelling='metabolite',
-                                                        role='Compound',
-                                                        concentrationUnit='mol/mol',
-                                                        concentration=100.0)
         simulatedSpectrum.spectrum.scale = float(max(self.referenceSpectrum.intensities))
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
         frame.simType = self.simulationType
@@ -1135,13 +1136,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
             ss_matrix[i][i] = shift
         frame.simulatedSpectrum.ssm = ss_matrix
         frame.ssmTable = pd.DataFrame(ss_matrix, columns=[f'multiplet_{i + 1}' for i in range(len(ss_matrix))])
-
-    def _loadDatabaseEntry(self):
-        """Method for loading a simulation from a database entry. Currently not in use."""
-        self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
-        self.dialog.exec_()
-        fileData = self.nefReader.getNefData(path=self.dialog.selectedFile())
-        self._createNewSimulation(fileData=fileData)
 
     def _getValue(self, widget):
         """Get the current value of the widget:"""
