@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-06 19:28:57 +0100 (Fri, June 06, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-09 14:55:21 +0100 (Mon, June 09, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -37,6 +37,7 @@ from PyQt5 import QtCore
 from ccpn.AnalysisMetabolomics.lib.simulationTools import spectrumFromScratch
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, CcpnNefWriter
+from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.popups.SampleComponentPropertiesPopup import SampleComponentPopup
@@ -69,6 +70,8 @@ from ccpn.util.nef.StarIo import NmrLoop
 
 ALL = '<Use all>'
 Select = '> select <'
+NewSample = '> new sample <'
+NewSubstance = '> new substance <'
 
 ############
 # Settings #
@@ -89,9 +92,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def __init__(self, mainWindow=None, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='CreateDatabaseReference', )
 
-        # Import some functionality for placing widgets on the grid and setting their properties
-        # from .pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
-
         self.project = mainWindow.project
         self.current = mainWindow.current
         self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
@@ -105,11 +105,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.setNotifier(self.project, [Notifier.CREATE], targetName='Strip', onceOnly=True, callback=self._stripCreated)
         self.setNotifier(self.project, [Notifier.CREATE], targetName='SpectrumView', onceOnly=False, callback=self._spectrumViewCreated)
         self.setNotifier(self.project, [Notifier.CREATE], targetName='Peak', onceOnly=False, callback=self._peakCreated)
+        self.setNotifier(self.project, [Notifier.CREATE], targetName='Sample', onceOnly=True, callback=self._sampleCreated)
+        self.setNotifier(self.project, [Notifier.CREATE], targetName='Substance', onceOnly=True, callback=self._substanceCreated)
         self.setNotifier(self.project, [Notifier.DELETE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayDeleted)
         self.setNotifier(self.project, [Notifier.DELETE], targetName='Strip', onceOnly=True, callback=self._stripDeleted)
         self.setNotifier(self.project, [Notifier.DELETE], targetName='SpectrumView', onceOnly=True, callback=self._spectrumViewDeleted)
         self.setNotifier(self.project, [Notifier.DELETE], targetName='Peak', onceOnly=True, callback=self._peakDeleted)
+        self.setNotifier(self.project, [Notifier.DELETE], targetName='Sample', onceOnly=True, callback=self._sampleDeleted)
+        self.setNotifier(self.project, [Notifier.DELETE], targetName='Substance', onceOnly=True, callback=self._substanceDeleted)
         self.setNotifier(self.project, [Notifier.CHANGE], targetName='Peak', onceOnly=True, callback=self._peakChanged)
+        self.setNotifier(self.project, [Notifier.RENAME], targetName='Sample', onceOnly=True, callback=self._sampleRenamed)
+        self.setNotifier(self.project, [Notifier.RENAME], targetName='Substance', onceOnly=True, callback=self._substanceRenamed)
 
         #### Settings widgets
         self._setSettingsWidgets()
@@ -137,13 +143,27 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._fillSpectrumIdPullDownListWidget()
         self.referenceSpectrum = None
 
+        # Pulldown widgets for selecting samples and substances. Defaulted as new.
+        Label(self.setupWidgets,
+              text='Sample',
+              grid=(1, 0),
+              hAlign='right')
+        # self.sampleWidget = PulldownListCompoundWidget(self.setupWidgets, grid=(1, 1), labelText='Sample', texts=[NewSample] + [sample.pid for sample in self.project.samples])
+        self.sampleWidget = PulldownList(self.setupWidgets, grid=(1, 1), texts=[NewSample] + [sample.pid for sample in self.project.samples])
+        Label(self.setupWidgets,
+              text='Substance',
+              grid=(2, 0),
+              hAlign='right')
+        # self.substanceWidget = PulldownListCompoundWidget(self.setupWidgets, grid=(2, 1), labelText='Substance', texts=[NewSubstance] + [substance.pid for substance in self.project.substances])
+        self.substanceWidget = PulldownList(self.setupWidgets, grid=(2, 1), texts=[NewSubstance] + [substance.pid for substance in self.project.substances])
+
         # Radio buttons to select simulation type
         Label(self.setupWidgets,
               text='Simulation Type',
-              grid=(1, 0),
+              grid=(3, 0),
               hAlign='right')
         self.simTypeRadioButtons = RadioButtons(self.setupWidgets,
-                                                grid=(1, 1),
+                                                grid=(3, 1),
                                                 texts=['Peak List', 'Spin System'],
                                                 selectedInd=0,
                                                 callback=self._chooseSimulationType)
@@ -152,19 +172,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Button to create a new simulation
         self.createSimulationButton = Button(parent=self.setupWidgets,
                                              text='Create New Simulation',
-                                             grid=(2, 0),
+                                             grid=(4, 0),
                                              callback=self._createNewSimulation)
 
         # Button to load a simulation from the database
         self.loadDatabaseEntryButton = Button(parent=self.setupWidgets,
                                               text='Load Database Entry',
-                                              grid=(2, 1),
+                                              grid=(4, 1),
                                               callback=self._loadDatabaseEntry,
                                               enabled=False)
 
         # Simulation parameter tabs.
         self._specParamTabsWidget = Tabs(self.scrollAreaLayout,
-                                         grid=(3, 0))
+                                         grid=(5, 0))
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
@@ -304,32 +324,51 @@ class CreateDatabaseReferenceModule(CcpnModule):
         else:
             # If creating from scratch
             # Provide the GUI popups for the substance, sample and sample component objects.
-            if popup := SubstancePropertiesPopup(parent=self, mainWindow=self.mainWindow, newSubstance=True, substance=None):
-                if popup.exec_() == 0:
+            # Substance popup
+            if self.substanceWidget.getText() == NewSubstance:
+                if popup := SubstancePropertiesPopup(parent=self, mainWindow=self.mainWindow, newSubstance=True, substance=None):
+                    popup.selectSource.radioButtons.setIndex(0)
+                    popup.currentSubstances.setEnabled(False)
+                    if popup.exec_() == 0:
+                        return
+                    substance = popup.obj
+                else:
                     return
-                substance = popup.obj
             else:
-                return
-            if popup := SamplePropertiesPopup(parent=self, mainWindow=self.mainWindow, editMode=False, useNone=True):
-                if popup.exec_() == 0:
+                substance = self.project.getByPid(self.substanceWidget.getText())
+            # Sample popup
+            if self.sampleWidget.getText() == NewSample:
+                if popup := SamplePropertiesPopup(parent=self, mainWindow=self.mainWindow, editMode=False, useNone=True):
+                    if popup.exec_() == 0:
+                        return
+                    sample = popup.obj
+                else:
                     return
-                sample = popup.obj
             else:
-                return
-            if popup := SampleComponentPopup(parent=self, mainWindow=self.mainWindow, sample=sample, newSampleComponent=True):
+                sample = self.project.getByPid(self.sampleWidget.getText())
+            # Sample component popup
+            if popup := SampleComponentPopup(parent=self, mainWindow=self.mainWindow, sample=sample, newSampleComponent=True, substance=None):
+                index = popup.currentSubstances.pulldownList.texts.index(substance.id)
+                popup.currentSubstances.pulldownList.setCurrentIndex(index)
+                popup._fillInfoFromSubstance(0)
+                index = popup.role.pulldownList.texts.index('Metabolite')
+                popup.role.pulldownList.setCurrentIndex(index)
                 if popup.exec_() == 0:
                     return
                 sampleComponent = popup.obj
             else:
                 return
+            spectrumName = f'{substance.name}_sim'
             simulatedSpectrum = spectrumFromScratch(self.project,
-                                                    substance.name,
+                                                    spectrumName,
                                                     frequency,
                                                     temperature,
                                                     points,
                                                     limits)
         simulatedSpectrum.spectrum.scale = float(max(self.referenceSpectrum.intensities))
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
+        self._specParamTabsWidget.addTab(frame, spectrumName)
+        self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         frame.simType = self.simulationType
         frame.substance = substance
         frame.sample = sample
@@ -376,13 +415,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.multipletSpinbox = None
 
         # Callbacks for tab-based widgets
-        def nameChange(name):
-            """Substance name line edit callback."""
-            substanceName = name.replace(' ', '_')
-            frame.substance.rename(name=f'{name}_substance', labelling='metabolite')
-            frame.sample.name = f'pure_{name}'
-            frame.simulatedSpectrum.spectrum.name = f'{name}_spectrum'
-
         def widthChange(width):
             """Global peak width scale spinbox callback."""
             # simulatedSpectrum.setGlobalWidthScale(width)
@@ -392,10 +424,6 @@ class CreateDatabaseReferenceModule(CcpnModule):
             """Simulated spectrum scale spinbox callback."""
             scale = 10**scale
             simulatedSpectrum.spectrum.scale = scale
-
-        def frequencyChange(frequency):
-            """Frequency spinbox callback"""
-            simulatedSpectrum.setFrequency(frequency)
 
         def exportToNef():
             """
@@ -503,92 +531,65 @@ class CreateDatabaseReferenceModule(CcpnModule):
             ml.delete()
             showInfo('Simulation Saved', f'Filepath: {filePath}')
 
-        # Add a widget for showing the reference spectrum PID
-        widget = Label(frame,
-                       text=f'Reference Spectrum',
-                       grid=(0, 0),
-                       hAlign='right')
-        widget = Label(frame,
-                       text=self.referenceSpectrum.pid,
-                       grid=(0, 1),
-                       hAlign='left')
+        frameGrid = (0, 0)
 
-        # Add a widget for setting the metabolite name
-        substanceName = substance.name
-        widget = Label(frame,
-                       text=f'Substance Name',
-                       grid=(1, 0),
-                       hAlign='right')
-        nameLineEdit = LineEdit(frame,
-                                text=substanceName,
-                                grid=(1, 1),
-                                hAlign='left')
-        nameLineEdit.textChanged.connect(nameChange)
+        # Add column titles
+        widget = Label(frame, text='Object Assignments', grid=frameGrid, gridSpan=(1, 2), hAlign='center', bold=True)
+        frameGrid = _addColumn(_addColumn(frameGrid))
+        widget = Label(frame, text='Global Simulation Parameters', grid=frameGrid, gridSpan=(1, 2), hAlign='center', bold=True)
+
+        # Add a widget for showing the reference spectrum PID
+        frameGrid = _addRow(frameGrid)
+        widget = Label(frame, text=f'Reference Spectrum PID', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        frame.referenceSpectrumWidget = Label(frame, text=self.referenceSpectrum.pid, grid=frameGrid, hAlign='left')
 
         # Add a widget for the simulated spectrum frequency
-        widget = Label(frame,
-                       text=f'Frequency (MHz)',
-                       grid=(2, 0),
-                       hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        widget = Label(frame, text=f'Frequency (MHz)', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
         frequency = round(self.referenceSpectrum.spectrometerFrequencies[0] / 10) * 10
-        widget = Label(frame,
-                       text=str(frequency),
-                       grid=(2, 1),
-                       hAlign='left')
-        # frequencySpinbox = DoubleSpinbox(frame,
-        #                                  value=frequency,
-        #                                  step=10,
-        #                                  grid=(3, 1),
-        #                                  min=10,
-        #                                  max=1200,
-        #                                  callback=frequencyChange)
+        frame.frequencyWidget = Label(frame, text=str(frequency), grid=frameGrid, hAlign='left')
+
+        # Add a widget for displaying the sample PID
+        frameGrid = _addRow(frameGrid)
+        sampleName = sample.pid
+        widget = Label(frame, text=f'Sample PID', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        frame.samplePidWidget = Label(frame, text=sampleName, grid=frameGrid, hAlign='left')
 
         # Add a widget for the simulated spectrum peak width
-        widget = Label(frame,
-                       text=f'Peak Width (Hz)',
-                       grid=(1, 2),
-                       hAlign='right')
-        frame.widthSpinbox = DoubleSpinbox(frame,
-                                           value=1,
-                                           decimals=1,
-                                           step=0.1,
-                                           grid=(1, 3),
-                                           min=0.1,
-                                           max=5,
-                                           callback=widthChange)
+        frameGrid = _addColumn(frameGrid)
+        widget = Label(frame, text=f'Peak Width (Hz)', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        frame.widthSpinbox = DoubleSpinbox(frame, value=1, decimals=1, step=0.1, grid=frameGrid, min=0.1, max=5, callback=widthChange)
+
+        # Add a widget for displaying the metabolite name
+        frameGrid = _addRow(frameGrid)
+        substanceName = substance.pid
+        widget = Label(frame, text=f'Metabolite Substance PID', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        frame.metabolitePidWidget = Label(frame, text=substanceName, grid=frameGrid, hAlign='left')
 
         # Add a widget for the simulated spectrum scale
-        widget = Label(frame,
-                       text='Scale (10^n)',
-                       grid=(2, 2),
-                       hAlign='right')
-        frame.scaleWidget = DoubleSpinbox(frame,
-                                          value=log10(max(self.referenceSpectrum.intensities)),
-                                          decimals=3,
-                                          step=0.001,
-                                          grid=(2, 3),
-                                          min=-10,
-                                          max=10,
-                                          callback=scaleChange)
+        frameGrid = _addColumn(frameGrid)
+        widget = Label(frame, text='Scale (10^n)', grid=frameGrid, hAlign='right')
+        frameGrid = _addColumn(frameGrid)
+        frame.scaleWidget = DoubleSpinbox(frame, value=log10(max(self.referenceSpectrum.intensities)), decimals=3, step=0.001, grid=frameGrid,  min=-10, max=10, callback=scaleChange)
         scaleChange(log10(max(self.referenceSpectrum.intensities)))
 
         # Frames to store the widgets for manipulating the simulation
-        frame.simTypeUniqueWidgets = Widget(frame,
-                                            setLayout=True,
-                                            grid=(3, 0),
-                                            gridSpan=(1, 4))
+        frameGrid = _addRow(frameGrid)
+        frame.simTypeUniqueWidgets = Widget(frame, setLayout=True, grid=frameGrid, gridSpan=(1, 4))
 
-        exportSimulationButton = Button(parent=frame,
-                                        text='Export Simulation',
-                                        grid=(4, 3),
-                                        callback=exportToNef)
-        Spacer(frame,
-               width=1,
-               height=1,
-               grid=(5, 0),
-               gridSpan=(1, 4))
-        self._specParamTabsWidget.addTab(frame, substanceName)
-        self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
+        # Export button at the bottom of the tab frame.
+        frameGrid = _addRow(frameGrid)
+        exportSimulationButton = Button(parent=frame, text='Export Simulation', grid=frameGrid, callback=exportToNef)
+
+        # Spacer widget to keep all the widgets together.
+        frameGrid = _addRow(frameGrid)
+        Spacer(frame, width=1, height=1, grid=frameGrid, gridSpan=(1, 4))
+
         return frame
 
     def _changeSimulationTab(self, index):
@@ -1189,6 +1190,14 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # print('peak created')
         pass
 
+    def _sampleCreated(self, data):
+        """Callback for the sample created notifier"""
+        self._refreshSampleWidget()
+
+    def _substanceCreated(self, data):
+        """Callback for the substance created notifier"""
+        self._refreshSubstanceWidget()
+
     def _displayDeleted(self, data):
         """Empty callback method reserved for an instance where deleting a display needs to notify."""
         pass
@@ -1227,6 +1236,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # print('peak deleted')
         pass
 
+    def _sampleDeleted(self, data):
+        """Callback for the sample deleted notifier."""
+        samplePid = data[Notifier.OBJECT].pid
+        self._refreshSampleWidget(exception=samplePid)
+
+    def _substanceDeleted(self, data):
+        """Callback for the substance deleted notifier."""
+        substancePid = data[Notifier.OBJECT].pid
+        self._refreshSubstanceWidget(exception=substancePid)
+
     def _peakChanged(self, data):
         """Empty callback method reserved for an instance where changing a peak needs to notify."""
         # Callback method for if a peak is moved. Idea was to be able to edit the simulations using peak objects but
@@ -1240,6 +1259,32 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # for index, spinbox in enumerate([self.temporarySpinboxes[key] for key in self.temporarySpinboxes if key.endswith('Height') and key.split('_')[1] == peak.id.split('.')[-1]]):
         #     if spinbox.value != peak.height:
         #         spinbox.setValue(peak.height)
+
+    def _sampleRenamed(self, data):
+        """Callback for the sample changed notifier."""
+        self._refreshSampleWidget()
+        oldPid = data['oldPid']
+        newPid = data[Notifier.OBJECT].pid
+        for tabFrame in self._specParamTabsWidget.tabs:
+            if tabFrame.sample.pid == newPid:
+                tabFrame.samplePidWidget.setText(newPid)
+
+    def _substanceRenamed(self, data):
+        """Callback for the substance changed notifier."""
+        self._refreshSubstanceWidget()
+        oldPid = data['oldPid']
+        newPid = data[Notifier.OBJECT].pid
+        for tabFrame in self._specParamTabsWidget.tabs:
+            if tabFrame.substance.pid == newPid:
+                tabFrame.metabolitePidWidget.setText(newPid)
+
+    def _refreshSampleWidget(self, exception=None):
+        """Method for setting the sample widget pulldown texts. Exception allows for the delete and rename notifier."""
+        self.sampleWidget.setData(texts=[NewSample] + [sample.pid for sample in self.project.samples if sample.pid != exception])
+
+    def _refreshSubstanceWidget(self, exception=None):
+        """Method for setting the substance widget pulldown texts. Exception allows for the delete and rename notifier."""
+        self.substanceWidget.setData(texts=[NewSubstance] + [substance.pid for substance in self.project.substances if substance.pid != exception])
 
     def _getTabFrames(self):
         """Convenience method for returning a list of all the currently open tab frames in the module."""
