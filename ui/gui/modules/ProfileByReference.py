@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-06 09:10:48 +0100 (Fri, June 06, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-13 08:58:24 +0100 (Fri, June 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -808,7 +808,7 @@ class ProfileByReferenceModule(CcpnModule):
                     self._createSumandSubSpectrum(realSpec)
             # Create the simulated spectrum if not already made.
             if row['simulated_spectrum'] not in self.simulatedSpectra.keys():
-                metaboliteName = row['substance'].removesuffix('.metabolite').removeprefix('SU:')
+                metaboliteName = row['substance'].split('.', 1)[0].removeprefix('SU:')
                 if not metaboliteName.startswith('Unknown'):
                     fileData = self.caller.getFileData(metaboliteName)
                     if fileData is None:
@@ -2745,7 +2745,7 @@ class ProfileByReferenceModule(CcpnModule):
         simplifiedProfileTableData = pd.DataFrame(data={'spectrum': list(dict.fromkeys(self.profileTable.data['spectrum'].to_list()))})
         for index, row in self.profileTable.data.iterrows():
             spectrumPid = row['spectrum']
-            metabolite = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
+            metabolite = row['substance'].split('.', 1)[0].removeprefix('SU:')
             simplifiedProfileTableData.loc[simplifiedProfileTableData['spectrum'] == spectrumPid, 'spectrum_groups'] = str(row['spectrum_groups'])
             simplifiedProfileTableData.loc[simplifiedProfileTableData['spectrum'] == spectrumPid, metabolite] = row['intensity']
         self.simplifiedProfileTableWidget.updateDf(simplifiedProfileTableData)
@@ -2968,7 +2968,7 @@ class ProfileByReferenceModule(CcpnModule):
             for index, row in self.profileTable.data.iterrows():
                 # Check for the target simulation.
                 # Get metabolite name by disassembling the simulated spectrum ID
-                metaboliteName = row['substance'].removeprefix('SU:').removesuffix('.metabolite')
+                metaboliteName = row['substance'].split('.', 1)[0].removeprefix('SU:')
                 # metaboliteName = '_'.join(row['simulated_spectrum'].lstrip('nef_nmr_spectrum_').split('_')[0:-1])
                 simulatedSpectrumId = row['simulated_spectrum']
                 fileData = self.caller.getFileData(metaboliteName)

@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-09 14:55:21 +0100 (Mon, June 09, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-13 08:58:24 +0100 (Fri, June 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -347,7 +347,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
             else:
                 sample = self.project.getByPid(self.sampleWidget.getText())
             # Sample component popup
-            if popup := SampleComponentPopup(parent=self, mainWindow=self.mainWindow, sample=sample, newSampleComponent=True, substance=None):
+            if substance in sample.getSubstances():
+                sampleComponent = [sampleComponent for sampleComponent in sample.sampleComponents if sampleComponent.substance == substance][0]
+            elif popup := SampleComponentPopup(parent=self, mainWindow=self.mainWindow, sample=sample, newSampleComponent=True, substance=None):
                 index = popup.currentSubstances.pulldownList.texts.index(substance.id)
                 popup.currentSubstances.pulldownList.setCurrentIndex(index)
                 popup._fillInfoFromSubstance(0)
@@ -367,7 +369,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                     limits)
         simulatedSpectrum.spectrum.scale = float(max(self.referenceSpectrum.intensities))
         frame = self.setupSimulationTab(substance, sample, simulatedSpectrum)
-        self._specParamTabsWidget.addTab(frame, spectrumName)
+        self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         frame.simType = self.simulationType
         frame.substance = substance
@@ -1263,20 +1265,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def _sampleRenamed(self, data):
         """Callback for the sample changed notifier."""
         self._refreshSampleWidget()
-        oldPid = data['oldPid']
-        newPid = data[Notifier.OBJECT].pid
         for tabFrame in self._specParamTabsWidget.tabs:
-            if tabFrame.sample.pid == newPid:
-                tabFrame.samplePidWidget.setText(newPid)
+            samplePid = tabFrame.sample.pid
+            tabFrame.samplePidWidget.setText(samplePid)
 
     def _substanceRenamed(self, data):
         """Callback for the substance changed notifier."""
         self._refreshSubstanceWidget()
-        oldPid = data['oldPid']
-        newPid = data[Notifier.OBJECT].pid
         for tabFrame in self._specParamTabsWidget.tabs:
-            if tabFrame.substance.pid == newPid:
-                tabFrame.metabolitePidWidget.setText(newPid)
+            substancePid = tabFrame.substance.pid
+            tabFrame.metabolitePidWidget.setText(substancePid)
 
     def _refreshSampleWidget(self, exception=None):
         """Method for setting the sample widget pulldown texts. Exception allows for the delete and rename notifier."""
