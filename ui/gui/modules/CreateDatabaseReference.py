@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-13 08:58:24 +0100 (Fri, June 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-13 14:46:09 +0100 (Fri, June 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -505,15 +505,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # Assign all spectra to the current substance
             frame.substance.referenceSpectra = tuple([spectrumObject])
             # Create the data block for saving to Nef
-            if not frame.sample.name.startswith('pure_'):
-                frame.sample.name = f'pure_{frame.sample.name}'
             block = self.nefWriter.exportObjects(substances=[frame.substance],
                                                  samples=[frame.sample],
                                                  peakLists=[pl],
                                                  multipletLists=[ml],
                                                  dataTables=[])
             # Modify the data block
-            saveFrame = block[f'ccpn_substance_{frame.substance.name}.metabolite']
+            saveFrame = block[f'ccpn_substance_{frame.substance.id}{frame.substance.labelling}']
             saveFrame.update(substanceMod)
             for key in [key for key in saveFrame.keys() if isinstance(saveFrame[key], NmrLoop)]:
                 saveFrame.move_to_end(key)
