@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-13 14:46:09 +0100 (Fri, June 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-06-13 15:15:38 +0100 (Fri, June 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -894,14 +894,15 @@ class ProfileByReferenceModule(CcpnModule):
         """
         # Interpret the simulation states.
         if commitChanges is not None:
+            spectrumPids = [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]
             # If save is selected.
             if commitChanges:
-                self._commit(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
+                self._commit(spectrumPids, [tabFrame.simulatedSpectrumId])
             # If discard is selected.
             else:
                 # Update the baseline of the sum spectra if the closed tab was saved.
                 if tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
-                    self._revert(self.spectrumGroupWidget.getSpectra(), [tabFrame.simulatedSpectrumId])
+                    self._revert(spectrumPids, [tabFrame.simulatedSpectrumId])
                 else:
                     self._removeFromAllSpectraSignalsRecord(tabFrame.simulatedSpectrumId)
                 self._refreshAllSumAndSubSpectra()
