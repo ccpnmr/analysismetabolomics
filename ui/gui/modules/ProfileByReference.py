@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-13 15:15:38 +0100 (Fri, June 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-07-30 15:49:50 +0100 (Wed, July 30, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -2700,6 +2700,14 @@ class ProfileByReferenceModule(CcpnModule):
         multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == spectrum.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
         # Get the boundaries to scan and the peaks within.
         minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+        sample = spectrum.sample
+        if sample is not None:
+            jres = [spec for spec in sample.spectra if spec != spectrum and spec.axisCodes == ['H', 'H_2']]
+            if len(jres) > 0:
+                jresSpec = jres[0]
+                candidates = [(multiplet.position[0], None) for multiplet in jresSpec.multiplets if minShift < multiplet.position[0] < maxShift]
+                if len(candidates) > 0:
+                    return candidates
         minIndex = (np.abs(spectrum.positions - minShift)).argmin()
         maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
         sampleSlice = spectrum.intensities[maxIndex:minIndex]
