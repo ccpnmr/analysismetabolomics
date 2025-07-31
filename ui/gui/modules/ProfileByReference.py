@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-07-30 15:49:50 +0100 (Wed, July 30, 2025) $"
+__dateModified__ = "$dateModified: 2025-07-31 17:19:51 +0100 (Thu, July 31, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -638,8 +638,8 @@ class ProfileByReferenceModule(CcpnModule):
         sGrid = _addRow(sGrid)
         displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
         # texts = [defaultSpectrum.pid] if (defaultSpectrum and defaultSpectrum is not NO_STRIP) else ([ALL] + displayText)
-        self.displaysWidget = SpectrumDisplaySelectionWidget(self.settingsWidget,
-                                                             self.mainWindow,
+        self.displaysWidget = SpectrumDisplaySelectionWidget(parent=self.settingsWidget,
+                                                             mainWindow=self.mainWindow,
                                                              grid=sGrid,
                                                              texts=([ALL] + displayText),
                                                              displayText=[],
@@ -1579,7 +1579,7 @@ class ProfileByReferenceModule(CcpnModule):
         pass
 
     def _commitEverything(self):
-        spectrumPids = self.spectrumGroupWidget.getSpectra()
+        spectrumPids = [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]
         simulatedSpectraIds = self.simulatedSpectra.keys()
         self._commit(spectrumPids, simulatedSpectraIds)
 

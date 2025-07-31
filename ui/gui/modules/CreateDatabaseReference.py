@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-06-13 14:46:09 +0100 (Fri, June 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-07-31 17:19:51 +0100 (Thu, July 31, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -196,8 +196,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         si = 1
 
         displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
-        self.displaysWidget = SpectrumDisplaySelectionWidget(self.settingsWidget,
-                                                             self.mainWindow,
+        self.displaysWidget = SpectrumDisplaySelectionWidget(parent=self.settingsWidget,
+                                                             mainWindow=self.mainWindow,
                                                              grid=(0, 0),
                                                              gridSpan=(1, 3),
                                                              texts=([ALL] + displayText),
