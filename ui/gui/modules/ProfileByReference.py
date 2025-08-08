@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-08-05 17:38:38 +0100 (Tue, August 05, 2025) $"
+__dateModified__ = "$dateModified: 2025-08-08 17:56:37 +0100 (Fri, August 08, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -2006,31 +2006,11 @@ class ProfileByReferenceModule(CcpnModule):
 
         def fitSubstance():
             """
-            Method to fit all multiplets of the active substance simulation.
-            Collects candidate scores for each multiplet.
-            Fits in the order of the max candidate scores, from highest to lowest.
-            Performs a single scale fit after all multiplets have been fit.
+            Callback from the fit substance button.
             """
-            # Need to define expSpectra here because the widget changes during the iteration.
-            expSpectra = self.spectrumWidget.getSpectra()
-            with progressHandler(title='Loading',
-                                 maximum=1000,
-                                 text=f'Fitting All Multiplets',
-                                 hideCancelButton=True) as progress:
-                progressFragVal1 = math.floor(1 / len(expSpectra) * 1000)
-                for specNum, expSpec in enumerate(expSpectra):
-                    specProgressVal = int(specNum / len(expSpectra) * 1000)
-                    progress.setValue(specProgressVal)
-                    candidatesMaxScores = {multipletIndex: max(self._getMultipletPositionCandidates(frame, multipletIndex, expSpec)[1]) for multipletIndex in frame.simulatedSpectrum.multiplets.index}
-                    sortedScores = sorted(candidatesMaxScores.items(), key = lambda x:x[1], reverse=True)
-                    progressFragVal2 = math.floor(1 / len(sortedScores) * progressFragVal1)
-                    for multipletIndexNum, multipletIndex in enumerate([scorePair[0] for scorePair in sortedScores]):
-                        multProgressVal = specProgressVal + (int(multipletIndexNum / len(sortedScores) * progressFragVal1))
-                        progress.setValue(multProgressVal)
-                        candidates = self._getMultipletPositionCandidates(frame, multipletIndex, expSpec)
-                        self._autoFitMultipletChemicalShift(frame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal2)
-                    self._autoFitSimulatedSpectrumScale(frame, expSpec)
-            self.setSpectrumViewsToSpectra(expSpectra)
+            spectrumPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
+            simulatedSpectrumIdsDict = {simulatedSpectrumId: list(simulatedSpectrum.multiplets.index)}
+            self._fitSimulationsToSpectra(spectrumPids, simulatedSpectrumIdsDict)
 
         def commitFocused():
             spectrumPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
@@ -2379,20 +2359,10 @@ class ProfileByReferenceModule(CcpnModule):
             self.project.application.current.strip.navigateToPosition([target])
 
         def autoFitMultiplet():
-            # Need to define expSpectra here because the widget changes during the iteration.
-            expSpectra = self.spectrumWidget.getSpectra()
-            with progressHandler(title='Loading',
-                                 maximum=100,
-                                 text=f'Fitting Multiplet {index}',
-                                 hideCancelButton=True) as progress:
-                progressFragVal = math.floor(1/len(expSpectra) * 100)
-                for specNum, expSpec in enumerate(expSpectra):
-                    progressVal = int(specNum / len(expSpectra) * 100)
-                    progress.setValue(progressVal)
-                    candidates = self._getMultipletPositionCandidates(tabFrame, index, expSpec)
-                    self._autoFitMultipletChemicalShift(tabFrame, index, expSpec, candidates, progress, progressVal, progressFragVal)
-                    self._autoFitMultipletScale(tabFrame, expSpec, index)
-            self.setSpectrumViewsToSpectra(expSpectra)
+            """Callback from the autofit multiplet buttons."""
+            spectrumPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
+            simulatedSpectrumIdsDict = {tabFrame.simulatedSpectrumId: [index]}
+            self._fitSimulationsToSpectra(spectrumPids, simulatedSpectrumIdsDict)
 
         if origin != 'UnknownSignal':
             labelName = 'Multiplet'
@@ -2436,47 +2406,103 @@ class ProfileByReferenceModule(CcpnModule):
 
     def _autoFitAllActiveSubstances(self):
         """
-        Mathod for automated fitting of all active simulated references.
-        Iterates through each sample spectrum and fits them independently of each other.
-        Sorts the simulated references by best candidate multiplet.
-        Fits all multiplets of a simulated references before moving on.
+        Callback method from the fit everything button.
         """
-        expSpectra = self.spectrumWidget.getSpectra()
-        tabFrames = [self._specParamTabsWidget.widget(i) for i in range(self._specParamTabsWidget.count())]
-        tabFrameRange = range(self._specParamTabsWidget.count())
+        spectrumPids = [spectrum.pid for spectrum in self.spectrumWidget.getSpectra()]
+        if len(spectrumPids) == 0:
+            return
+        simulatedSpectrumIds = list(self.simulatedSpectra.keys())
+        simulatedSpectrumIdsDict = {simulatedSpectrumId:list(self.simulatedSpectra[simulatedSpectrumId].multiplets.index) for simulatedSpectrumId in simulatedSpectrumIds}
+        self._fitSimulationsToSpectra(spectrumPids, simulatedSpectrumIdsDict)
+
+    def _fitSimulationsToSpectra(self, spectrumPids, simulatedSpectrumIdsDict):
+        """
+        Primary method for handling the fitting of the simulated standards to the experimental spectra.
+
+        :param spectrumPids: A list of Spectrum PIDs of the experimental spectra to be fitted against.
+        :param simulatedSpectrumIdsDict: A dictionary of simulatedSpectrum IDs as keys and lists of multiplet indices as values.
+
+        Experimental spectra are considered to be independent of each other and are iterated through in order.
+        Simulated standards spectra are sorted based on an estimated contribution to the experimental spectrum.
+        Multiplets within the simulated spectra are also sorted in order of estimated contribution.
+
+        Uses a progress handler as this method can take a long time.
+        Progress is fragmented at each level based on the number of objects in the iteration.
+        The progress object is passed down to each layer of iteration as well as a float of the current progress value.
+        """
         with (progressHandler(title='Loading',
                              maximum=100,
+                            steps=200,
                              text='Fitting References',
                              hideCancelButton=False) as progress):
-            progressFragVal1 = (1 / len(expSpectra)) * 100
-            for expSpecNum, expSpec in enumerate(expSpectra):
-                specProgressVal = (expSpecNum / len(expSpectra)) * 100
-                progress.setValue(int(specProgressVal))
-                # Gather candidate scores for all the multiplets of all the reference simulations.
-                referenceSimScores = {tabFrameNum: {multipletIndex: max(self._getMultipletPositionCandidates(self._specParamTabsWidget.tabs[tabFrameNum], multipletIndex, expSpec)[1]) for multipletIndex in self._specParamTabsWidget.tabs[tabFrameNum].simulatedSpectrum.multiplets.index} for tabFrameNum in tabFrameRange}
-                # Truncate to maximum multiplet scores and sort the reference simulations.
-                refSimMaxScores = [(referenceSimId, max([score for score in referenceSimScores[referenceSimId].values()])) for referenceSimId in referenceSimScores.keys()]
-                referenceSimOrder = sorted(refSimMaxScores, key = lambda x:x[1], reverse=True)
-                progressFragVal2 = math.floor(1 / len(referenceSimOrder) * progressFragVal1)
-                for tabFrameNum, tabFramePair in enumerate(referenceSimOrder):
-                    tabFrame = tabFrames[tabFramePair[0]]
-                    tabProgressVal = specProgressVal + ((tabFrameNum / len(tabFrames)) * progressFragVal1)
-                    progress.setValue(int(tabProgressVal))
-                    candidateMaxScores = referenceSimScores[tabFramePair[0]]
-                    sortedScores = sorted(candidateMaxScores.items(), key = lambda x:x[1], reverse=True)
-                    progressFragVal3 = math.floor(1 / len(sortedScores) * progressFragVal2)
-                    for multipletIndexNum, multipletIndex in enumerate([scorePair[0] for scorePair in sortedScores]):
-                        progress.checkCancel()
-                        multProgressVal = tabProgressVal + ((multipletIndexNum / len(sortedScores)) * progressFragVal2)
-                        progress.setValue(int(multProgressVal))
-                        candidates = self._getMultipletPositionCandidates(tabFrame, multipletIndex, expSpec)
-                        self._autoFitMultipletChemicalShift(tabFrame, multipletIndex, expSpec, candidates, progress, multProgressVal, progressFragVal3)
-                    self._autoFitSimulatedSpectrumScale(tabFrame, expSpec)
+            spectrumCount = len(spectrumPids)
+            spectrumFragVal = 100 / spectrumCount
+            progressFloat = 0.0
+            progress.setValue(0)
+            for specNum, spectrumPid in enumerate(spectrumPids):
+                # Set the focused spectrum.
+                self.setSpectrumViewsToSpectra([self.project.getByPid(spectrumPid)])
+                # Fit.
+                self._fitSimulationsToSpectrum(spectrumPid, simulatedSpectrumIdsDict, progress, progressFloat, spectrumFragVal)
+                progressFloat = ((specNum + 1) / spectrumCount) * 100
+                progress.setValue(int(progressFloat))
+            progress.setValue(100)
         if progress.cancelled:
             ...
-        self.setSpectrumViewsToSpectra(expSpectra)
+        # Set the spectrum views at the end. This is because the fitting currently uses the widgets to do the work, as a hack.
+        # Results in a nice looking process however as the user can see the fitting in action!
+        spectra = [self.project.getByPid(spectrumPid) for spectrumPid in spectrumPids]
+        self.setSpectrumViewsToSpectra(spectra)
 
-    def _autoFitMultipletChemicalShift(self, tabFrame, multipletIndex, expSpec, candidates, progress=None, progressVal=0, progressFragVal=None):
+    def _fitSimulationsToSpectrum(self, spectrumPid, simulatedSpectrumIdsDict, progress, progressFloat, spectrumFragVal):
+        """
+        The second level of the _fitSimulationsToSpectra method.
+        This method fits one or more simulated spectra to a single experimental spectrum.
+        Simulation scale is also handled here as it is dependent on all multiplets being fit.
+        """
+        # Sort the simulated spectra based on estimated contribution.
+        sortedsimulatedSpectrumIdsDict = self._sortSimulatedSpectraOnContribution(spectrumPid, simulatedSpectrumIdsDict)
+        # Fit.
+        simCount = len(simulatedSpectrumIdsDict)
+        simFragVal = spectrumFragVal / simCount
+        for simulatedSpectrumId, multipletIndices in sortedsimulatedSpectrumIdsDict.items():
+            self._fitSimulationMultiplet(spectrumPid, simulatedSpectrumId, multipletIndices, progress, progressFloat, simFragVal)
+            self._autoFitSimulatedSpectrumScale(spectrumPid, simulatedSpectrumId, multipletIndices)
+            progressFloat += simFragVal
+            progress.setValue(int(progressFloat))
+
+    def _fitSimulationMultiplet(self, spectrumPid, simulatedSpectrumId, multipletIndices, progress, progressFloat, simFragVal):
+        """
+        The lowest level of the _fitSimulationsToSpectra method.
+        This method fits one or more multiplets of a simulated spectrum to an experimental spectrum.
+        """
+        multipletFragVal = simFragVal / len(multipletIndices)
+        for multipletIndex in multipletIndices:
+            positionCandidates = self._getMultipletPositionCandidates(spectrumPid, simulatedSpectrumId, multipletIndex)
+            self._autoFitMultipletChemicalShift(spectrumPid, simulatedSpectrumId, multipletIndex, positionCandidates)
+            progressFloat += multipletFragVal
+            progress.setValue(int(progressFloat))
+
+    def _sortSimulatedSpectraOnContribution(self, spectrumPid, simulatedSpectrumIdsDict):
+        """
+        Method to sort the SimulatedSpectra in order of estimated contribution to an experimental spectrum.
+        This order can help achieve better fits by fitting the easier to fit simulations first.
+        Returns a dict of simulatedSpectrumId:score pairs.
+        """
+        # Gather candidate scores for all the multiplets of all the reference simulations.
+        self.spectrumPid = spectrumPid
+        self.simulatedSpectrumIdsDict = simulatedSpectrumIdsDict
+        simulatedSpectrumScores = {simulatedSpectrumId: {multipletIndex: max(self._crossCorrelateMultiplet1D1H(spectrumPid, simulatedSpectrumId, multipletIndex)) for multipletIndex in multipletIndices} for simulatedSpectrumId, multipletIndices in simulatedSpectrumIdsDict.items()}
+        # Truncate to maximum multiplet scores and sort the reference simulations.
+        simulatedSpectrumMaxScores = {simulatedSpectrumId: max(score for score in multipletScores.values()) for simulatedSpectrumId, multipletScores in simulatedSpectrumScores.items()}
+        simulatedSpectrumOrder = dict(sorted(simulatedSpectrumMaxScores.items(), key=lambda item: item[1], reverse=True))
+        # Use the sorted and truncated scores to return a reordered simulatedSpectrumIdsDict.
+        result = simulatedSpectrumOrder.copy()
+        for key in result:
+            result[key] = simulatedSpectrumIdsDict[key]
+        return result
+
+    def _autoFitMultipletChemicalShift(self, spectrumPid, simulatedSpectrumId, multipletIndex, candidates):
         """
         Shifts a multiplet to maximise the cosine similarity score between the sum spectrum slice and the sample spectrum slice.
         Uses requires a set of starting candidates for the fitting algorithm.
@@ -2484,21 +2510,18 @@ class ProfileByReferenceModule(CcpnModule):
         Prioritises stepping up.
         Includes a linear distance penalty to reduce score based on how far the multiplet travels from its original center + reference offset.
         """
-        simulatedSpectrum = tabFrame.simulatedSpectrum
+        simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
+        spectrum = self.project.getByPid(spectrumPid)
         multipletKey = f'multiplet_{multipletIndex}_center'
-        chemicalShiftDoubleSpinboxWidget = tabFrame.spinBoxes[multipletKey]
+        chemicalShiftDoubleSpinboxWidget = self.tabFrameLinks[simulatedSpectrumId].spinBoxes[multipletKey]
         distancePenaltyMultiplier = [min(max(0, (1 / (1001 - 400)) * (1001 - (2 * abs(xVal - (1000 / 2))))), 1) for xVal in range(1001)]
-        # Set up the progress bar popup.
-        # Iterate through each spectrum that is currently focussed.
-        # Set the focused spectrum.
-        self.setSpectrumViewsToSpectra([expSpec])
         # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
-        multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
-        spectrumScale = self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
+        multipletCenter = simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self._getValueFromActiveRecord('reference_offset', spectrumPid, simulatedSpectrumId)
+        self._getValueFromActiveRecord('intensity', spectrumPid, simulatedSpectrumId)
         # Get the boundaries to scan and the peaks within.
         minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
-        minIndex = (np.abs(expSpec.positions - minShift)).argmin()
-        maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
+        minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+        maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
         if len(candidates) < 1:
             return
         # Set up the score matrix.
@@ -2506,11 +2529,8 @@ class ProfileByReferenceModule(CcpnModule):
         # Set up score variables
         bestIndex = 500
         chemicalShiftDoubleSpinboxWidget.setValue(multipletCenter)
-        scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(expSpec, self.sumSpectra[expSpec.pid], minIndex, maxIndex)
+        scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrumPid], minIndex, maxIndex)
         for candidateNum, candidate in enumerate(candidates):
-            if progress is not None and progressFragVal is not None:
-                candidateVal = (candidateNum / len(candidates) * progressFragVal)
-                progress.setValue(int(progressVal + candidateVal))
             step = 10
             # Set chemical shift index to the closest index of the peak of interest.
             index = round(((candidate[0] - multipletCenter) / 0.0001) + 501)
@@ -2526,11 +2546,10 @@ class ProfileByReferenceModule(CcpnModule):
                     if scoreMatrix[newIndex] == 0:
                         newChemicalShift = round(((newIndex - 500) * 0.0001) + multipletCenter, 4)
                         chemicalShiftDoubleSpinboxWidget.setValue(newChemicalShift)
-                        directScore = self._scoreSumSpectrumToReal(expSpec, self.sumSpectra[expSpec.pid], minIndex, maxIndex) * distancePenaltyMultiplier[newIndex]
-
+                        directScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrumPid], minIndex, maxIndex) * distancePenaltyMultiplier[newIndex]
                         jresSliceScore = 1
-                        if expSpec.sample is not None:
-                            jresSpectra = [spectrum for spectrum in expSpec.sample.spectra if spectrum.experimentType == 'H[J(HH)]']
+                        if spectrum.sample is not None:
+                            jresSpectra = [spectrum for spectrum in spectrum.sample.spectra if spectrum.experimentType == 'H[J(HH)]']
                             if len(jresSpectra) > 0:
                                 jres = jresSpectra[0]
                                 points = jres.pointCounts[1]
@@ -2617,86 +2636,30 @@ class ProfileByReferenceModule(CcpnModule):
             bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
             tabFrame.scaleWidget.setValue(bestScale)
 
-    # def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
-    #     """
-    #     Method for finding the optimal scale value for all multiplets in a simulated reference spectrum.
-    #     Calculates the best scale by minimising the total absolute area under the subtraction spectrum curve.
-    #     Progressivly changes and checks subraction spectrum absolute area.
-    #     It needs to be calculated this way because there may be other multiplets involved in the same region.
-    #     """
-    #     # tabFrame = self._specParamTabsWidget.widget(tabIndex)
-    #     spectrumScale = self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'intensity'].iloc[0]
-    #     # Set up areas to scan.
-    #     indexPairs = []
-    #     for multipletIndex in tabFrame.simulatedSpectrum.multiplets.index:
-    #         multipletCenter = self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), f'multiplet_{multipletIndex}_center'].iloc[0]
-    #         # Get the boundaries to scan and the peaks within.
-    #         minShift, maxShift = (multipletCenter - 0.02, multipletCenter + 0.02)
-    #         minIndex = (np.abs(expSpec.positions - minShift)).argmin()
-    #         maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
-    #         indexPairs.append((minIndex, maxIndex))
-    #     end = False
-    #     areaMatrix = np.zeros(20001)
-    #     step = 1000
-    #     bestIndex = 10000
-    #     index = 10000
-    #     tabFrame.scaleWidget.setValue(spectrumScale)
-    #     areaMatrix[index] = self._calculateMultiIndexArea(indexPairs, expSpec)
-    #     while not end:
-    #         upIndex = index + step
-    #         downIndex = index - step
-    #         for newIndex in [upIndex, downIndex]:
-    #             if not 0 < newIndex < 20001:
-    #                 end = True
-    #                 break
-    #             if areaMatrix[newIndex] == 0:
-    #                 newScale = round(((newIndex - 10000) * 0.001) + spectrumScale, 3)
-    #                 tabFrame.scaleWidget.setValue(newScale)
-    #                 areaMatrix[newIndex] = self._calculateMultiIndexArea(indexPairs, expSpec)
-    #         if end:
-    #             break
-    #         areas = [areaMatrix[index], areaMatrix[upIndex], areaMatrix[downIndex]]
-    #         bottomAreaIndex = areas.index(min(areas))
-    #         if bottomAreaIndex == 0:
-    #             if areaMatrix[index] < areaMatrix[bestIndex]:
-    #                 bestIndex = index
-    #             if step == 1:
-    #                 end = True
-    #                 break
-    #             else:
-    #                 step = int(step / 10)
-    #         index = [index, upIndex, downIndex][bottomAreaIndex]
-    #         bestScale = round(((bestIndex - 10000) * 0.001) + spectrumScale, 3)
-    #         tabFrame.scaleWidget.setValue(bestScale)
-    #
-    # def _calculateMultiIndexArea(self, indexPairs, expSpec):
-    #     """Method to calculate the combined absolute area under the subtraction spectrum curve for a set of given index pairs."""
-    #     total = 0
-    #     for indexPair in indexPairs:
-    #         total += float(abs(self.subSpectra[expSpec.pid].spectrum.intensities[indexPair[1]: indexPair[0]]).sum())
-    #     return total
-
-    def _autoFitSimulatedSpectrumScale(self, tabFrame, expSpec):
+    def _autoFitSimulatedSpectrumScale(self, spectrumPid, simulatedSpectrumId, multipletIndices):
         """
         Simple scale fitter for a given simulated spectrum to a given experimental spectrum.
         First, the multiplet area (+- 0.02ppm of the multiplet center) with the smallest subtraction area is chosen.
         Then the difference in scale required to increase the multiplet area for the simulated spectrum by this amount is calculated and applied.
         This gets the simulated spectrum to be as large as possible without the sum spectra being too large in any part.
         """
-        simSpecSpectrum = tabFrame.simulatedSpectrum.spectrum
+        spectrum = self.project.getByPid(spectrumPid)
+        simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
+        simSpecSpectrum = simulatedSpectrum.spectrum
+        tabFrame = self.tabFrameLinks[simulatedSpectrumId]
         minSubArea = None
         minAreaIndexPair = None
-        for multipletIndex in tabFrame.simulatedSpectrum.multiplets.index:
-            multipletCenter = self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == expSpec.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), f'multiplet_{multipletIndex}_center'].iloc[0]
+        for multipletIndex in multipletIndices:
+            multipletCenter = self._getValueFromActiveRecord(f'multiplet_{multipletIndex}_center', spectrumPid, simulatedSpectrumId)
             # Get the boundaries to scan and the peaks within.
             minShift, maxShift = (multipletCenter - 0.02, multipletCenter + 0.02)
-            minIndex = (np.abs(expSpec.positions - minShift)).argmin()
-            maxIndex = (np.abs(expSpec.positions - maxShift)).argmin()
+            minIndex = (np.abs(spectrum.positions - minShift)).argmin()
+            maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
             if minSubArea is None:
-                minSubArea = float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex]))
+                minSubArea = float(np.trapz(self.subSpectra[spectrumPid].spectrum.intensities[maxIndex:minIndex]))
                 minAreaIndexPair = (maxIndex, minIndex)
-            elif float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex])) < minSubArea:
-                minSubArea = float(np.trapz(self.subSpectra[expSpec.pid].spectrum.intensities[maxIndex:minIndex]))
+            elif float(np.trapz(self.subSpectra[spectrumPid].spectrum.intensities[maxIndex:minIndex])) < minSubArea:
+                minSubArea = float(np.trapz(self.subSpectra[spectrumPid].spectrum.intensities[maxIndex:minIndex]))
                 minAreaIndexPair = (maxIndex, minIndex)
         simSpecMultArea = float(np.trapz(simSpecSpectrum.intensities[minAreaIndexPair[0]:minAreaIndexPair[1]]))
         areaTarget = simSpecMultArea + minSubArea
@@ -2704,17 +2667,19 @@ class ProfileByReferenceModule(CcpnModule):
             scaleTarget = math.log10(simSpecSpectrum.scale * (areaTarget/simSpecMultArea))
         except Exception as es:
             scaleTarget = -8
-            getLogger().warning(f'Scale set to minimum. {tabFrame.simulatedSpectrumId} could not be fit: {es}')
+            getLogger().warning(f'Scale set to minimum. {simulatedSpectrumId} could not be fit: {es}')
         tabFrame.scaleWidget.setValue(scaleTarget)
 
-    def _getMultipletPositionCandidates(self, tabFrame, multipletIndex, spectrum, candidateNum=5):
+    def _getMultipletPositionCandidates(self, spectrumPid, simulatedSpectrumId, multipletIndex, candidateNum=5):
         """
         Method for quickly determining candidate starting positions for a multiplet chemical shift, for a given spectrum.
         The sample spectrum and reference spectrum are cross correlated and the cross correlation array is used for candidates.
         Uses the best 5 candidate chemical shifts by default.
         Returns a list of (chemical shift, score) paired tuples, including the starting position with a score of 0.
         """
-        multipletCenter = tabFrame.simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == spectrum.pid) & (self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId), 'reference_offset'].iloc[0]
+        simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
+        spectrum = self.project.getByPid(spectrumPid)
+        multipletCenter = simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self.activeRecordDataFrame.loc[(self.activeRecordDataFrame['spectrum'] == spectrumPid) & (self.activeRecordDataFrame['simulated_spectrum'] == simulatedSpectrumId), 'reference_offset'].iloc[0]
         # Get the boundaries to scan and the peaks within.
         minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
         sample = spectrum.sample
@@ -2722,16 +2687,10 @@ class ProfileByReferenceModule(CcpnModule):
             jres = [spec for spec in sample.spectra if spec != spectrum and spec.experimentType == 'H[J(HH)]']
             if len(jres) > 0:
                 jresSpec = jres[0]
-                candidates = [(multiplet.position[0], None) for multiplet in jresSpec.multiplets if minShift < multiplet.position[0] < maxShift]
+                candidates = [(multiplet.position[0], 1) for multiplet in jresSpec.multiplets if minShift < multiplet.position[0] < maxShift]
                 if len(candidates) > 0:
                     return candidates
-        minIndex = (np.abs(spectrum.positions - minShift)).argmin()
-        maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
-        sampleSlice = spectrum.intensities[maxIndex:minIndex]
-        signalList = list(self.sumSpectraSignals[spectrum.pid][tabFrame.simulatedSpectrumId][['chemical_shift', 'height', 'width']].itertuples(index=False))
-        x, y = createLineshape(signalList, points=tabFrame.simulatedSpectrum.points, limits=tabFrame.simulatedSpectrum.limits)
-        referenceSlice = y[maxIndex:minIndex]
-        corr = signal.correlate(referenceSlice, sampleSlice, mode='same')
+        corr = self._crossCorrelateMultiplet1D1H(spectrumPid, simulatedSpectrumId, multipletIndex)
         peaks, properties = signal.find_peaks(corr, height=0)
         if candidateNum > len(peaks):
             candidateNum = len(peaks)
@@ -2741,6 +2700,26 @@ class ProfileByReferenceModule(CcpnModule):
         top5Peaks = sorted(peakHeightPairs, reverse=True, key=lambda pair: pair[1])[:candidateNum]
         candidates = [(((peakPair[0] - len(corr)/2) * spectrum.ppmPerPoints[0]) + multipletCenter, peakPair[1]) for peakPair in top5Peaks] + [(multipletCenter, 0)]
         return candidates
+
+    def _crossCorrelateMultiplet1D1H(self, spectrumPid, simulatedSpectrumId, multipletIndex):
+        """Cross correlates a multiplet with the appropriate region in a given 1D1H spectrum."""
+        simulatedSpectrum = self.simulatedSpectra[simulatedSpectrumId]
+        spectrum = self.project.getByPid(spectrumPid)
+        multipletCenter = simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + simulatedSpectrum.referenceOffset
+        # Get the boundaries to scan and the peaks within.
+        minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+        minIndex = round(spectrum.ppm2point(minShift, 'H'))
+        maxIndex = round(spectrum.ppm2point(maxShift, 'H'))
+        spectrumRegion = spectrum.intensities[maxIndex:minIndex]
+        # Get a signal list from a copy of the simulated spectrum original signals + reference offset + the current width.
+        signals = simulatedSpectrum.originalSignals.copy()
+        actrr = self._getRowFromActiveRecord(spectrumPid, simulatedSpectrumId)
+        signals['width'] = (actrr['line_width'] / simulatedSpectrum.frequency)
+        signals['chemical_shift'] = signals['chemical_shift'] + actrr['reference_offset']
+        signalList = list(signals[['chemical_shift', 'height', 'width']].itertuples(index=False))
+        simPositions, simIntensities = createLineshape(signalList, points=len(spectrumRegion), limits=(minShift, maxShift))
+        corr = signal.correlate(spectrumRegion, simIntensities, mode='same')
+        return corr
 
     def _createNewProfileTable(self):
         """Creates a data table object for storing the profiling information."""
