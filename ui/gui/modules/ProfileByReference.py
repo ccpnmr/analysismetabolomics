@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-08-08 17:56:37 +0100 (Fri, August 08, 2025) $"
+__dateModified__ = "$dateModified: 2025-08-13 19:49:53 +0100 (Wed, August 13, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -34,6 +34,7 @@ __date__ = "$Date: 2023-05-26 13:40:33 +0000 (Fri, May 26, 2023) $"
 import os, json, math, statistics
 import pandas as pd
 import numpy as np
+from matplotlib.lines import Line2D
 from collections import OrderedDict as OD
 from PyQt5 import QtCore, QtWidgets, QtGui
 from functools import partial
@@ -78,6 +79,7 @@ from ccpn.ui.gui.widgets.Tabs import Tabs
 from ccpn.ui.gui.widgets.Splitter import Splitter
 from ccpn.ui.gui.widgets.SpeechBalloon import SpeechBalloon
 from ccpn.ui.gui.widgets.ListWidget import ListWidget
+from ccpn.ui.gui.widgets.PlotterWidget import PlotterWidget
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.CompoundBaseWidget import CompoundBaseWidget
 from ccpn.ui.gui.widgets.CompoundWidgets import CheckBoxCompoundWidget, DoubleSpinBoxCompoundWidget
@@ -183,6 +185,7 @@ class ProfileByReferenceModule(CcpnModule):
         self.expSpectrumGroups = []
         self.defaultLineWidths = {}
         self.defaultLineWidthRegion = (0.1, -0.1)
+        self.fitArrays = {}
         self.metabolitesTable = None
         self.profileTable = None
         self.simulationsInProfileTable = None
@@ -192,14 +195,20 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Set up main tabs for the two halves of the module.
         self.mainTabsWidget = Tabs(self.mainWidget, setLayout=True, grid=(0, 0))
-        self.scrollAreaLayout = Frame(None, setLayout=True)
-        self.scrollArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
-        self.scrollArea.setWidgetResizable(True)
-        self.scrollArea.setWidget(self.scrollAreaLayout)
-        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+
+        self.databaseReferenceLayout = Frame(None, setLayout=True)
+        self.databaseReferenceArea = ScrollArea(self.mainTabsWidget, grid=(0, 0))
+        self.databaseReferenceArea.setWidgetResizable(True)
+        self.databaseReferenceArea.setWidget(self.databaseReferenceLayout)
+        self.databaseReferenceLayout.setContentsMargins(20, 20, 20, 20)
+
         self.profileFrame = Frame(self.mainTabsWidget, setLayout=True)
-        self.mainTabsWidget.addTab(self.scrollArea, 'Database References')
+
+        self.inspectionFrame = Frame(self.mainTabsWidget, setLayout=True)
+
+        self.mainTabsWidget.addTab(self.databaseReferenceArea, 'Database References')
         self.mainTabsWidget.addTab(self.profileFrame, 'Profile Table')
+        self.mainTabsWidget.addTab(self.inspectionFrame, 'Fit Inspection')
 
         # Set supressors for widgets created in the init. Prevents widgets from firing callbacks in the setup.
         self.spectrumWidgetCallbackSuppression = True
@@ -233,7 +242,7 @@ class ProfileByReferenceModule(CcpnModule):
         grid = (0, 0)
 
         # Widget for selecting the spectra to overlay on
-        mlf = MoreLessFrame(self.scrollAreaLayout,
+        mlf = MoreLessFrame(self.databaseReferenceLayout,
                             name='Spectra Selection',
                             grid=grid)
         self.spectrumWidgets = mlf.contentsFrame
@@ -282,16 +291,16 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Table widgets for selecting the current metabolite by name.
         grid = _addRow(grid)
-        mlf = MoreLessFrame(self.scrollAreaLayout,
+        mlf = MoreLessFrame(self.databaseReferenceLayout,
                             name='Simulation Selection',
                             grid=grid)
         self._selectionTableWidgets = mlf.contentsFrame
         tableSplitter = Splitter(horizontal=True, collapsible=False)
         self._selectionTableWidgets.getLayout().addWidget(tableSplitter)
-        leftFrame = Widget(self.scrollAreaLayout,
+        leftFrame = Widget(self.databaseReferenceLayout,
                            setLayout=True,
                            grid=(0, 0))
-        rightFrame = Widget(self.scrollAreaLayout,
+        rightFrame = Widget(self.databaseReferenceLayout,
                             setLayout=True,
                             grid=(0, 1))
         labelWidget = Label(leftFrame,
@@ -415,7 +424,7 @@ class ProfileByReferenceModule(CcpnModule):
 
         # Simulation parameter tabs.
         grid = _addRow(grid)
-        mlf = MoreLessFrame(self.scrollAreaLayout,
+        mlf = MoreLessFrame(self.databaseReferenceLayout,
                             name='Active Simulation Parameters',
                             grid=grid)
         self._simParametersFrame = mlf.contentsFrame
@@ -459,7 +468,7 @@ class ProfileByReferenceModule(CcpnModule):
                grid=(1, 0))
 
         grid = _addRow(grid)
-        Spacer(self.scrollAreaLayout,
+        Spacer(self.databaseReferenceLayout,
                width=1,
                height=30,
                grid=grid)
@@ -522,6 +531,12 @@ class ProfileByReferenceModule(CcpnModule):
                                            fixedWidth=130,
                                            enabled=True,
                                            hAlign='r')
+
+        # Fit inspection widgets.
+        # Fit selection table widget.
+        self._fitSelectionWidget = ListWidget(self.inspectionFrame, grid=(0, 0), multiSelect=False, callback=self._plotFitInspection)
+        # Plotter widget for inspection plots.
+        self._fitPlotterWidget = PlotterWidget(parent=self.inspectionFrame, grid=(0, 1))
 
         # Needs to be done after other widgets have been built.
         # Populate the spectrum and spectrum group widgets
@@ -1765,6 +1780,43 @@ class ProfileByReferenceModule(CcpnModule):
             simplifiedDataFrame.to_excel(writer, sheet_name='Simplified')
             profileDataFrame.to_excel(writer, sheet_name='Advanced')
 
+    def _plotFitInspection(self):
+        """
+        Callback method of the fitSelectionWidget.
+        Finds the appropriate info and passes it to the fitPlotterWidget to plot.
+        Keys refer, in order, to spectrumPid, simulatedSpectrumId and multipletIndex.
+        """
+        # If there is already an axis present, remove the old lines.
+        first = True
+        if len(self._fitPlotterWidget._figure.axes) > 0:
+            first = False
+            for line in self._fitPlotterWidget._figure.axes[0].lines:
+                line.remove()
+        text = self._fitSelectionWidget.selectedItems()[0].text()
+        keys = text.split('.')
+        x = self.fitArrays[keys[0]][keys[1]][keys[2]]['pos']
+        specArr = self.fitArrays[keys[0]][keys[1]][keys[2]]['1D1H']
+        sumArr = self.fitArrays[keys[0]][keys[1]][keys[2]]['sum']
+        simArr = self.fitArrays[keys[0]][keys[1]][keys[2]]['sim']
+        jresArr = self.fitArrays[keys[0]][keys[1]][keys[2]]['JRES']
+        maxY = max([max(y) for y in [specArr, sumArr, simArr, jresArr]])
+        self._fitPlotterWidget.plotLine(x, specArr, colour='b')
+        self._fitPlotterWidget.plotLine(x, sumArr, colour='g')
+        self._fitPlotterWidget.plotLine(x, simArr, colour='r')
+        self._fitPlotterWidget.plotLine(x, jresArr, colour='c')
+        self._fitPlotterWidget._figure.axes[0].set_title(text)
+        self._fitPlotterWidget._figure.axes[0].set_xlim(min(x), max(x))
+        self._fitPlotterWidget._figure.axes[0].set_ylim(-maxY * 0.02, maxY)
+        if first:
+            self._fitPlotterWidget._figure.axes[0].set_xlabel('Chemical Shift (ppm)')
+            # self._fitPlotterWidget._figure.axes[0].set_ylabel('Intensity')
+            custom_lines = [Line2D([0], [0], color='blue', lw=4),
+                            Line2D([0], [0], color='red', lw=4),
+                            Line2D([0], [0], color='green', lw=4),
+                            Line2D([0], [0], color='cyan', lw=4)]
+            self._fitPlotterWidget._figure.axes[0].legend(custom_lines, ['Sample Spectrum', 'Simulated Reference', 'Simulated Sum Spectrum', 'Supporting JRES Spectrum Slice'], fontsize=8)
+
+
     ######################
     # Notifier Callbacks #
     ######################
@@ -2028,7 +2080,7 @@ class ProfileByReferenceModule(CcpnModule):
             spectrumPids = [spectrum.pid for spectrum in self.spectrumGroupWidget.getSpectra()]
             self._revert(spectrumPids, [simulatedSpectrumId])
 
-        frame = Frame(self.scrollAreaLayout,
+        frame = Frame(self.databaseReferenceLayout,
                       setLayout=True)
         self.tabFrameLinks[simulatedSpectrumId] = frame
         frame.simulatedSpectrum = simulatedSpectrum
@@ -2502,7 +2554,7 @@ class ProfileByReferenceModule(CcpnModule):
             result[key] = simulatedSpectrumIdsDict[key]
         return result
 
-    def _autoFitMultipletChemicalShift(self, spectrumPid, simulatedSpectrumId, multipletIndex, candidates):
+    def _autoFitMultipletChemicalShift(self, spectrumPid, simulatedSpectrumId, multipletIndex, candidates, scoreArraySize=1001):
         """
         Shifts a multiplet to maximise the cosine similarity score between the sum spectrum slice and the sample spectrum slice.
         Uses requires a set of starting candidates for the fitting algorithm.
@@ -2514,39 +2566,44 @@ class ProfileByReferenceModule(CcpnModule):
         spectrum = self.project.getByPid(spectrumPid)
         multipletKey = f'multiplet_{multipletIndex}_center'
         chemicalShiftDoubleSpinboxWidget = self.tabFrameLinks[simulatedSpectrumId].spinBoxes[multipletKey]
-        distancePenaltyMultiplier = [min(max(0, (1 / (1001 - 400)) * (1001 - (2 * abs(xVal - (1000 / 2))))), 1) for xVal in range(1001)]
         # Get the value for the original multiplet center from the simulation and temporary profile dataframe.
-        multipletCenter = simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self._getValueFromActiveRecord('reference_offset', spectrumPid, simulatedSpectrumId)
-        self._getValueFromActiveRecord('intensity', spectrumPid, simulatedSpectrumId)
+        originalMultipletCenter = simulatedSpectrum.originalMultiplets.loc[multipletIndex]['center'] + self._getValueFromActiveRecord('reference_offset', spectrumPid, simulatedSpectrumId)
         # Get the boundaries to scan and the peaks within.
-        minShift, maxShift = (multipletCenter - 0.05, multipletCenter + 0.05)
+        minShift, maxShift = (originalMultipletCenter - 0.05, originalMultipletCenter + 0.05)
         minIndex = (np.abs(spectrum.positions - minShift)).argmin()
         maxIndex = (np.abs(spectrum.positions - maxShift)).argmin()
         if len(candidates) < 1:
             return
         # Set up the score matrix.
-        scoreMatrix = np.zeros(1001)
+        scoreMatrix = np.zeros(scoreArraySize)
         # Set up score variables
-        bestIndex = 500
-        chemicalShiftDoubleSpinboxWidget.setValue(multipletCenter)
-        scoreMatrix[bestIndex] = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrumPid], minIndex, maxIndex)
+        centralIndex = round(scoreArraySize / 2)
+        distancePenaltyMultiplier = [min(max(0, (1 / centralIndex) * (scoreArraySize - (2 * abs(xVal - centralIndex)))), 1) for xVal in range(scoreArraySize)]
+        bestIndex = centralIndex
+        chemicalShiftDoubleSpinboxWidget.setValue(originalMultipletCenter)
+        spectrumSection = self._getSpectrumSectionFromIndices(spectrum, minIndex, maxIndex)
+        sumSpectrumSection = self._getSpectrumSectionFromIndices(self.sumSpectra[spectrumPid].spectrum, minIndex, maxIndex)
+        scoreMatrix[bestIndex] = self._cosineScoreArrays(spectrumSection, sumSpectrumSection)
+        # Perform a converging fit on each candidate and record scores.
         for candidateNum, candidate in enumerate(candidates):
             step = 10
             # Set chemical shift index to the closest index of the peak of interest.
-            index = round(((candidate[0] - multipletCenter) / 0.0001) + 501)
+            index = round(((candidate[0] - originalMultipletCenter) / 0.0001) + centralIndex)
             end = False
             while not end:
                 upIndex = index - step
                 downIndex = index + step
                 for newIndex in [upIndex, downIndex]:
                     # Check if any index is out of bounds. If so, there is no local minima here.
-                    if not 0 < newIndex < 1001:
+                    if not 0 < newIndex < scoreArraySize:
                         end = True
                         break
                     if scoreMatrix[newIndex] == 0:
-                        newChemicalShift = round(((newIndex - 500) * 0.0001) + multipletCenter, 4)
+                        newChemicalShift = round(((newIndex - centralIndex) * 0.0001) + originalMultipletCenter, 4)
                         chemicalShiftDoubleSpinboxWidget.setValue(newChemicalShift)
-                        directScore = self._scoreSumSpectrumToReal(spectrum, self.sumSpectra[spectrumPid], minIndex, maxIndex) * distancePenaltyMultiplier[newIndex]
+                        spectrumSection = self._getSpectrumSectionFromIndices(spectrum, minIndex, maxIndex)
+                        sumSpectrumSection = self._getSpectrumSectionFromIndices(self.sumSpectra[spectrumPid].spectrum, minIndex, maxIndex)
+                        directScore = self._cosineScoreArrays(spectrumSection, sumSpectrumSection) * distancePenaltyMultiplier[newIndex]
                         jresSliceScore = 1
                         if spectrum.sample is not None:
                             jresSpectra = [spectrum for spectrum in spectrum.sample.spectra if spectrum.experimentType == 'H[J(HH)]']
@@ -2581,8 +2638,53 @@ class ProfileByReferenceModule(CcpnModule):
                 # Set the index to the one with the best score for the next iteration.
                 index = [index, upIndex, downIndex][topScoreIndex]
         # Get the final values for the optimum for this multiplet.
-        bestShift = round(((bestIndex - 500) * 0.0001) + multipletCenter, 4)
+        bestShift = round(((bestIndex - centralIndex) * 0.0001) + originalMultipletCenter, 4)
         chemicalShiftDoubleSpinboxWidget.setValue(bestShift)
+        # collect the arrays of the different spectra or the best score and output for the inspector.
+        spectrumSection = self._getSpectrumSectionFromIndices(spectrum, minIndex, maxIndex)
+        sumSpectrumSection = self._getSpectrumSectionFromIndices(self.sumSpectra[spectrumPid].spectrum, minIndex, maxIndex)
+        signalList = list(simulatedSpectrum.signals[['chemical_shift', 'height', 'width']].itertuples(index=False))
+        cutoff = simulatedSpectrum.signals['height'].max() / 1000
+        simX, simY = createLineshape(signalList, points=abs(maxIndex - minIndex), limits=(minShift, maxShift), cutoff=cutoff)
+        interpolatedJres = np.zeros(len(simX))
+        if spectrum.sample is not None:
+            jresSpectra = [spectrum for spectrum in spectrum.sample.spectra if spectrum.experimentType == 'H[J(HH)]']
+            if len(jresSpectra) > 0:
+                jres = jresSpectra[0]
+                jresSlice = jres.getSlice('H_2', [round(jres.ppm2point(bestShift, 'H'))])
+                jresX = jres.getPpmArray('H_2') + bestShift
+                interpolatedJres = self._interpolateArrays(jresX, jresSlice, simX)
+        # plotTitle = f'{spectrumPid}_{simulatedSpectrumId}_multiplet{multipletIndex}_fit'
+        self._addToFitArrays(spectrumPid, simulatedSpectrumId, multipletIndex, 'pos', simX)
+        self._addToFitArrays(spectrumPid, simulatedSpectrumId, multipletIndex, '1D1H', np.flip(spectrumSection))
+        self._addToFitArrays(spectrumPid, simulatedSpectrumId, multipletIndex, 'sum', np.flip(sumSpectrumSection))
+        self._addToFitArrays(spectrumPid, simulatedSpectrumId, multipletIndex, 'sim', np.flip(simY * simulatedSpectrum.spectrum.scale))
+        self._addToFitArrays(spectrumPid, simulatedSpectrumId, multipletIndex, 'JRES', interpolatedJres)
+        text = f'{spectrumPid}.{simulatedSpectrumId}.{multipletIndex}'
+        if text not in [item.text() for item in self._fitSelectionWidget.selectedItems()]:
+            self._fitSelectionWidget.addItem(text)
+
+    def _interpolateArrays(self, x1, y1, x2):
+        """
+        Interpolates one array to another set of values.
+        Assumes that the x arrays are in descending order, as is standard for NMR. This needs to be reversed for interp to work.
+        """
+        return np.interp(list(reversed(x2)), list(reversed(x1)), y1)
+
+    def _addToFitArrays(self, spectrumPid, simulatedSpectrumId, multipletId, arrayType, array):
+        """
+        Check if the dictionary for the array exists and make it if it doesn't.
+        Add the array to the appropriate dict.
+        """
+        multipletId = str(multipletId)
+        if spectrumPid not in self.fitArrays.keys():
+            self.fitArrays[spectrumPid] = {}
+        if simulatedSpectrumId not in self.fitArrays[spectrumPid].keys():
+            self.fitArrays[spectrumPid][simulatedSpectrumId] = {}
+        if multipletId not in self.fitArrays[spectrumPid][simulatedSpectrumId].keys():
+            self.fitArrays[spectrumPid][simulatedSpectrumId][multipletId] = {'pos': None, '1D1H': None, 'sum': None, 'sim': None, 'JRES': None}
+        self.fitArrays[spectrumPid][simulatedSpectrumId][multipletId][arrayType] = array
+
 
     def _scoreMultipletToJresSlice(self, multipletArray, jresSliceArray):
         score = 1 - spatial.distance.cosine(multipletArray, jresSliceArray)
@@ -2843,22 +2945,15 @@ class ProfileByReferenceModule(CcpnModule):
         """
         pass
 
-    def _scoreSumSpectrumToReal(self, spectrum, sumSpec, minIndex=-1, maxIndex=0):
-        # spectrumId = self.spectrumGroupWidget.getSpectra()[0].pid
-        realSpectrumArray = spectrum.intensities[maxIndex:minIndex]
-        sumSpectrumArray = sumSpec.spectrum.intensities[maxIndex:minIndex]
-        score = 1 - spatial.distance.cosine(realSpectrumArray, sumSpectrumArray)
-        return score
+    def _getSpectrumSectionFromIndices(self, spectrum, minIndex=-1, maxIndex=0):
+        return spectrum.intensities[maxIndex:minIndex]
 
-    # def _scoreAllMultiplets(self):
-    #     centers = [multiplet for multiplet in self.simulatedSpectrum.multiplets['center']]
-    #     scores = []
-    #     for center in centers:
-    #         minShift, maxShift = (center - 0.05, center + 0.05)
-    #         minIndex = (np.abs(self.spectrumGroupWidget.getSpectra()[0].positions - minShift)).argmin()
-    #         maxIndex = (np.abs(self.spectrumGroupWidget.getSpectra()[0].positions - maxShift)).argmin()
-    #         scores.append(self._scoreSumSpectrumToReal(minIndex, maxIndex))
-    #     return sum(scores) / len(scores)
+    def _cosineScoreArrays(self, array1, array2):
+        """
+        Return the cosine similarity score of two 1D arrays.
+        Both arrays must be the same length.
+        """
+        return 1 - spatial.distance.cosine(array1, array2)
 
     def _addInfiniteLinesToDisplay(self, display):
         """Adds all the infinite lines to all strips in a display."""
