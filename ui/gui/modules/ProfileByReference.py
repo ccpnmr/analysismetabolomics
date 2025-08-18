@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-08-13 19:49:53 +0100 (Wed, August 13, 2025) $"
+__dateModified__ = "$dateModified: 2025-08-18 17:39:24 +0100 (Mon, August 18, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -921,6 +921,9 @@ class ProfileByReferenceModule(CcpnModule):
                 else:
                     self._removeFromAllSpectraSignalsRecord(tabFrame.simulatedSpectrumId)
                 self._refreshAllSumAndSubSpectra()
+        # Remove the sum spectra signals if there is no record for this sim in the profile table.
+        elif not tabFrame.simulatedSpectrumId in self.profileTable.data['simulated_spectrum'].to_list():
+            self._removeFromAllSpectraSignalsRecord(tabFrame.simulatedSpectrumId)
         # Remove the lines from the active record data frame
         self.activeRecordDataFrame = self.activeRecordDataFrame.drop(self.activeRecordDataFrame.loc[self.activeRecordDataFrame['simulated_spectrum'] == tabFrame.simulatedSpectrumId].index)
         # Clean up records of the simulation.
