@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-05-30 00:29:16 +0100 (Fri, May 30, 2025) $"
+__dateModified__ = "$dateModified: 2025-08-29 16:16:48 +0100 (Fri, August 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -172,8 +172,9 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
                                            autoVersioning=False,
                                            overwrite=True)
         spectrum.setSliceData(y)
-        spectrum.noiseLevel = noiseLevel
-        spectrum.negativeNoiseLevel = -noiseLevel
+        if noiseLevel is not None:
+            spectrum.noiseLevel = noiseLevel
+            spectrum.negativeNoiseLevel = -noiseLevel
     simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, widthScale=widthScale, referenceOffset=referenceOffset, function='lorentzian')
     return simspec
 

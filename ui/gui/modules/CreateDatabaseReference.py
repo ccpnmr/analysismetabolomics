@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-07-31 17:19:51 +0100 (Thu, July 31, 2025) $"
+__dateModified__ = "$dateModified: 2025-08-29 16:16:48 +0100 (Fri, August 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -32,9 +32,9 @@ import pandas as pd
 from collections import OrderedDict as OD
 from math import log10
 from functools import partial
-from PyQt5 import QtCore
+from PyQt5 import QtCore, QtWidgets, QtGui
 
-from ccpn.AnalysisMetabolomics.lib.simulationTools import spectrumFromScratch
+from ccpn.AnalysisMetabolomics.lib.simulationTools import createSimulatedSpectrum, spectrumFromScratch
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.framework.lib.ccpnNef.CcpnNefIo import CcpnNefReader, CcpnNefWriter
 from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
@@ -42,6 +42,7 @@ from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.popups.SampleComponentPropertiesPopup import SampleComponentPopup
 from ccpn.ui.gui.popups.SamplePropertiesPopup import SamplePropertiesPopup
+from ccpn.ui.gui.popups.NefDataBaseSearchPopup import NefDatabaseSearchPopup
 from ccpn.ui.gui.popups.SubstancePropertiesPopup import SubstancePropertiesPopup
 from ccpn.ui.gui.widgets.Icon import Icon
 from ccpn.ui.gui.widgets.Widget import Widget
@@ -65,7 +66,12 @@ from ccpn.ui.gui.widgets.MessageDialog import showInfo
 from ccpn.ui.gui.widgets.FileDialog import NefFileDialog
 from ccpn.ui.gui.widgets.InputDialog import askString
 from ccpn.util.Colour import hexToRgbRatio
+from ccpn.util.Logging import getLogger
+from ccpn.util.Path import aPath
 from ccpn.util.nef.StarIo import NmrLoop
+from ccpn.AnalysisMetabolomics.lib.NefDatabaseCaller import NefDatabaseCaller
+from ccpn.AnalysisMetabolomics.ui.gui.modules.ProfileByReference import getNefDatabase
+from ccpn.AnalysisMetabolomics.ui.gui.widgets.CompoundWidgets import MultiPathCompoundWidget
 
 
 ALL = '<Use all>'
@@ -92,13 +98,19 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def __init__(self, mainWindow=None, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='CreateDatabaseReference', )
 
+        databaseDirectoryPaths = mainWindow.application.preferences.modules.createDatabaseReference.databasePaths
+        if databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in databaseDirectoryPaths]):
+            showInfo('Info', 'Select database directory location')
+            databaseDirectoryPaths = [getNefDatabase()]
+            if databaseDirectoryPaths[0] is None:
+                databaseDirectoryPaths = []
+            mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = databaseDirectoryPaths
+        databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
+
         self.project = mainWindow.project
         self.current = mainWindow.current
-        self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
-        self.scrollArea.setWidgetResizable(True)
-        self.scrollAreaLayout = Frame(None, setLayout=True)
-        self.scrollArea.setWidget(self.scrollAreaLayout)
-        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
+        # setup database caller
+        self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
 
         # Set up notifiers for key changes that the module needs to follow.
         self.setNotifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
@@ -118,7 +130,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.setNotifier(self.project, [Notifier.RENAME], targetName='Substance', onceOnly=True, callback=self._substanceRenamed)
 
         #### Settings widgets
-        self._setSettingsWidgets()
+        self._setSettingsWidgets(databaseDirectoryPaths)
 
         # setup database reader/writer
         self.nefReader = CcpnNefReader(self.project.application)
@@ -126,100 +138,114 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.nefWriter = CcpnNefWriter(self.project)
 
         # Create the GUI
+        self.scrollArea = ScrollArea(self.mainWidget, grid=(0, 0))
+        self.scrollArea.setWidgetResizable(True)
+        self.scrollAreaLayout = Frame(None, setLayout=True)
+        self.scrollArea.setWidget(self.scrollAreaLayout)
+        self.scrollAreaLayout.setContentsMargins(20, 20, 20, 20)
         grid = (0, 0)
         self.setupWidgets = Widget(self.scrollAreaLayout,
                                    setLayout=True,
                                    grid=grid)
-
+        # Set up the GUI.
+        sGrid = (0, 0)
         # Pull down for choosing the reference spectrum
-        Label(self.setupWidgets,
+        leftColumnFrame = Widget(self.setupWidgets, setLayout=True, grid=sGrid)
+        Label(leftColumnFrame,
               text='Reference Spectrum',
               grid=(0, 0),
               hAlign='right')
-        self.spectrumIdPullDown = PulldownList(self.setupWidgets,
+        self.spectrumIdPullDown = PulldownList(leftColumnFrame,
                                                grid=(0, 1),
                                                callback=self._selectSpectrum,
                                                clickToShowCallback=self._fillSpectrumIdPullDownListWidget)
         self._fillSpectrumIdPullDownListWidget()
         self.referenceSpectrum = None
 
-        # Pulldown widgets for selecting samples and substances. Defaulted as new.
-        Label(self.setupWidgets,
-              text='Sample',
+        # Radio buttons to select simulation type
+        Label(leftColumnFrame,
+              text='Simulation Type',
               grid=(1, 0),
               hAlign='right')
-        # self.sampleWidget = PulldownListCompoundWidget(self.setupWidgets, grid=(1, 1), labelText='Sample', texts=[NewSample] + [sample.pid for sample in self.project.samples])
-        self.sampleWidget = PulldownList(self.setupWidgets, grid=(1, 1), texts=[NewSample] + [sample.pid for sample in self.project.samples])
-        Label(self.setupWidgets,
-              text='Substance',
-              grid=(2, 0),
-              hAlign='right')
-        # self.substanceWidget = PulldownListCompoundWidget(self.setupWidgets, grid=(2, 1), labelText='Substance', texts=[NewSubstance] + [substance.pid for substance in self.project.substances])
-        self.substanceWidget = PulldownList(self.setupWidgets, grid=(2, 1), texts=[NewSubstance] + [substance.pid for substance in self.project.substances])
-
-        # Radio buttons to select simulation type
-        Label(self.setupWidgets,
-              text='Simulation Type',
-              grid=(3, 0),
-              hAlign='right')
-        self.simTypeRadioButtons = RadioButtons(self.setupWidgets,
-                                                grid=(3, 1),
+        self.simTypeRadioButtons = RadioButtons(leftColumnFrame,
+                                                grid=(1, 1),
                                                 texts=['Peak List', 'Spin System'],
                                                 selectedInd=0,
                                                 callback=self._chooseSimulationType)
+
+        sGrid = _addColumn(sGrid)
+        rightColumnFrame = Widget(self.setupWidgets, setLayout=True, grid=sGrid)
+
+        # Pulldown widgets for selecting samples. Defaulted as new.
+        Label(rightColumnFrame,
+              text='Sample',
+              grid=(0, 0),
+              hAlign='right')
+        self.sampleWidget = PulldownList(rightColumnFrame,
+                                         grid=(0, 1),
+                                         texts=[NewSample] + [sample.pid for sample in self.project.samples])
+
+        # Pulldown widgets for selecting substances. Defaulted as new.
+        Label(rightColumnFrame,
+              text='Substance',
+              grid=(1, 0),
+              hAlign='right')
+        self.substanceWidget = PulldownList(rightColumnFrame,
+                                            grid=(1, 1),
+                                            texts=[NewSubstance] + [substance.pid for substance in self.project.substances])
         self._chooseSimulationType()
 
-        # Button to create a new simulation
+        # Button to create a new simulation.
+        sGrid = _addRow(sGrid)
         self.createSimulationButton = Button(parent=self.setupWidgets,
                                              text='Create New Simulation',
-                                             grid=(4, 0),
+                                             grid=sGrid,
                                              callback=self._createNewSimulation)
 
         # Button to load a simulation from the database
+        sGrid = _addColumn(sGrid)
         self.loadDatabaseEntryButton = Button(parent=self.setupWidgets,
                                               text='Load Database Entry',
-                                              grid=(4, 1),
-                                              callback=self._loadDatabaseEntry,
-                                              enabled=False)
+                                              grid=sGrid,
+                                              callback=self._loadDatabaseEntry)
 
         # Simulation parameter tabs.
+        grid = _addRow(grid)
         self._specParamTabsWidget = Tabs(self.scrollAreaLayout,
-                                         grid=(5, 0))
+                                         grid=grid,
+                                         # gridSpan=(1, 2)
+                                         )
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
 
-    def _setSettingsWidgets(self):
+    def _setSettingsWidgets(self, databaseDirectoryPaths):
         """
         Creates all the settings widgets
         """
-        si = 1
+        sGrid = (0, 0)
+        self.databaseDirectoryWidget = MultiPathCompoundWidget(self.settingsWidget,
+                                                               self.mainWindow,
+                                                               labelText='Database Directory',
+                                                               grid=sGrid,
+                                                               compoundKwds={'fileMode': 'directoryOnly'},
+                                                               itemsChangedCallback=self._databaseDirectoryWidgetChanged,
+                                                               buttonCallback=self._databaseDirectoryWidgetChanged)
+        for item in databaseDirectoryPaths:
+            self.databaseDirectoryWidget.listWidget.addItem(item)
+        self.databaseDirectoryWidget.listWidget.cleared.connect(self._databaseDirectoryWidgetChanged)
 
+        sGrid = _addRow(sGrid)
         displayText = [display.pid for display in self.mainWindow.spectrumDisplays]
         self.displaysWidget = SpectrumDisplaySelectionWidget(parent=self.settingsWidget,
                                                              mainWindow=self.mainWindow,
-                                                             grid=(0, 0),
-                                                             gridSpan=(1, 3),
+                                                             grid=sGrid,
                                                              texts=([ALL] + displayText),
                                                              displayText=[],
                                                              labelText='Display(s)',
                                                              hAlign=None,
                                                              vPolicy=None)
         self.displaysWidget._objectWidgetChangedCallback = self._displayWidgetChanged
-
-        labelWidget = Label(self.settingsWidget,
-                            'Database Filepath',
-                            grid=(1, 0))
-        self.databaseLocationLineEdit = LineEdit(self.settingsWidget,
-                                                 text='',
-                                                 grid=(1, 1),
-                                                 gridSpan=(1, 2))
-        self.databaseLocationBrowseButton = Button(parent=self.settingsWidget,
-                                                   text='Browse',
-                                                   grid=(1, 3),
-                                                   gridSpan=(1, 1),
-                                                   callback=self._browseForDatabase,
-                                                   enabled=False)
 
     def _displayWidgetChanged(self, data=None):
         """Handle adding/removing items from display selection
@@ -231,14 +257,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             if any([simulatedSpectrum.spectrum in display.strips[0].spectra for simulatedSpectrum in simulatedSpectra]):
                 self._addInfiniteLinesToDisplay(display)
 
-    def _browseForDatabase(self):
-        """
-        Opens a dialog for the selection of the database directory.
-        Fills in the database line edit in the settings frame.
-        """
-        dialog = NefFileDialog(_useDirectoryOnly=True)
-        dialog.exec_()
-        self.databaseLocationLineEdit.setText(dialog.selectedFile())
+    def _databaseDirectoryWidgetChanged(self):
+        pass
 
     def _selectSpectrum(self, spectrumPid):
         """
@@ -291,15 +311,55 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._createSimulation(fileData=None)
 
     def _loadDatabaseEntry(self):
-        """Callback from the Load Database Entry button. Currently not in use."""
-        if self.referenceSpectrum is None:
-            showInfo(title='No Reference Spectrum Selected',
-                     message='Please select an experimental reference spectrum to base the simulated reference from.')
-            return
-        self.dialog = NefFileDialog(directory=self._getValue(self.databaseLocationLineEdit))
-        self.dialog.exec_()
-        fileData = self.nefReader.getNefData(path=self.dialog.selectedFile())
-        self._createSimulation(fileData=fileData)
+        dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum)
+        result = dialog.exec_()
+        fileData = dialog.fileData
+        sampleName = dialog.sampleName
+        simulatedSpectrumId = dialog.simulatedSpectrumId
+        if fileData is None:
+            return None
+        # Check for the target simulation.
+        try:
+            multiplets, signals, ssm = self.caller.getSimulationData(fileData, simulatedSpectrumId)
+        except Exception as es:
+            getLogger().warning(f'Could not load spectrum parameter data for simulation: {es}')
+            return None
+        # Make the substance object.
+        try:
+            self.substance = self.caller.nefReader.load_ccpn_substance(self.project, self.caller.getMetaboliteData(fileData))
+        except Exception as es:
+            getLogger().warning(f'Could not load substance data for simulation: {es}')
+            return None
+        # Make the sample object.
+        try:
+            if sampleName is None:
+                sampleName = fileData[simulatedSpectrumId].get('ccpn_sample').removeprefix('ccpn_sample_')
+            self.sample = self.caller.nefReader.load_ccpn_sample(self.project, fileData[f'ccpn_sample_{sampleName}'])
+        except Exception as es:
+            getLogger().warning(f'Could not load sample data for simulation: {es}')
+            return None
+        simulationType = fileData[simulatedSpectrumId]['ccpn_spectrum_type']
+        frequency = self.referenceSpectrum.spectrometerFrequencies[0]
+        if simulationType != 'spin_system':
+            frequency = round(float(fileData[simulatedSpectrumId]['nef_spectrum_dimension'].data[0]['spectrometer_frequency']) / 10) * 10
+        points = self.referenceSpectrum.pointCounts[0]
+        referenceValue = self.referenceSpectrum.referenceValues[0]
+        spectralWidth = self.referenceSpectrum.spectralWidths[0]
+        limits = (referenceValue, referenceValue - spectralWidth)
+        simulatedSpectrum = createSimulatedSpectrum(self.project,
+                                                    name=simulatedSpectrumId,
+                                                    multiplets=multiplets,
+                                                    signals=signals,
+                                                    ssm=ssm,
+                                                    widthScale=1.0,
+                                                    referenceOffset=0.0,
+                                                    frequency=frequency,
+                                                    temperature=None,
+                                                    points=points,
+                                                    limits=limits,
+                                                    noiseLevel=self.referenceSpectrum.noiseLevel,
+                                                    spectrum=None)
+        self.simulatedSpectrum = simulatedSpectrum
 
     def _createSimulation(self, fileData=None):
         self.multipletSpinboxLabel = None
@@ -420,7 +480,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         def widthChange(width):
             """Global peak width scale spinbox callback."""
             # simulatedSpectrum.setGlobalWidthScale(width)
-            simulatedSpectrum.setGlobalWidth(width/simulatedSpectrum.frequency)
+            simulatedSpectrum.setGlobalWidth(width / simulatedSpectrum.frequency)
 
         def scaleChange(scale):
             """Simulated spectrum scale spinbox callback."""
@@ -575,7 +635,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frameGrid = _addColumn(frameGrid)
         widget = Label(frame, text='Scale (10^n)', grid=frameGrid, hAlign='right')
         frameGrid = _addColumn(frameGrid)
-        frame.scaleWidget = DoubleSpinbox(frame, value=log10(max(self.referenceSpectrum.intensities)), decimals=3, step=0.001, grid=frameGrid,  min=-10, max=10, callback=scaleChange)
+        frame.scaleWidget = DoubleSpinbox(frame, value=log10(max(self.referenceSpectrum.intensities)), decimals=3, step=0.001, grid=frameGrid, min=-10, max=10, callback=scaleChange)
         scaleChange(log10(max(self.referenceSpectrum.intensities)))
 
         # Frames to store the widgets for manipulating the simulation
