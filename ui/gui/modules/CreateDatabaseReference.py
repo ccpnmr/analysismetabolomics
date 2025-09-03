@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-09-03 10:52:47 +0100 (Wed, September 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-09-03 12:05:57 +0100 (Wed, September 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -325,7 +325,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             # self.project.deleteObjects(sample, substance)
             return
         simulatedSpectrum = self._setUpSimulatedSpectrum(name=f'{substance.name}_standard_sim')
-        tabFrame = self._setupSimulationTab(substance, sample, sampleComponent, simulatedSpectrum)
+        tabFrame = self._setupSimulationTab(self.simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, self.simulationType)
 
     def _loadDatabaseEntry(self):
@@ -371,7 +371,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                     limits=limits,
                                                     noiseLevel=self.referenceSpectrum.noiseLevel,
                                                     spectrum=None)
-        tabFrame = self._setupSimulationTab(substance, sample, sampleComponent, simulatedSpectrum)
+        tabFrame = self._setupSimulationTab(simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, simulationType, loaded=True)
 
     #=========================================================================================
@@ -467,7 +467,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         simulatedSpectrum.spectrum.scale = float(max(self.referenceSpectrum.intensities))
         return simulatedSpectrum
 
-    def _setupSimulationTab(self, substance, sample, sampleComponent, simulatedSpectrum):
+    def _setupSimulationTab(self, simulationType, substance, sample, sampleComponent, simulatedSpectrum):
         """
         Creates a tab frame for the tab widget which will store all the simulation widgets.
         Contains nested functions for the callbacks of each widget that is built for this specific tab.
@@ -478,7 +478,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
         frame.sample = sample
         frame.sampleComponent = sampleComponent
         frame.simulatedSpectrum = simulatedSpectrum
-        frame.simType = self.simulationType
+        if simulationType == 'spin_system':
+            simulationType = 'Spin System'
+        if simulationType == 'peak_list':
+            simulationType = 'Peak List'
+        frame.simType = simulationType
         frame.referenceSpectrum = self.referenceSpectrum
         frame.multipletWidgetsFrames = OD()
         frame.labels = OD()
@@ -729,28 +733,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             This callback controls which spinboxes and frames are shown or hidden.
             """
             frame.ssmSize = multiplets
-            for key in frame.spinBoxes.keys():
-                keyNum = int(key.split('_')[-1])
-                if keyNum <= multiplets:
-                    frame.spinBoxes[key].show()
-                    if key.startswith('ssmList_coupling'):
-                        frame.labels[key].show()
-                else:
-                    frame.spinBoxes[key].hide()
-                    if key.startswith('ssmList_coupling'):
-                        frame.labels[key].hide()
-            for key in frame.multipletWidgetsFrames.keys():
-                keyNum = int(key.split('_')[-1])
-                if keyNum <= multiplets:
-                    frame.multipletWidgetsFrames[key].show()
-                else:
-                    frame.multipletWidgetsFrames[key].hide()
-            for key in frame.infiniteLines.keys():
-                keyNum = int(key.split('-')[-1])
-                if keyNum <= multiplets:
-                    frame.infiniteLines[key].visible = True
-                else:
-                    frame.infiniteLines[key].visible = False
+            self._showHideSsmWidgets(frame, multiplets)
 
         # Build the tab-unique widgets.
         # Radio buttons for choosing what view the user wants to see the ssm grid in.
@@ -850,6 +833,36 @@ class CreateDatabaseReferenceModule(CcpnModule):
                         frame.spinBoxes[f'ssmGrid_coupling_{rowNum}_{colNum}'] = widget
         # Call the multipletChange function to hide any spinboxes that are not needed.
         multipletChange(frame.ssmSize)
+
+    def _showHideSsmWidgets(self, tabFrame, multipletCount):
+        self._showHideSsmSpinboxes(tabFrame, multipletCount)
+        self._showHideSsmFrames(tabFrame, multipletCount)
+        self._showHideSsmInfiniteLines(tabFrame, multipletCount)
+
+    def _showHideSsmSpinboxes(self, tabFrame, multipletCount):
+        for key in tabFrame.spinBoxes.keys():
+            keyNum = int(key.split('_')[-1])
+            if keyNum <= multipletCount:
+                tabFrame.spinBoxes[key].show()
+                if key.startswith('ssmList_coupling'):
+                    tabFrame.labels[key].show()
+            else:
+                tabFrame.spinBoxes[key].hide()
+                if key.startswith('ssmList_coupling'):
+                    tabFrame.labels[key].hide()
+
+    def _showHideSsmFrames(self, tabFrame, multipletCount):
+        for key in tabFrame.multipletWidgetsFrames.keys():
+            keyNum = int(key.split('_')[-1])
+            if keyNum <= multipletCount:
+                tabFrame.multipletWidgetsFrames[key].show()
+            else:
+                tabFrame.multipletWidgetsFrames[key].hide()
+
+    def _showHideSsmInfiniteLines(self, tabFrame, multipletCount):
+        for key in tabFrame.infiniteLines.keys():
+            keyNum = int(key.split('-')[-1])
+            tabFrame.infiniteLines[key].visible = keyNum <= multipletCount
 
     def setupPeakListWidgets(self, frame, simulatedSpectrum, loaded=False):
         """
@@ -1406,6 +1419,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
             multipletNum = key.split('_')[-1]
             spinbox = tabFrame.spinBoxes[key]
             self._addNewInfiniteLine(strip, multipletNum, spinbox, tabFrame)
+        if tabFrame.simType == 'Spin System':
+            self._showHideSsmWidgets(tabFrame, tabFrame.ssmSize)
 
     def _addNewInfiniteLine(self, strip, multipletNum, spinbox, tabFrame):
         """
