@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-09-02 22:42:29 +0100 (Tue, September 02, 2025) $"
+__dateModified__ = "$dateModified: 2025-09-03 10:45:06 +0100 (Wed, September 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -262,7 +262,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self._addInfiniteLinesToDisplay(display)
 
     def _databaseDirectoryWidgetChanged(self):
-        pass
+        self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
+        self.mainWindow.application.preferences.modules.profileByReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
 
     def _selectSpectrum(self, spectrumPid):
         """
