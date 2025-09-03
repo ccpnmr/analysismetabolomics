@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-09-03 12:05:57 +0100 (Wed, September 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-09-03 12:42:37 +0100 (Wed, September 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -218,6 +218,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
+        # Need to add ALL here so that _specParamTabsWidget can be set up first.
+        self.displaysWidget.listWidget.addItem(ALL)
 
     def _setSettingsWidgets(self, databaseDirectoryPaths):
         """
@@ -334,12 +336,13 @@ class CreateDatabaseReferenceModule(CcpnModule):
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
         dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum)
-        result = dialog.exec_()
+        if dialog.exec_() == 0:
+            return
         fileData = dialog.fileData
         sampleName = dialog.sampleName
         simulatedSpectrumId = dialog.simulatedSpectrumId
         if fileData is None:
-            return None
+            return
         substance = self._loadSubstance(fileData)
         if substance is None:
             return
