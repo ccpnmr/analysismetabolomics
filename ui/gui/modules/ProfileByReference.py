@@ -18,8 +18,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Luca Mureddu $"
-__dateModified__ = "$dateModified: 2025-08-12 19:40:41 +0100 (Tue, August 12, 2025) $"
+__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
+__dateModified__ = "$dateModified: 2025-09-08 18:38:36 +0100 (Mon, September 08, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -253,9 +253,11 @@ class ProfileByReferenceModule(CcpnModule):
                                                                         hAlign=None,
                                                                         vPolicy=None,
                                                                         )
-        self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
-                                                               self.spectrumWidgetsRight,
-                                                               self.mainWindow,
+        self.spectrumWidget = SpectrumFromGroupSelectionWidget(parent=self.spectrumWidgetsRight,
+                                                               mainWindow=self.mainWindow,
+                                                               # must be supplied
+                                                               pbr=self,
+                                                               # other default parameters
                                                                grid=(0, 0),
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
@@ -3121,7 +3123,7 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
 class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
     KLASS = Spectrum
 
-    def __init__(self, pbr, parent=None, mainWindow=None, vAlign='top', stretch=(0, 0), hAlign=None,
+    def __init__(self, parent=None, mainWindow=None, *, pbr, vAlign='top', stretch=(0, 0), hAlign=None,
                  vPolicy=None, fixedWidths=(None, None, None), orientation='top',
                  labelText=None, tipText=None,
                  texts=None, callback=None, objectWidgetChangedCallback=None,
