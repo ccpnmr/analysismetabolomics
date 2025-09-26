@@ -18,9 +18,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-02-01 18:56:32 +0000 (Sat, February 01, 2025) $"
-__version__ = "$Revision: 3.2.11 $"
+__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
+__dateModified__ = "$dateModified: 2025-09-08 18:38:36 +0100 (Mon, September 08, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -94,7 +94,7 @@ from ccpn.core.lib.Notifiers import Notifier
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.simulationTools import createSimulatedSpectrum, spectrumFromScratch, buildCcpnSubstance, buildCcpnSample, flatSpectrumFromSpectrum, restoreSimulationLink
 from ccpn.AnalysisMetabolomics.lib.testing.Classes.NefDatabaseCaller import NefDatabaseCaller
 from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn.plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
+from ccpn._old_plugins.development.pluginAddons import _addRow, _addColumn, _addVerticalSpacer, _setWidth, _setWidgetProperties
 from ccpn.util.Colour import hexToRgbRatio
 from ccpn.ui.gui.widgets.SettingsWidgets import SpectrumDisplaySelectionWidget, SpectrumGroupSelectionWidget, ObjectSelectionWidget
 from ccpn.ui.gui.widgets.CompoundBaseWidget import CompoundBaseWidget
@@ -253,9 +253,11 @@ class ProfileByReferenceModule(CcpnModule):
                                                                         hAlign=None,
                                                                         vPolicy=None,
                                                                         )
-        self.spectrumWidget = SpectrumFromGroupSelectionWidget(self,
-                                                               self.spectrumWidgetsRight,
-                                                               self.mainWindow,
+        self.spectrumWidget = SpectrumFromGroupSelectionWidget(parent=self.spectrumWidgetsRight,
+                                                               mainWindow=self.mainWindow,
+                                                               # must be supplied
+                                                               pbr=self,
+                                                               # other default parameters
                                                                grid=(0, 0),
                                                                displayText=[ALL],
                                                                labelText='Focused Spectra ')
@@ -3122,7 +3124,7 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
 class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
     KLASS = Spectrum
 
-    def __init__(self, pbr, parent=None, mainWindow=None, vAlign='top', stretch=(0, 0), hAlign=None,
+    def __init__(self, parent=None, mainWindow=None, *, pbr, vAlign='top', stretch=(0, 0), hAlign=None,
                  vPolicy=None, fixedWidths=(None, None, None), orientation='top',
                  labelText=None, tipText=None,
                  texts=None, callback=None, objectWidgetChangedCallback=None,
