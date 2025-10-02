@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-09-03 12:42:37 +0100 (Wed, September 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-02 12:33:48 +0100 (Thu, October 02, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -218,6 +218,16 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self._specParamTabsWidget.setTabsClosable(True)
         self._specParamTabsWidget.setTabClickCallback(self._changeSimulationTab)
         self._specParamTabsWidget.tabCloseRequested.connect(self._closeTab)
+
+        # Export substance file button - currently not in use.
+        grid = _addRow(grid)
+        self.exportSubstanceFileButton = Button(parent=self.scrollAreaLayout,
+                                                text='Export Substance Sims',
+                                                grid=grid,
+                                                hAlign='right',
+                                                callback=self._exportSubstanceFile)
+        self.exportSubstanceFileButton.hide()
+
         # Need to add ALL here so that _specParamTabsWidget can be set up first.
         self.displaysWidget.listWidget.addItem(ALL)
 
@@ -305,7 +315,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         """
         self.simulationType = self.simTypeRadioButtons.getSelectedText()
 
-    def _createNewSimulation(self,):
+    def _createNewSimulation(self, ):
         """
         The callback for the createNewSimulation button.
         Creates the simulated spectrum objects, as well as spectrum, sample and substance objects.
@@ -376,6 +386,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                     spectrum=None)
         tabFrame = self._setupSimulationTab(simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, simulationType, loaded=True)
+
+    def _exportSubstanceFile(self):
+        """Export widget method in place for when multiple spectra exporting is supported."""
+        pass
 
     #=========================================================================================
     # Internal Methods
@@ -678,9 +692,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if simulationType == 'Spin System' or simulationType == 'spin_system':
             if simulatedSpectrum.ssm is None:
                 simulatedSpectrum.ssm = np.zeros((1, 1))
-            self.setupSsmWidgets(tabFrame, simulatedSpectrum, loaded)
+            self._setupSsmWidgets(tabFrame, simulatedSpectrum, loaded)
         elif simulationType == 'Peak List' or simulationType == 'peak_list':
-            self.setupPeakListWidgets(tabFrame, simulatedSpectrum, loaded)
+            self._setupPeakListWidgets(tabFrame, simulatedSpectrum, loaded)
 
     def _changeSimulationTab(self, index):
         """
@@ -701,7 +715,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._specParamTabsWidget.removeTab(index)
         self._specParamTabsWidget.removeTab(index)
 
-    def setupSsmWidgets(self, frame, simulatedSpectrum, loaded=False):
+    def _setupSsmWidgets(self, frame, simulatedSpectrum, loaded=False):
         """
         Called from the _createNewSimulation method.
         Creates the simulation widgets for a spin-system based simulation.
@@ -867,7 +881,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             keyNum = int(key.split('-')[-1])
             tabFrame.infiniteLines[key].visible = keyNum <= multipletCount
 
-    def setupPeakListWidgets(self, frame, simulatedSpectrum, loaded=False):
+    def _setupPeakListWidgets(self, frame, simulatedSpectrum, loaded=False):
         """
         Called from the _createNewSimulation method.
         Creates the simulation widgets for a peak list based simulation.
