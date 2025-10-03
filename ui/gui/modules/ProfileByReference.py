@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-08-18 17:39:24 +0100 (Mon, August 18, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-03 09:09:11 +0100 (Fri, October 03, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -50,7 +50,7 @@ from ccpn.core.lib.ContextManagers import rebuildSidebar, progressHandler
 from ccpn.core.lib.Notifiers import Notifier
 from ccpn.core.lib.SpectrumLib import getNoiseEstimate
 from ccpn.core.Spectrum import Spectrum
-from ccpn.plugins.development.pluginAddons import _addRow
+from ccpn._old_plugins.development.pluginAddons import _addRow
 from ccpn.ui.gui.modules.CcpnModule import CcpnModule
 from ccpn.ui.gui.guiSettings import getColours, DIVIDER
 from ccpn.ui.gui.popups.DefaultLineWidthPopup import DefaultLineWidthPopup
