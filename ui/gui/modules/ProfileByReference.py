@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-03 09:09:11 +0100 (Fri, October 03, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-14 15:07:27 +0100 (Tue, October 14, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -2264,6 +2264,8 @@ class ProfileByReferenceModule(CcpnModule):
         self._specParamTabsWidget.addTab(frame, simulatedSpectrum.spectrum.name)
         self._specParamTabsWidget.setCurrentIndex(self._specParamTabsWidget.count() - 1)
         self._activeSimulationsRecordWidget.setText(json.dumps([self._specParamTabsWidget.widget(i).simulatedSpectrumId for i in range(self._specParamTabsWidget.count())]))
+
+        frame.setContentsMargins(10, 10, 10, 10)
         return frame
 
     def _getSpectrumToSimulationScaleEstimate(self, spectrum, simulatedSpectrum):
