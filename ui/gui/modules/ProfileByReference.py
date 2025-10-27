@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-14 15:07:27 +0100 (Tue, October 14, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-27 23:08:22 +0000 (Mon, October 27, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -163,7 +163,7 @@ class ProfileByReferenceModule(CcpnModule):
             showInfo('Info', 'Select database directory location')
             databaseDirectoryPaths = [getNefDatabase()]
             if databaseDirectoryPaths[0] is None:
-                showInfo('Info', 'ProfileByReference requires a Database Directory. Download location tbc.')
+                showInfo('Info', 'ProfileByReference requires a Database Directory. The CASMDB can be downloaded from https://ccpn.ac.uk/software/analysismetabolomics/.')
                 self._closeModule()
             mainWindow.application.preferences.modules.profileByReference.databasePaths = databaseDirectoryPaths
         databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
