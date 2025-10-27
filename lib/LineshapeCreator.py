@@ -149,7 +149,11 @@ def get_chem_shift_limits(chemshift, height, width, cutoff):
 
 
 def find_index_of_nearest(l_limit, r_limit, points, value):
-    return points - round((value - l_limit) * (points - 1) / (r_limit - l_limit))
+    index = points - round((value - l_limit) * (points - 1) / (r_limit - l_limit))
+    # Indexing fails if any index is negative. So negatives are set to 0.
+    if index < 0:
+        index = 0
+    return index
 
 
 def add_lorentzians_slices(linspace, peaklist, cutoff, l_limit, r_limit, points):
