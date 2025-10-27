@@ -38,8 +38,8 @@ _date_ = "$Date: 2023-11-08 11:59:00 +0000 (Wed, November, 08, 2023) $"
 #=========================================================================================
 
 
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
+from ccpn.AnalysisMetabolomics.lib.LineshapeCreator import createLineshape
+from ccpn.AnalysisMetabolomics.lib.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 import numpy as np
 import pandas as pd
 from ccpn.core.Spectrum import Spectrum
@@ -50,7 +50,7 @@ multipletColumns = ['center', 'scale', 'ssm_indices']
 
 
 class SimulatedSpectrum:
-    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, widthScale=1.0, referenceOffset=0.0, function='lorentzian', storedLineshape=None, update=True):
+    def __init__(self, spectrum: Spectrum, signals=None, multiplets=None, ssm=None, widthScale=1.0, globalWidth=0.002, referenceOffset=0.0, function='lorentzian', origin=None, update=True):
         if not isinstance(spectrum, Spectrum):
             raise ValueError(f'SimulatedSpectrum requires a spectrum for spectrum. Got {type(spectrum)}')
         if signals is not None:
@@ -92,8 +92,9 @@ class SimulatedSpectrum:
         self.function = function
         self.heightScale = 1
         self.widthScale = widthScale
+        self.globalWidth = globalWidth
         self.referenceOffset = referenceOffset
-        self.storedLineshape = storedLineshape
+        self.origin = origin
         self.update = update
         if not self.signals.empty:
             self.setSpectrumLineshape()
@@ -107,12 +108,13 @@ class SimulatedSpectrum:
         self.setSpectrumLineshape()
 
     def setFrequency(self, frequency):
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, 1)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, width=self.globalWidth)
         self.frequency = frequency
         self.setSpectrumLineshape()
 
     def setGlobalWidth(self, width):
         self.signals = self.signals.assign(width=float(width))
+        self.globalWidth = width
         self.setSpectrumLineshape()
 
     def setGlobalWidthScale(self, width):
@@ -143,7 +145,7 @@ class SimulatedSpectrum:
             for index in self.multiplets.loc[multipletId]['ssm_indices']:
                 self.ssm[index][index] = newShift
             if update:
-                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
+                self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, width=self.globalWidth)
         else:
             oldShift = self.multiplets.loc[multipletId]['center']
             diff = newShift - oldShift
@@ -176,7 +178,7 @@ class SimulatedSpectrum:
     def setCouplingConstant(self, column, row, coupling):
         self.ssm[column][row] = coupling
         self.ssm[row][column] = coupling
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, self.width / self.frequency)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, width=self.globalWidth)
         self.setSpectrumLineshape()
 
     #############################
@@ -223,17 +225,18 @@ class SimulatedSpectrum:
     def updateLineshapeFromSpinSystem(self):
         if not self.update:
             return
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, 1)
+        self.signals = peakListFromSpinSystemMatrix(self.ssm, self.frequency, width=self.globalWidth)
         self.setSpectrumLineshape()
 
     def setSpectrumLineshape(self):
         """Checks the classes stored data and sets the lineshape accordingly"""
         if not self.update:
             return
-        signalList = [(row['chemical_shift'], row['height'], (row['width'] / self.frequency) * self.widthScale) for index, row in self.signals.iterrows()]
-        x, y = createLineshape(signalList, points=self.points, limits=self.limits)
+        # signalList = [(row['chemical_shift'], row['height'], (row['width'] / self.frequency) * self.widthScale) for index, row in self.signals.iterrows()]
+        signalList = list(self.signals[['chemical_shift', 'height', 'width']].itertuples(index=False))
+        cutoff = self.signals['height'].max() / 1000
+        x, y = createLineshape(signalList, points=self.points, limits=self.limits, cutoff=cutoff)
         self.spectrum.setSliceData(y)
-        y *= self.spectrum.scale
         self.spectrum.intensities = self.spectrum.getSliceData()
 
     ##############################

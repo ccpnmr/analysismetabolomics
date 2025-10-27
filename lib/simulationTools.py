@@ -1,7 +1,7 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2025"
 __credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Daniel Thompson",
                "Gary S Thompson & Geerten W Vuister")
@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-10-27 13:40:10 +0000 (Sun, October 27, 2024) $"
-__version__ = "$Revision: 3.2.7 $"
+__dateModified__ = "$dateModified: 2025-08-29 16:16:48 +0100 (Fri, August 29, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -25,20 +25,16 @@ __date__ = "$Date: 2024-07-16 15:20:33 +0100 (Tue, July 16, 2024) $"
 #=========================================================================================
 
 
-from ccpn.AnalysisMetabolomics.lib.testing.Classes.SimulatedSpectrum import SimulatedSpectrum
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.LineshapeCreator import createLineshape
-from ccpn.AnalysisMetabolomics.lib.testing.Functions.SpinSystemMatrixCreator import createSpinSystemMatrix, peakListFromSpinSystemMatrix
+from ccpn.AnalysisMetabolomics.lib.SimulatedSpectrum import SimulatedSpectrum
+from ccpn.AnalysisMetabolomics.lib.LineshapeCreator import createLineshape
+from ccpn.AnalysisMetabolomics.lib.SpinSystemMatrixCreator import peakListFromSpinSystemMatrix
 from ccpn.framework.PathsAndUrls import CCPN_SPECTRA_DIRECTORY
 import numpy as np
-import numbers
-import random
-import math
 import xml.etree.ElementTree as et
 import base64
 from pathlib import Path
-from scipy import spatial
 import pandas as pd
-from nmrsim import plt, qm
+from nmrsim import qm
 
 
 def spectrum_from_nmrML(project, filepath, output='spectrum_object', path=None):
@@ -120,7 +116,7 @@ def spectrum_from_spin_system_matrix_xml(project, filepath, width=0.004, frequen
     if len(peaklist) == 0:
         # todo sort out outputs so that this method can work if spin system matrices are too large
         return None, None
-    peaklist_out = [(peak[0] / frequency, peak[1], width, None) for peak in peaklist]
+    peaklist_out = [(peak[0] / frequency, peak[1], width) for peak in peaklist]
 
     # Manage outputs
     if output == 'peaklist':
@@ -152,13 +148,14 @@ def make_ss_matrix(matrix_data, frequency):
 
 
 def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=None, ssm=None, frequency=None, temperature=None,
-                            widthScale=1.0, referenceOffset=0.0, points=65536, limits=None, spectrum=None):
+                            widthScale=1.0, globalWidth=0.002, referenceOffset=0.0, points=65536, limits=None, noiseLevel=None,
+                            spectrum=None, origin=None):
     """
     Creates a simulated spectrum object based on spectrum annotation aka peak lists or spin system matrices.
     Returns a simulated spectrum object with a new hdf5 spectrum instance.
     """
     if signals is None:
-        signals = peakListFromSpinSystemMatrix(ssm, frequency, 1.0)
+        signals = peakListFromSpinSystemMatrix(ssm, frequency, width=globalWidth)
     peakList = [(float(peak['chemical_shift']) + float(referenceOffset), float(peak['height']), peak['width']) for index, peak in
                 signals.iterrows()]
     x, y = createLineshape(peaklist=peakList,
@@ -175,6 +172,9 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
                                            autoVersioning=False,
                                            overwrite=True)
         spectrum.setSliceData(y)
+        if noiseLevel is not None:
+            spectrum.noiseLevel = noiseLevel
+            spectrum.negativeNoiseLevel = -noiseLevel
     simspec = SimulatedSpectrum(spectrum, signals=signals, multiplets=multiplets, ssm=ssm, widthScale=widthScale, referenceOffset=referenceOffset, function='lorentzian')
     return simspec
 
@@ -202,7 +202,7 @@ def spectrumFromScratch(project, name, frequency, temperature, points, limits):
                                        autoVersioning=False,
                                        overwrite=True)
     spectrum.setSliceData(y)
-    simulatedSpectrum = SimulatedSpectrum(spectrum)
+    simulatedSpectrum = SimulatedSpectrum(spectrum, globalWidth=1/frequency)
     return simulatedSpectrum
 
 
@@ -361,3 +361,8 @@ def createPeaklist(peakData, scale_factor=1, width=None, shift=0):
         peaklist.append(
             (float(line['shift']) + shift, float(line['intensity']) / scale_factor, peakwidth, multiplet_id))
     return peaklist
+
+def interpSimulatedSpectrumToRealSpectrum(spectrum1Positions, spectrum1Intensities, spectrum2Positions):
+    """Takes two spectra and interpolates the first spectrum positions to fit the second spectrum shape."""
+    interpArray = np.interp(np.flip(spectrum2Positions), np.flip(spectrum1Positions), np.flip(spectrum1Intensities))
+    return np.flip(interpArray)

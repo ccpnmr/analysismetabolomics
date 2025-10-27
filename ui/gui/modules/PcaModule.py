@@ -21,9 +21,9 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 #=========================================================================================
 # Last code modification
 #=========================================================================================
-__modifiedBy__ = "$modifiedBy: Ed Brooksbank $"
-__dateModified__ = "$dateModified: 2025-01-07 16:56:19 +0000 (Tue, January 07, 2025) $"
-__version__ = "$Revision: 3.2.11 $"
+__modifiedBy__ = "$modifiedBy: Morgan Hayward $"
+__dateModified__ = "$dateModified: 2025-05-13 11:42:39 +0100 (Tue, May 13, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -64,6 +64,8 @@ from ccpn.core.lib.peakUtils import getNmrResidueDeltas
 from ccpn.ui.gui.widgets.CustomExportDialog import CustomExportDialog
 from ccpn.ui.gui.widgets.GuiTable import exportTableDialog
 from ccpn.ui.gui.widgets.BarGraph import CustomViewBox
+from ccpn.ui.gui.widgets.CompoundWidgets import Region1DEntryCompoundWidget
+from ccpn.ui.gui.widgets.Spacer import Spacer
 from ccpn.ui.gui.lib.mouseEvents import \
     leftMouse, shiftLeftMouse, controlLeftMouse, controlShiftLeftMouse, \
     middleMouse, shiftMiddleMouse, controlMiddleMouse, controlShiftMiddleMouse, \
@@ -130,7 +132,7 @@ class Decomposition:
         self.__scaling = pareto  # str
         self.__data = None  #will be a dataframe containg the 1D array of spectral intensities and the relative pid
         self.__sourcesChanged = True
-        self.__includedRegion = None
+        self.__includedRegions = None
         self.__normChanged = True
         self.__centChanged = True
         self.__scalingChanged = True
@@ -185,13 +187,13 @@ class Decomposition:
             self.decompose()
 
     @property
-    def includedRegion(self):
-        """ Region of intestest for calculating the PCA """
-        return self.__includedRegion
+    def includedRegions(self):
+        """ Regions of interest for calculating the PCA """
+        return self.__includedRegions
 
-    @includedRegion.setter
-    def includedRegion(self, value):
-        self.__includedRegion = value
+    @includedRegions.setter
+    def includedRegions(self, value):
+        self.__includedRegions = value
         if self.auto:
             self.decompose(self.__data)
 
@@ -237,17 +239,17 @@ class Decomposition:
                 success = True
         return success
 
-    def buildSourceFromSpectra(self, spectra, xRange=None):
+    def buildSourceFromSpectra(self, spectra, xRanges=None):
         """
         Sets the __data with a dataframe: each row is a spectrum. Column 1 is the pid, all other columns are spectrum intensities.
         :param spectra: list of spectra
-        :param xRange: the region of interest in the spectrum
+        :param xRanges: the regions of interest in the spectrum
         :return: the sources back
         """
         spectraDict = OrderedDict()
         for spectrum in list(set(spectra)):
             if spectrum.dimensionCount == 1:
-                x, y = get1DdataInRange(spectrum.positions, spectrum.intensities, xRange)
+                x, y = get1DdataInRange(spectrum.positions, spectrum.intensities, xRanges)
                 data = np.array([x, y])
                 spectraDict[spectrum] = data
             else:
@@ -259,27 +261,26 @@ class Decomposition:
         return data
 
     # @cached('_buildSourceData', maxItems=256, debug=False)
-    def buildSourceData(self, sources, includedRegion=None):
+    def buildSourceData(self, sources, includedRegions=None):
         """
         Sets the __data with a dataframe: each row is a spectrum. Column 1 is the pid, all other columns are spectrum intensities.
-
         :param sources: list of pids
-        :param xRange: the region of interest in the spectrum
+        :param includedRegions: list of tuples of ppm pairs for the included regions.
         :return: the sources back
         """
         # TODO implement for other obj types, including non Core obj
         self.__sourcesChanged = False
 
         frames = []
-        if not includedRegion:
-            includedRegion = self.includedRegion
+        if not includedRegions:
+            includedRegions = self.includedRegions
         for pid in sources:
             obj = self.project.getByPid(pid)
             if isinstance(obj, Spectrum):
-                frames.append(self.buildSourceFromSpectra([obj], includedRegion))
+                frames.append(self.buildSourceFromSpectra([obj], includedRegions))
             elif isinstance(obj, SpectrumGroup):
                 for sp in obj.spectra:
-                    frames.append(self.buildSourceFromSpectra([sp], includedRegion))
+                    frames.append(self.buildSourceFromSpectra([sp], includedRegions))
             else:
                 getLogger().warning('PCA not implemented for %s' % obj)
         if len(frames) > 0:
@@ -491,11 +492,11 @@ class PcaModule(CcpnModule):
         self.scalingMethodPulldown = PulldownList(self.settingsWidget, callback=self.setScaling, grid=(si, 1))
         self.scalingMethodPulldown.setData([pareto, variance, none])
         si += 1
-        l = Label(self.settingsWidget, 'Spectral ROI (ppm):', grid=(si, 0))
-        self.spectralRegionFrame = Frame(self.settingsWidget, setLayout=True, grid=(si, 1))
-        self.xMin1D = DoubleSpinbox(self.spectralRegionFrame, prefix='Min', value=-14, min=-1000, decimals=3, grid=(0, 0))
-        self.xMax1D = DoubleSpinbox(self.spectralRegionFrame, prefix='Max', value=14, max=1000, decimals=3, grid=(0, 1))
-        self.xMin1D.editingFinished.connect(self._changeSpectralRegion)
+        l = Label(self.settingsWidget, 'Spectral ROIs (ppm):', grid=(si, 0))
+        self.regionsWidget = Region1DEntryCompoundWidget(self.settingsWidget, orientation='bottom', itemsChangedCallback=self._changeSpectralRegions, grid=(si, 1))
+        # use orientation='bottom' to put the empty compound widget label widget underneath and prevent alignment issues
+        si += 1
+        Spacer(self.settingsWidget, width=1, height=1, grid=(si, 0))
         # self.settingsWidget.getLayout().setAlignment(QtCore.Qt.AlignTop)
         # ROI Not in Use but working code
         # HLine(self.settingsWidget, grid=(si, 0), gridSpan=(0, 2), colour=getColours()[DIVIDER], height=5)
@@ -542,10 +543,11 @@ class PcaModule(CcpnModule):
                 if vectorsDF.shape[0] > 1:
                     return vectorsDF
 
-    def _changeSpectralRegion(self):
-        r = [self.xMin1D.get(), self.xMax1D.get()]
+    def _changeSpectralRegions(self):
+        """Callback for the regionsWidget to set the ROIs for the decomposition"""
         if self.decomposition is not None:
-            self.decomposition.includedRegion = [min(r), max(r)]
+            self.decomposition.includedRegions = self.regionsWidget.getRegions() if len(self.regionsWidget.getRegions()) > 0 else None
+        self.refreshPlots()
 
     ########### Create all widgets for each tab ############
 
