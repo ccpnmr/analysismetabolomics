@@ -62,8 +62,6 @@ class SimulatedSpectrum:
         else:
             self.signals = pd.DataFrame(data=None, columns=signalColumns)
         self.originalSignals = self.signals.copy()
-        for signalId in self.signals.index:
-            signals.loc[signalId, 'chemical_shift'] += referenceOffset
 
         if multiplets is not None:
             if not isinstance(multiplets, pd.DataFrame):
@@ -108,7 +106,9 @@ class SimulatedSpectrum:
         self.setSpectrumLineshape()
 
     def setFrequency(self, frequency):
-        self.signals = peakListFromSpinSystemMatrix(self.ssm, frequency, width=self.globalWidth)
+        signals = peakListFromSpinSystemMatrix(self.ssm, frequency, width=self.globalWidth)
+        signals['chemical_shift'] += float(self.referenceOffset)
+        self.signals = signals
         self.frequency = frequency
         self.setSpectrumLineshape()
 

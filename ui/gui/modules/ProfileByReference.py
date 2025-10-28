@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-27 23:08:22 +0000 (Mon, October 27, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-28 01:30:30 +0000 (Tue, October 28, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -1541,8 +1541,6 @@ class ProfileByReferenceModule(CcpnModule):
             #                                                  role='Compound',
             #                                                  concentrationUnit=None,
             #                                                  concentration=None)
-            if simulationType == 'spin_system':
-                simulatedSpectrum.setFrequency(frequency)
         else:  # Generate a new simulation from scratch for an unknown substance.
             simulatedSpectrum = spectrumFromScratch(self.project,
                                                     name='unknown_substance',
