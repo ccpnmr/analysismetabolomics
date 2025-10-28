@@ -1,7 +1,7 @@
 #=========================================================================================
 # Licence, Reference and Credits
 #=========================================================================================
-__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2024"
+__copyright__ = "Copyright (C) CCPN project (https://www.ccpn.ac.uk) 2014 - 2025"
 __credits__ = ("Ed Brooksbank, Morgan Hayward, Victoria A Higman, Luca Mureddu, Eliza Płoskoń",
                "Timothy J Ragan, Brian O Smith, Daniel Thompson",
                "Gary S Thompson & Geerten W Vuister")
@@ -13,8 +13,8 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2024-12-12 19:49:48 +0000 (Thu, December 12, 2024) $"
-__version__ = "$Revision: 3.2.11 $"
+__dateModified__ = "$dateModified: 2025-10-28 00:15:56 +0000 (Tue, October 28, 2025) $"
+__version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
 #=========================================================================================
@@ -98,13 +98,13 @@ class Metabolomics(Assign):
                 return
         # Check if there are suitable spectrum groups or prompt the user otherwise.
         from ccpn.ui.gui.popups.SpectrumGroupEditor import SpectrumGroupEditor
-        while len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) < 1:
+        while len([group for group in self.ui.mainWindow.project.spectrumGroups if not all([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) < 1:
             showInfo('Create a Spectrum Group',
                      'Profile By Reference requires at least one spectrum group to function.\nPlease create at least one spectrum group of 1D1H spectra.')
             popup = SpectrumGroupEditor(parent=self.ui.mainWindow, mainWindow=self.ui.mainWindow, editMode=False)
             val = popup.exec()
             popup.raise_()
-            if len([group for group in self.ui.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) > 1:
+            if len([group for group in self.ui.mainWindow.project.spectrumGroups if not all([spectrum.axisCodes != ['H'] for spectrum in group.spectra]) and len(group.spectra) > 0]) > 1:
                 break
             elif val == 0:
                 return
