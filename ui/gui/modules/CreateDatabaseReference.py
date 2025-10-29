@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-29 12:04:05 +0000 (Wed, October 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 13:46:17 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -1190,6 +1190,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
             frame.protonCounts = protonCounts
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
+            if multipletFrame == frame.ssmGridStyleFrame:
+                frame.spinBoxes[f'ssmList_protonCount_{index}'].setValue(count)
+            else:
+                frame.spinBoxes[f'ssmGrid_protonCount_{index}'].setValue(count)
 
         widget = Spinbox(multipletFrame,
                          value=frame.protonCounts[index - 1],
@@ -1226,6 +1230,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 lineWidget.setValue(shift)
             if widgetFrame == frame.ssmGridStyleFrame:
                 frame.spinBoxes[f'ssmList_chemicalShift_{row}'].setValue(shift)
+            else:
+                frame.spinBoxes[f'ssmGrid_chemicalShift_{row}'].setValue(shift)
 
         def changeCouplingConstant():
             """Callback for the spinbox if row != column."""
