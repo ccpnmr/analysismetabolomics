@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-28 01:30:30 +0000 (Tue, October 28, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 12:59:47 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -533,10 +533,14 @@ class ProfileByReferenceModule(CcpnModule):
                                            hAlign='r')
 
         # Fit inspection widgets.
+        tableSplitter = Splitter(self.inspectionFrame, horizontal=True, collapsible=False)
+        self.inspectionFrame.getLayout().addWidget(tableSplitter)
         # Fit selection table widget.
         self._fitSelectionWidget = ListWidget(self.inspectionFrame, grid=(0, 0), multiSelect=False, callback=self._plotFitInspection)
         # Plotter widget for inspection plots.
-        self._fitPlotterWidget = PlotterWidget(parent=self.inspectionFrame, grid=(0, 1))
+        self._fitPlotterWidget = PlotterWidget(self.inspectionFrame, grid=(0, 1))
+        tableSplitter.addWidget(self._fitSelectionWidget)
+        tableSplitter.addWidget(self._fitPlotterWidget)
 
         # Needs to be done after other widgets have been built.
         # Populate the spectrum and spectrum group widgets
