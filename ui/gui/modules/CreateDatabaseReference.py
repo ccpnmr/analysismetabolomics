@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-29 11:59:49 +0000 (Wed, October 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 12:04:05 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -198,7 +198,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Button to load a simulation from the database
         sGrid = _addColumn(sGrid)
         self.loadDatabaseEntryButton = Button(parent=self.setupWidgets,
-                                              text='Load Database Entry',
+                                              text='Import Sim From NEF File',
                                               grid=sGrid,
                                               callback=self._loadDatabaseEntry)
 
@@ -341,7 +341,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
         self._setUpImportDirectories()
-        dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum)
+        dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum, title='Import Simulation From NEF File')
         if dialog.exec_() == 0:
             return
         fileData = dialog.fileData
