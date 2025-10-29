@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-29 11:10:08 +0000 (Wed, October 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 11:28:43 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -1467,6 +1467,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if tabFrame.simType == 'Spin System':
             if int(multipletNum) > tabFrame.multipletSpinbox.value():
                 newLineWidget.visible = False
+
+    def _closeModule(self):
+        for tabFrame in self._specParamTabsWidget.tabs:
+            # Clean up infinite line associated with the tab.
+            for key in list(tabFrame.infiniteLines.keys()):
+                line = tabFrame.infiniteLines.pop(key)
+                line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                line.deleteLater()
+        # self._specParamTabsWidget.removeTab(index)
+        super(CreateDatabaseReferenceModule, self)._closeModule()
+
 
 
 if __name__ == '__main__':
