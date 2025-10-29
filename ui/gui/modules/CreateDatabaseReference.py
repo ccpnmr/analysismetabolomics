@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-29 11:35:39 +0000 (Wed, October 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 11:59:49 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -98,19 +98,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def __init__(self, mainWindow=None, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='CreateDatabaseReference', )
 
-        databaseDirectoryPaths = mainWindow.application.preferences.modules.createDatabaseReference.databasePaths
-        if databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in databaseDirectoryPaths]):
-            showInfo('Info', 'Select database directory location')
-            databaseDirectoryPaths = [getNefDatabase()]
-            if databaseDirectoryPaths[0] is None:
-                databaseDirectoryPaths = []
-            mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = databaseDirectoryPaths
-        databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
+        self.databaseDirectoryPaths = mainWindow.application.preferences.modules.createDatabaseReference.databasePaths
 
         self.project = mainWindow.project
         self.current = mainWindow.current
         # setup database caller
-        self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
+        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryPaths)
 
         # Set up notifiers for key changes that the module needs to follow.
         self.setNotifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
@@ -130,7 +123,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.setNotifier(self.project, [Notifier.RENAME], targetName='Substance', onceOnly=True, callback=self._substanceRenamed)
 
         #### Settings widgets
-        self._setSettingsWidgets(databaseDirectoryPaths)
+        self._setSettingsWidgets(self.databaseDirectoryPaths)
 
         # setup database reader/writer
         self.nefReader = CcpnNefReader(self.project.application)
@@ -238,7 +231,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         sGrid = (0, 0)
         self.databaseDirectoryWidget = MultiPathCompoundWidget(self.settingsWidget,
                                                                self.mainWindow,
-                                                               labelText='Database Directory',
+                                                               labelText='Import Directory',
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'},
                                                                itemsChangedCallback=self._databaseDirectoryWidgetChanged,
@@ -274,8 +267,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self._addInfiniteLinesToDisplay(display)
 
     def _databaseDirectoryWidgetChanged(self):
-        self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
-        self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
+        self.databaseDirectoryPaths = self.databaseDirectoryWidget.listWidget.getTexts()
+        self.caller._setUpData(self.databaseDirectoryPaths)
+        self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryPaths
 
     def _selectSpectrum(self, spectrumPid):
         """
@@ -346,6 +340,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
             showInfo(title='No Reference Spectrum Selected',
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
+        self._setUpImportDirectories()
         dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum)
         if dialog.exec_() == 0:
             return
@@ -388,6 +383,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         tabFrame = self._setupSimulationTab(simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, simulationType, loaded=True)
         self._addSpectrumToDisplays(simulatedSpectrum.spectrum)
+
+    def _setUpImportDirectories(self):
+        if self.databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in self.databaseDirectoryPaths]):
+            showInfo('Info', 'Select import directory location')
+            self.databaseDirectoryPaths = [getNefDatabase()]
+            if self.databaseDirectoryPaths[0] is None:
+                self.databaseDirectoryPaths = []
+            self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryPaths
+        self.databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in self.databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
+        for item in self.databaseDirectoryPaths:
+            self.databaseDirectoryWidget.listWidget.addItem(item)
 
     def _exportSubstanceFile(self):
         """Export widget method in place for when multiple spectra exporting is supported."""
