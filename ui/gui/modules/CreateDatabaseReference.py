@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-14 15:07:27 +0100 (Tue, October 14, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 11:10:08 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -372,7 +372,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         spectralWidth = self.referenceSpectrum.spectralWidths[0]
         limits = (referenceValue, referenceValue - spectralWidth)
         simulatedSpectrum = createSimulatedSpectrum(self.project,
-                                                    name=simulatedSpectrumId,
+                                                    name=substance.name,
                                                     multiplets=simulationData[0],
                                                     signals=simulationData[1],
                                                     ssm=simulationData[2],
@@ -607,7 +607,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                  multipletLists=[ml],
                                                  dataTables=[])
             # Modify the data block
-            saveFrame = block[f'ccpn_substance_{frame.substance.id}{frame.substance.labelling}']
+            saveFrame = block[f'ccpn_substance_{frame.substance.name}.{frame.substance.labelling}']
             saveFrame.update(substanceMod)
             for key in [key for key in saveFrame.keys() if isinstance(saveFrame[key], NmrLoop)]:
                 saveFrame.move_to_end(key)

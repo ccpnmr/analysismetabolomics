@@ -111,12 +111,9 @@ class NefDatabaseCaller:
                     fileData = self.nefReader.getNefData(path=directoryPath.joinpath(file))
                     ssf = fileData[[key for key in fileData if key.startswith('ccpn_substance')][0]]
                     # ssf = fileData[f'ccpn_substance_{file.removesuffix(".nef")}.metabolite'] # Error here if the file is not readable
-                    jsonDict[ssf['name']] = {'smiles'           : ssf['smiles'],
-                                             'inchi'            : ssf['inchi'],
-                                             'empirical_formula': ssf['empirical_formula'],
-                                             'molecular_mass'   : ssf['molecular_mass'],
-                                             'description'      : ssf['comment'],
-                                             'hmdb_accession'   : ssf['hmdb_accession']}
+                    searchStrings = ['smiles', 'inchi', 'empirical_formula', 'molecular_mass', 'molecular_mass', 'comment', 'hmdb_accession']
+                    substanceDict = {val: ssf[val] if val in ssf.keys() else None for val in searchStrings}
+                    jsonDict[ssf['name']] = substanceDict
                 except Exception as es:
                     getLogger().warning(f'Could not get meta data from {file}: {es}')
                 progress.setValue(filenum)
@@ -297,6 +294,8 @@ class NefDatabaseCaller:
             signalData['width'][peak['index']] = 1.0
             signalData['multiplet_id'][peak['index']] = None
         signalDf = pd.DataFrame(signalData)
+        if signalDf.empty:
+            return signalDf
         signalDf['height'] = signalDf['height'] / max(signalDf['height'])
         return signalDf
 
