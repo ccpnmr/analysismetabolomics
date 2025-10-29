@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-29 11:28:43 +0000 (Wed, October 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 11:35:39 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -339,6 +339,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         simulatedSpectrum = self._setUpSimulatedSpectrum(name=f'{substance.name}_standard_sim')
         tabFrame = self._setupSimulationTab(self.simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, self.simulationType)
+        self._addSpectrumToDisplays(simulatedSpectrum.spectrum)
 
     def _loadDatabaseEntry(self):
         if self.referenceSpectrum is None:
@@ -386,6 +387,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                     spectrum=None)
         tabFrame = self._setupSimulationTab(simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, simulationType, loaded=True)
+        self._addSpectrumToDisplays(simulatedSpectrum.spectrum)
 
     def _exportSubstanceFile(self):
         """Export widget method in place for when multiple spectra exporting is supported."""
@@ -696,6 +698,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._setupSsmWidgets(tabFrame, simulatedSpectrum, loaded)
         elif simulationType == 'Peak List' or simulationType == 'peak_list':
             self._setupPeakListWidgets(tabFrame, simulatedSpectrum, loaded)
+
+    def _addSpectrumToDisplays(self, spectrum):
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=spectrum)
 
     def _changeSimulationTab(self, index):
         """
