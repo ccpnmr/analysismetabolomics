@@ -19,7 +19,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-14 15:07:27 +0100 (Tue, October 14, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 12:59:47 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -163,7 +163,7 @@ class ProfileByReferenceModule(CcpnModule):
             showInfo('Info', 'Select database directory location')
             databaseDirectoryPaths = [getNefDatabase()]
             if databaseDirectoryPaths[0] is None:
-                showInfo('Info', 'ProfileByReference requires a Database Directory. Download location tbc.')
+                showInfo('Info', 'ProfileByReference requires a Database Directory. The CASMDB can be downloaded from https://ccpn.ac.uk/software/analysismetabolomics/.')
                 self._closeModule()
             mainWindow.application.preferences.modules.profileByReference.databasePaths = databaseDirectoryPaths
         databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
@@ -533,10 +533,14 @@ class ProfileByReferenceModule(CcpnModule):
                                            hAlign='r')
 
         # Fit inspection widgets.
+        tableSplitter = Splitter(self.inspectionFrame, horizontal=True, collapsible=False)
+        self.inspectionFrame.getLayout().addWidget(tableSplitter)
         # Fit selection table widget.
         self._fitSelectionWidget = ListWidget(self.inspectionFrame, grid=(0, 0), multiSelect=False, callback=self._plotFitInspection)
         # Plotter widget for inspection plots.
-        self._fitPlotterWidget = PlotterWidget(parent=self.inspectionFrame, grid=(0, 1))
+        self._fitPlotterWidget = PlotterWidget(self.inspectionFrame, grid=(0, 1))
+        tableSplitter.addWidget(self._fitSelectionWidget)
+        tableSplitter.addWidget(self._fitPlotterWidget)
 
         # Needs to be done after other widgets have been built.
         # Populate the spectrum and spectrum group widgets
@@ -1542,8 +1546,6 @@ class ProfileByReferenceModule(CcpnModule):
             #                                                  role='Compound',
             #                                                  concentrationUnit=None,
             #                                                  concentration=None)
-            if simulationType == 'spin_system':
-                simulatedSpectrum.setFrequency(frequency)
         else:  # Generate a new simulation from scratch for an unknown substance.
             simulatedSpectrum = spectrumFromScratch(self.project,
                                                     name='unknown_substance',

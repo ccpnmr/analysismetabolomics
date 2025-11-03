@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-08-29 16:16:48 +0100 (Fri, August 29, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-28 01:30:30 +0000 (Tue, October 28, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -156,7 +156,9 @@ def createSimulatedSpectrum(project, name='Simspec', multiplets=None, signals=No
     """
     if signals is None:
         signals = peakListFromSpinSystemMatrix(ssm, frequency, width=globalWidth)
-    peakList = [(float(peak['chemical_shift']) + float(referenceOffset), float(peak['height']), peak['width']) for index, peak in
+    if referenceOffset != 0.0:
+        signals['chemical_shift'] += float(referenceOffset)
+    peakList = [(float(peak['chemical_shift']), float(peak['height']), peak['width']) for index, peak in
                 signals.iterrows()]
     x, y = createLineshape(peaklist=peakList,
                            points=points,

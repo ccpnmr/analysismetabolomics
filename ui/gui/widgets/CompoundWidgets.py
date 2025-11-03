@@ -33,7 +33,7 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
         if len(gids) == 0:
             return spectrumGroups
         if ALL in gids:
-            return [group for group in self.mainWindow.project.spectrumGroups if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
+            return [group for group in self.mainWindow.project.spectrumGroups if not all([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
         if UseCurrent in gids:
             spectrumGroup = self.application.current.spectrumGroup
             if spectrumGroup:
@@ -48,8 +48,10 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
         return spectrumGroups
 
     def getSpectra(self):
-        """Returns a list of all the spectra from all the spectrum groups."""
-        return list(dict.fromkeys([sp for sg in self.getSpectrumGroups() for sp in sg.spectra]))
+        """
+        Returns a list of all the 1D spectra from all the spectrum groups.
+        """
+        return list(dict.fromkeys([sp for sg in self.getSpectrumGroups() for sp in sg.spectra if len(sp.dimensions) == 1]))
 
     def _fillPulldownListWidget(self):
         """Fill the pulldownList with the currently available objects
@@ -57,7 +59,7 @@ class Proton1DSpectrumGroupSelectionWidget(SpectrumGroupSelectionWidget):
         ll = [SelectToAdd] + self.standardListItems
         pulldownObjs = [None] * len(ll)
         if self.project:
-            objects = [group for group in list(getattr(self.project, self.KLASS._pluralLinkName, [])) if not any([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
+            objects = [group for group in list(getattr(self.project, self.KLASS._pluralLinkName, [])) if not all([spectrum.axisCodes != ['H'] for spectrum in group.spectra])]
             ll += [obj.pid for obj in objects]
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)
@@ -109,7 +111,7 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
         if len(gids) == 0:
             return spectra
         if ALL in gids:
-            return list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
+            return self.pbr.spectrumGroupWidget.getSpectra()
             # return sum([list(i.spectra) for i in self.pbr.spectrumGroupWidget.getSpectrumGroups()], [])
         else:
             spectra = self._getObjects()
@@ -121,7 +123,7 @@ class SpectrumFromGroupSelectionWidget(ObjectSelectionWidget):
         ll = [SelectToAdd] + self.standardListItems
         pulldownObjs = [None] * len(ll)
         if self.project:
-            objects = list(dict.fromkeys([sp for sg in self.pbr.spectrumGroupWidget.getSpectrumGroups() for sp in sg.spectra]))
+            objects = self.pbr.spectrumGroupWidget.getSpectra()
             ll += [obj.pid for obj in objects]
             pulldownObjs += objects
         self.pulldownList.setData(texts=ll, )  # objects=pulldownObjs)

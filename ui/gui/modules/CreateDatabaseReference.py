@@ -13,7 +13,7 @@ __reference__ = ("Skinner, S.P., Fogh, R.H., Boucher, W., Ragan, T.J., Mureddu, 
 # Last code modification
 #=========================================================================================
 __modifiedBy__ = "$modifiedBy: Morgan Hayward $"
-__dateModified__ = "$dateModified: 2025-10-14 15:07:27 +0100 (Tue, October 14, 2025) $"
+__dateModified__ = "$dateModified: 2025-10-29 13:46:17 +0000 (Wed, October 29, 2025) $"
 __version__ = "$Revision: 3.3.3 $"
 #=========================================================================================
 # Created
@@ -98,19 +98,12 @@ class CreateDatabaseReferenceModule(CcpnModule):
     def __init__(self, mainWindow=None, plugin=None, application=None, **kwds):
         CcpnModule.__init__(self, mainWindow=mainWindow, name='CreateDatabaseReference', )
 
-        databaseDirectoryPaths = mainWindow.application.preferences.modules.createDatabaseReference.databasePaths
-        if databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in databaseDirectoryPaths]):
-            showInfo('Info', 'Select database directory location')
-            databaseDirectoryPaths = [getNefDatabase()]
-            if databaseDirectoryPaths[0] is None:
-                databaseDirectoryPaths = []
-            mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = databaseDirectoryPaths
-        databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
+        self.databaseDirectoryPaths = mainWindow.application.preferences.modules.createDatabaseReference.databasePaths
 
         self.project = mainWindow.project
         self.current = mainWindow.current
         # setup database caller
-        self.caller = NefDatabaseCaller(self.project, databaseDirectoryPaths)
+        self.caller = NefDatabaseCaller(self.project, self.databaseDirectoryPaths)
 
         # Set up notifiers for key changes that the module needs to follow.
         self.setNotifier(self.project, [Notifier.CREATE], targetName='SpectrumDisplay', onceOnly=True, callback=self._displayCreated)
@@ -130,7 +123,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         self.setNotifier(self.project, [Notifier.RENAME], targetName='Substance', onceOnly=True, callback=self._substanceRenamed)
 
         #### Settings widgets
-        self._setSettingsWidgets(databaseDirectoryPaths)
+        self._setSettingsWidgets(self.databaseDirectoryPaths)
 
         # setup database reader/writer
         self.nefReader = CcpnNefReader(self.project.application)
@@ -205,7 +198,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         # Button to load a simulation from the database
         sGrid = _addColumn(sGrid)
         self.loadDatabaseEntryButton = Button(parent=self.setupWidgets,
-                                              text='Load Database Entry',
+                                              text='Import Sim From NEF File',
                                               grid=sGrid,
                                               callback=self._loadDatabaseEntry)
 
@@ -238,7 +231,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         sGrid = (0, 0)
         self.databaseDirectoryWidget = MultiPathCompoundWidget(self.settingsWidget,
                                                                self.mainWindow,
-                                                               labelText='Database Directory',
+                                                               labelText='Import Directory',
                                                                grid=sGrid,
                                                                compoundKwds={'fileMode': 'directoryOnly'},
                                                                itemsChangedCallback=self._databaseDirectoryWidgetChanged,
@@ -274,8 +267,9 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 self._addInfiniteLinesToDisplay(display)
 
     def _databaseDirectoryWidgetChanged(self):
-        self.caller._setUpData(self.databaseDirectoryWidget.listWidget.getTexts())
-        self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryWidget.listWidget.getTexts()
+        self.databaseDirectoryPaths = self.databaseDirectoryWidget.listWidget.getTexts()
+        self.caller._setUpData(self.databaseDirectoryPaths)
+        self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryPaths
 
     def _selectSpectrum(self, spectrumPid):
         """
@@ -339,13 +333,15 @@ class CreateDatabaseReferenceModule(CcpnModule):
         simulatedSpectrum = self._setUpSimulatedSpectrum(name=f'{substance.name}_standard_sim')
         tabFrame = self._setupSimulationTab(self.simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, self.simulationType)
+        self._addSpectrumToDisplays(simulatedSpectrum.spectrum)
 
     def _loadDatabaseEntry(self):
         if self.referenceSpectrum is None:
             showInfo(title='No Reference Spectrum Selected',
                      message='Please select an experimental reference spectrum to base the simulated reference from.')
             return
-        dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum)
+        self._setUpImportDirectories()
+        dialog = NefDatabaseSearchPopup(self.project, self.caller, self.referenceSpectrum, title='Import Simulation From NEF File')
         if dialog.exec_() == 0:
             return
         fileData = dialog.fileData
@@ -372,7 +368,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
         spectralWidth = self.referenceSpectrum.spectralWidths[0]
         limits = (referenceValue, referenceValue - spectralWidth)
         simulatedSpectrum = createSimulatedSpectrum(self.project,
-                                                    name=simulatedSpectrumId,
+                                                    name=substance.name,
                                                     multiplets=simulationData[0],
                                                     signals=simulationData[1],
                                                     ssm=simulationData[2],
@@ -386,6 +382,18 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                     spectrum=None)
         tabFrame = self._setupSimulationTab(simulationType, substance, sample, sampleComponent, simulatedSpectrum)
         self._setupTabWidgets(tabFrame, simulatedSpectrum, simulationType, loaded=True)
+        self._addSpectrumToDisplays(simulatedSpectrum.spectrum)
+
+    def _setUpImportDirectories(self):
+        if self.databaseDirectoryPaths == [] or not all([aPath(databaseDirectoryPath).exists() for databaseDirectoryPath in self.databaseDirectoryPaths]):
+            showInfo('Info', 'Select import directory location')
+            self.databaseDirectoryPaths = [getNefDatabase()]
+            if self.databaseDirectoryPaths[0] is None:
+                self.databaseDirectoryPaths = []
+            self.mainWindow.application.preferences.modules.createDatabaseReference.databasePaths = self.databaseDirectoryPaths
+        self.databaseDirectoryPaths = [databaseDirectoryPath for databaseDirectoryPath in self.databaseDirectoryPaths if aPath(databaseDirectoryPath).exists()]
+        for item in self.databaseDirectoryPaths:
+            self.databaseDirectoryWidget.listWidget.addItem(item)
 
     def _exportSubstanceFile(self):
         """Export widget method in place for when multiple spectra exporting is supported."""
@@ -607,7 +615,7 @@ class CreateDatabaseReferenceModule(CcpnModule):
                                                  multipletLists=[ml],
                                                  dataTables=[])
             # Modify the data block
-            saveFrame = block[f'ccpn_substance_{frame.substance.id}{frame.substance.labelling}']
+            saveFrame = block[f'ccpn_substance_{frame.substance.name}.{frame.substance.labelling}']
             saveFrame.update(substanceMod)
             for key in [key for key in saveFrame.keys() if isinstance(saveFrame[key], NmrLoop)]:
                 saveFrame.move_to_end(key)
@@ -696,6 +704,11 @@ class CreateDatabaseReferenceModule(CcpnModule):
             self._setupSsmWidgets(tabFrame, simulatedSpectrum, loaded)
         elif simulationType == 'Peak List' or simulationType == 'peak_list':
             self._setupPeakListWidgets(tabFrame, simulatedSpectrum, loaded)
+
+    def _addSpectrumToDisplays(self, spectrum):
+        # Add the new spectra to the active displays
+        for display in self.displaysWidget.getDisplays():
+            display.displaySpectrum(spectrum=spectrum)
 
     def _changeSimulationTab(self, index):
         """
@@ -1177,6 +1190,10 @@ class CreateDatabaseReferenceModule(CcpnModule):
             frame.protonCounts = protonCounts
             self._guiGridToRealSsm(frame)
             frame.simulatedSpectrum.updateLineshapeFromSpinSystem()
+            if multipletFrame == frame.ssmGridStyleFrame:
+                frame.spinBoxes[f'ssmList_protonCount_{index}'].setValue(count)
+            else:
+                frame.spinBoxes[f'ssmGrid_protonCount_{index}'].setValue(count)
 
         widget = Spinbox(multipletFrame,
                          value=frame.protonCounts[index - 1],
@@ -1213,6 +1230,8 @@ class CreateDatabaseReferenceModule(CcpnModule):
                 lineWidget.setValue(shift)
             if widgetFrame == frame.ssmGridStyleFrame:
                 frame.spinBoxes[f'ssmList_chemicalShift_{row}'].setValue(shift)
+            else:
+                frame.spinBoxes[f'ssmGrid_chemicalShift_{row}'].setValue(shift)
 
         def changeCouplingConstant():
             """Callback for the spinbox if row != column."""
@@ -1467,6 +1486,17 @@ class CreateDatabaseReferenceModule(CcpnModule):
         if tabFrame.simType == 'Spin System':
             if int(multipletNum) > tabFrame.multipletSpinbox.value():
                 newLineWidget.visible = False
+
+    def _closeModule(self):
+        for tabFrame in self._specParamTabsWidget.tabs:
+            # Clean up infinite line associated with the tab.
+            for key in list(tabFrame.infiniteLines.keys()):
+                line = tabFrame.infiniteLines.pop(key)
+                line.parent()._CcpnGLWidget.removeInfiniteLine(line)
+                line.deleteLater()
+        # self._specParamTabsWidget.removeTab(index)
+        super(CreateDatabaseReferenceModule, self)._closeModule()
+
 
 
 if __name__ == '__main__':
